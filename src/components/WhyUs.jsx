@@ -11,8 +11,8 @@ const ease = [0.7, 0, 0.2, 1];
 
 export default function WhyUs() {
   return (
-    <section id="experience" className="bg-base text-cream py-24 lg:py-36 border-t border-cream/5">
-      <div className="max-w-[1400px] mx-auto px-6 lg:px-10">
+    <section id="experience" className="bg-mist-50 text-charcoal py-section-sm lg:py-section border-t border-line">
+      <div className="mx-auto w-full max-w-container px-4 sm:px-6 lg:px-8">
         <motion.div
           initial={{ opacity: 0, y: 30 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -20,13 +20,13 @@ export default function WhyUs() {
           transition={{ duration: 0.9, ease }}
           className="max-w-3xl"
         >
-          <span className="eyebrow text-cream/60">Why Anthariksha</span>
-          <h2 className="serif mt-4 text-5xl md:text-6xl lg:text-7xl tracking-tight font-medium">
-            Built different. <em className="italic text-ember">On purpose.</em>
+          <span className="eyebrow-brand">Why Anthariksha</span>
+          <h2 className="serif mt-3 text-[32px] sm:text-h2 lg:text-[2.75rem] font-medium text-forest-900">
+            Built different. <em className="italic text-mountain-600">On purpose.</em>
           </h2>
         </motion.div>
 
-        <div className="mt-16 lg:mt-24 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-14">
+        <div className="mt-10 lg:mt-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-5">
           {items.map((it, i) => {
             const Icon = it.icon;
             return (
@@ -36,12 +36,12 @@ export default function WhyUs() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: '-80px' }}
                 transition={{ duration: 0.8, ease, delay: i * 0.1 }}
-                className="border-t border-cream/15 pt-6"
+                className="surface-card p-6"
               >
-                <Icon size={28} strokeWidth={1.2} className="text-ember" />
-                <h3 className="serif mt-6 text-2xl tracking-tight">{it.title}</h3>
-                <p className="mt-3 text-sm text-cream/65 leading-relaxed">{it.body}</p>
-                <div className="mt-8 eyebrow text-cream/40">0{i + 1}</div>
+                <span className="h-11 w-11 grid place-items-center rounded-field bg-surface-green text-mountain-600"><Icon size={22} strokeWidth={1.6} aria-hidden /></span>
+                <h3 className="serif mt-5 text-[22px] font-medium text-forest-900">{it.title}</h3>
+                <p className="mt-2 text-small text-muted">{it.body}</p>
+                <div className="mt-6 text-eyebrow font-bold text-muted" aria-hidden>0{i + 1}</div>
               </motion.div>
             );
           })}

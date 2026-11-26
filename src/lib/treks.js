@@ -40,64 +40,94 @@ export const formatINR = (n) => {
   return `₹${Number(n).toLocaleString('en-IN')}`;
 };
 
+let channelSeq = 0;
+
 /**
  * Pulls live trek overrides from Supabase if configured.
  * Merges them on top of the static `defaults` array, preserving
  * ordering and any local field (image, itinerary, etc.) the DB
- * doesn't override. If Supabase is disabled, returns defaults
- * untouched so the marketing site keeps working offline.
+ * doesn't override. If Supabase is disabled or fails, returns defaults
+ * untouched so the marketing site keeps working safely.
+ *
+ * Uses a unique Realtime channel name per subscriber instance so multiple
+ * mounts (e.g. React StrictMode or standalone consumers) never collide on
+ * an already-subscribed channel topic.
  */
 export function useLiveTreks(defaults) {
   const [overrides, setOverrides] = useState({});
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (!supabaseEnabled) return;
+    if (!supabaseEnabled || !supabase) return;
     let cancelled = false;
+    let channel = null;
 
     async function fetchAll() {
-      // '*' keeps this query working across schema versions (new columns
-      // like badge/rating may not exist until the upgrade SQL is run).
-      const { data, error } = await supabase.from('treks').select('*');
-      if (cancelled || error || !data) return;
+      try {
+        // '*' keeps this query working across schema versions (new columns
+        // like badge/rating may not exist until the upgrade SQL is run).
+        const { data, error: queryErr } = await supabase.from('treks').select('*');
+        if (cancelled) return;
+        if (queryErr) {
+          setError(queryErr);
+          return;
+        }
+        if (!data) return;
 
-      const map = {};
-      for (const row of data) {
-        if (row.is_active === false) continue;
-        const o = {
-          name: row.name,
-          price: row.price,
-          offerPrice: row.offer_price,
-          difficulty: row.difficulty,
-          altitude: row.altitude,
-          duration: row.duration,
-          distance: row.distance,
-          bestSeason: row.best_season,
-          fromBangalore: row.from_bangalore,
-          tag: row.tag,
-          badge: row.badge,
-          rating: row.rating,
-          image: row.image,
-          gallery: Array.isArray(row.gallery) ? row.gallery.filter(Boolean) : null,
-          highlights: Array.isArray(row.highlights) && row.highlights.length ? row.highlights : null,
-          itinerary: Array.isArray(row.itinerary) && row.itinerary.length ? row.itinerary : null,
-          isOpen: row.is_open !== false
-        };
-        map[row.id] = o;
+        const map = {};
+        for (const row of data) {
+          if (row.is_active === false) continue;
+          const o = {
+            name: row.name,
+            price: row.price,
+            offerPrice: row.offer_price,
+            difficulty: row.difficulty,
+            altitude: row.altitude,
+            duration: row.duration,
+            distance: row.distance,
+            bestSeason: row.best_season,
+            fromBangalore: row.from_bangalore,
+            tag: row.tag,
+            badge: row.badge,
+            rating: row.rating,
+            image: row.image,
+            gallery: Array.isArray(row.gallery) ? row.gallery.filter(Boolean) : null,
+            highlights: Array.isArray(row.highlights) && row.highlights.length ? row.highlights : null,
+            itinerary: Array.isArray(row.itinerary) && row.itinerary.length ? row.itinerary : null,
+            isOpen: row.is_open !== false
+          };
+          map[row.id] = o;
+        }
+        setOverrides(map);
+        setError(null);
+      } catch (err) {
+        if (!cancelled) setError(err);
       }
-      setOverrides(map);
     }
 
     fetchAll();
 
-    // Realtime: re-fetch whenever any trek row changes from admin
-    const channel = supabase
-      .channel('treks-live')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'treks' }, fetchAll)
-      .subscribe();
+    try {
+      const topic = `treks-live-${++channelSeq}`;
+      channel = supabase
+        .channel(topic)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'treks' }, fetchAll)
+        .subscribe((status, err) => {
+          if (!cancelled && err) setError(err);
+        });
+    } catch (err) {
+      if (!cancelled) setError(err);
+    }
 
     return () => {
       cancelled = true;
-      supabase.removeChannel(channel);
+      if (channel) {
+        try {
+          supabase.removeChannel(channel);
+        } catch {
+          /* ignore channel teardown errors on unmount */
+        }
+      }
     };
   }, []);
 
@@ -112,5 +142,5 @@ export function useLiveTreks(defaults) {
     return next;
   });
 
-  return { treks, isLive: supabaseEnabled && Object.keys(overrides).length > 0 };
+  return { treks, isLive: supabaseEnabled && Object.keys(overrides).length > 0, error };
 }

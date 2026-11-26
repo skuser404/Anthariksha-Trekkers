@@ -36,7 +36,7 @@ function renderInline(text) {
     if (t.startsWith('*') && t.endsWith('*'))
       return <em key={i}>{t.slice(1, -1)}</em>;
     if (t.startsWith('`') && t.endsWith('`'))
-      return <code key={i} className="px-1.5 py-0.5 rounded bg-ink/10 text-[0.9em]">{t.slice(1, -1)}</code>;
+      return <code key={i} className="px-1.5 py-0.5 rounded bg-surface-stone text-[0.9em]">{t.slice(1, -1)}</code>;
     const link = t.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
     if (link) {
       const [, label, url] = link;
@@ -48,7 +48,7 @@ function renderInline(text) {
           href={url}
           target={external ? '_blank' : undefined}
           rel={external ? 'noreferrer noopener' : undefined}
-          className="text-ember underline underline-offset-4 hover:opacity-80"
+          className="text-sky-700 underline underline-offset-4 hover:opacity-80"
         >
           {label}
         </a>
@@ -70,7 +70,7 @@ export function Markdown({ children, className = '' }) {
   const flushPara = () => {
     if (para.length) {
       nodes.push(
-        <p key={nodes.length} className="mb-4 text-[15px] leading-relaxed text-ink/85">
+        <p key={nodes.length} className="mb-4 text-[15px] leading-relaxed text-charcoal">
           {renderInline(para.join(' '))}
         </p>
       );
@@ -82,7 +82,7 @@ export function Markdown({ children, className = '' }) {
     if (list.length) {
       const Tag = listType === 'ol' ? 'ol' : 'ul';
       nodes.push(
-        <Tag key={nodes.length} className={`mb-4 ${Tag === 'ol' ? 'list-decimal' : 'list-disc'} pl-6 space-y-1.5 text-[15px] leading-relaxed text-ink/85`}>
+        <Tag key={nodes.length} className={`mb-4 ${Tag === 'ol' ? 'list-decimal' : 'list-disc'} pl-6 space-y-1.5 text-[15px] leading-relaxed text-charcoal`}>
           {list.map((item, j) => <li key={j}>{renderInline(item)}</li>)}
         </Tag>
       );
@@ -97,7 +97,7 @@ export function Markdown({ children, className = '' }) {
     if (!line) { flushPara(); flushList(); continue; }
     if (line === '---' || line === '***') {
       flushPara(); flushList();
-      nodes.push(<hr key={nodes.length} className="my-8 border-ink/10" />);
+      nodes.push(<hr key={nodes.length} className="my-8 border-line" />);
       continue;
     }
 

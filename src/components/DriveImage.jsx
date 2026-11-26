@@ -1,5 +1,6 @@
 import { useState, memo } from 'react';
 import { toDriveImageURL, isDriveURL } from '../lib/drive.js';
+import { localVariants } from '../lib/media.js';
 
 const FALLBACK_SRC = '/images/ridge-peak.jpg';
 const SIZES_DEFAULT = '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw';
@@ -38,17 +39,21 @@ function DriveImage({
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  // Large local photos have web-sized WebP copies (lib/media.js)
+  const local = !failed ? localVariants(src) : null;
   const effective = failed
     ? fallback
-    : src
-      ? toDriveImageURL(src, width)
-      : fallback;
+    : local
+      ? local.src
+      : src
+        ? toDriveImageURL(src, width)
+        : fallback;
 
   return (
     <img
       src={effective}
-      srcSet={failed ? undefined : buildSrcSet(src)}
-      sizes={isDriveURL(src) ? sizes : undefined}
+      srcSet={failed ? undefined : local ? local.srcSet : buildSrcSet(src)}
+      sizes={local || isDriveURL(src) ? sizes : undefined}
       alt={alt}
       loading={loading}
       decoding="async"

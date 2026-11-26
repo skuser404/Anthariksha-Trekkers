@@ -1,6 +1,12 @@
 import { motion } from 'framer-motion';
+import { useLocation } from 'react-router-dom';
+
+const HIDDEN_PATHS = ['/login', '/register'];
 
 export default function WhatsAppFloat() {
+  const { pathname } = useLocation();
+  if (HIDDEN_PATHS.some((p) => pathname.startsWith(p))) return null;
+
   return (
     <motion.a
       href="https://wa.me/919902704361"

@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { toDriveImageURL } from '../lib/drive.js';
+import { optimizedSrc } from '../lib/media.js';
 
 const AUTOPLAY_MS = 4800;
-const FALLBACK_SRC = '/images/ridge-peak.jpg';
+const FALLBACK_SRC = '/images/web/ridge-peak-1600.webp';
 
 export default function TrekSlideshow({ images, autoplay = true, className = '' }) {
   const clean = Array.isArray(images) ? images.filter(Boolean) : [];
@@ -44,7 +45,7 @@ export default function TrekSlideshow({ images, autoplay = true, className = '' 
     [ahead, behind].forEach((src) => {
       if (!src) return;
       const img = new Image();
-      img.src = toDriveImageURL(src, 1800);
+      img.src = optimizedSrc(toDriveImageURL(src, 1600), 1600);
     });
   }, [index, total, clean]);
 
@@ -54,7 +55,7 @@ export default function TrekSlideshow({ images, autoplay = true, className = '' 
 
   return (
     <div
-      className={`relative w-full h-full overflow-hidden bg-ink/10 ${className}`}
+      className={`relative w-full h-full overflow-hidden bg-surface-stone ${className}`}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onTouchStart={(e) => { touchStart.current = e.touches[0].clientX; }}
@@ -68,7 +69,7 @@ export default function TrekSlideshow({ images, autoplay = true, className = '' 
       <AnimatePresence mode="sync" initial={false}>
         <motion.img
           key={current + index}
-          src={toDriveImageURL(current, 1800)}
+          src={optimizedSrc(toDriveImageURL(current, 1600), 1600)}
           alt=""
           referrerPolicy="no-referrer"
           onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = FALLBACK_SRC; }}
@@ -87,7 +88,7 @@ export default function TrekSlideshow({ images, autoplay = true, className = '' 
             type="button"
             aria-label="Previous image"
             onClick={prev}
-            className="absolute left-3 top-1/2 -translate-y-1/2 z-10 h-10 w-10 rounded-full bg-base/40 backdrop-blur hover:bg-ember text-cream grid place-items-center transition-colors opacity-0 group-hover/slideshow:opacity-100 lg:opacity-70"
+            className="absolute left-3 top-1/2 -translate-y-1/2 z-10 h-10 w-10 rounded-full bg-forest-950/45 hover:bg-forest-900 text-white grid place-items-center transition-colors opacity-0 group-hover/slideshow:opacity-100 lg:opacity-70"
           >
             <ChevronLeft size={18} />
           </button>
@@ -95,7 +96,7 @@ export default function TrekSlideshow({ images, autoplay = true, className = '' 
             type="button"
             aria-label="Next image"
             onClick={next}
-            className="absolute right-3 top-1/2 -translate-y-1/2 z-10 h-10 w-10 rounded-full bg-base/40 backdrop-blur hover:bg-ember text-cream grid place-items-center transition-colors opacity-0 group-hover/slideshow:opacity-100 lg:opacity-70"
+            className="absolute right-3 top-1/2 -translate-y-1/2 z-10 h-10 w-10 rounded-full bg-forest-950/45 hover:bg-forest-900 text-white grid place-items-center transition-colors opacity-0 group-hover/slideshow:opacity-100 lg:opacity-70"
           >
             <ChevronRight size={18} />
           </button>
@@ -109,8 +110,8 @@ export default function TrekSlideshow({ images, autoplay = true, className = '' 
                 onClick={() => setIndex(i)}
                 className={`transition-all rounded-full ${
                   i === index
-                    ? 'w-6 h-1.5 bg-cream'
-                    : 'w-1.5 h-1.5 bg-cream/45 hover:bg-cream/80'
+                    ? 'w-6 h-1.5 bg-white'
+                    : 'w-1.5 h-1.5 bg-white/45 hover:bg-white/80'
                 }`}
               />
             ))}

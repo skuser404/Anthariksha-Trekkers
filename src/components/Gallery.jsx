@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, ChevronLeft, ChevronRight, Play } from 'lucide-react';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
 import { toDriveImageURL, extractDriveId } from '../lib/drive.js';
+import { optimizedSrc } from '../lib/media.js';
 
 function toDriveVideoURL(url) {
   const id = extractDriveId(url);
@@ -84,7 +85,7 @@ export default function Gallery() {
   }, [active, filtered.length]);
 
   return (
-    <section id="gallery" className="bg-cream text-ink py-24 lg:py-32">
+    <section id="gallery" className="bg-mist-50 text-charcoal py-section-sm lg:py-section border-t border-line">
       <div className="max-w-[1400px] mx-auto px-6 lg:px-10">
         <motion.div
           initial={{ opacity: 0, y: 30 }}
@@ -94,12 +95,12 @@ export default function Gallery() {
           className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 mb-14 lg:mb-20"
         >
           <div>
-            <span className="eyebrow text-muted">Gallery</span>
+            <span className="eyebrow-brand">Gallery</span>
             <h2 className="serif mt-4 text-5xl md:text-6xl lg:text-7xl tracking-tight font-medium">
               Frames from <em className="italic">the field.</em>
             </h2>
           </div>
-          <p className="max-w-md text-ink/70 text-[15px] leading-relaxed">
+          <p className="max-w-md text-muted text-[15px] leading-relaxed">
             Photography from our recent expeditions — sunrises, ridgelines, rainforest streams.
             Click any frame to enter fullscreen.
           </p>
@@ -116,12 +117,12 @@ export default function Gallery() {
                   onClick={() => { setCategory(c); setActive(null); }}
                   className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-medium transition-all duration-300 border ${
                     isActive
-                      ? 'bg-ink text-cream border-ink shadow-[0_0_20px_rgba(20,25,26,0.18)]'
-                      : 'bg-ink/[0.03] text-ink/70 border-ink/15 hover:border-ink/40 hover:bg-ink/[0.06]'
+                      ? 'bg-forest-900 text-white border-forest-900'
+                      : 'bg-white text-muted-strong border-line-field hover:border-forest-700 hover:bg-surface-green'
                   }`}
                 >
                   <span>{c}</span>
-                  <span className={`text-[10px] tracking-widest ${isActive ? 'text-cream/70' : 'text-ink/40'}`}>
+                  <span className={`text-[10px] tracking-widest ${isActive ? 'text-white/80' : 'text-muted'}`}>
                     {count}
                   </span>
                 </button>
@@ -160,7 +161,7 @@ export default function Gallery() {
 function GalleryTile({ shot, index, onOpen }) {
   const videoRef = useRef(null);
   const isVideo = shot.media_type === 'video';
-  const posterSrc = isVideo ? null : toDriveImageURL(shot.src);
+  const posterSrc = isVideo ? null : optimizedSrc(toDriveImageURL(shot.src), 800);
 
   return (
     <motion.button
@@ -171,7 +172,7 @@ function GalleryTile({ shot, index, onOpen }) {
       onClick={onOpen}
       onMouseEnter={() => { if (isVideo) videoRef.current?.play().catch(() => {}); }}
       onMouseLeave={() => { if (isVideo) videoRef.current?.pause(); }}
-      className="group image-hover relative overflow-hidden rounded-2xl bg-ink/10 mb-4 lg:mb-6 break-inside-avoid w-full block focus:outline-none"
+      className="group image-hover relative overflow-hidden rounded-card bg-surface-stone mb-4 lg:mb-6 break-inside-avoid w-full block focus:outline-none"
       aria-label={`Open ${shot.caption}`}
     >
       {isVideo ? (
@@ -186,20 +187,20 @@ function GalleryTile({ shot, index, onOpen }) {
             className="w-full h-auto object-cover aspect-[4/5]"
           />
           <div className="absolute inset-0 grid place-items-center pointer-events-none opacity-90 group-hover:opacity-0 transition-opacity duration-300">
-            <span className="h-14 w-14 rounded-full bg-base/65 backdrop-blur-sm grid place-items-center text-cream shadow-[0_0_24px_rgba(0,0,0,0.5)]">
+            <span className="h-14 w-14 rounded-full bg-forest-950/60 grid place-items-center text-white shadow-[0_0_24px_rgba(0,0,0,0.4)]">
               <Play size={22} strokeWidth={1.8} />
             </span>
           </div>
-          <span className="absolute top-3 left-3 px-2 py-0.5 rounded-full text-[10px] uppercase tracking-[0.15em] bg-ember/85 text-cream">
+          <span className="absolute top-3 left-3 px-2 py-0.5 rounded-full text-[10px] uppercase tracking-[0.15em] bg-forest-900 text-white">
             ▶ Video
           </span>
         </>
       ) : (
         <img src={posterSrc} alt={shot.caption} loading="lazy" className="w-full h-auto object-cover" />
       )}
-      <div className="absolute inset-0 ring-1 ring-ember/0 group-hover:ring-ember/40 transition duration-500 rounded-2xl pointer-events-none" />
+      <div className="absolute inset-0 ring-1 ring-mountain-600/0 group-hover:ring-mountain-600/40 transition duration-500 rounded-card pointer-events-none" />
       <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-black/70 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 text-left">
-        <span className="eyebrow text-cream/90">{shot.caption}</span>
+        <span className="eyebrow text-white/90">{shot.caption}</span>
       </div>
     </motion.button>
   );
@@ -215,14 +216,14 @@ function Lightbox({ shots, index, onClose, onPrev, onNext }) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.4 }}
-      className="fixed inset-0 z-[120] bg-base/95 backdrop-blur-xl"
+      className="fixed inset-0 z-[120] bg-forest-950/95"
       role="dialog"
       aria-modal="true"
     >
       <button
         onClick={onClose}
         aria-label="Close gallery"
-        className="absolute top-5 right-5 h-12 w-12 rounded-full bg-cream/10 text-cream hover:bg-ember hover:text-cream grid place-items-center transition-colors z-10"
+        className="absolute top-5 right-5 h-12 w-12 rounded-full bg-white/10 text-white hover:bg-mountain-600 hover:text-white grid place-items-center transition-colors z-10"
       >
         <X size={20} />
       </button>
@@ -230,14 +231,14 @@ function Lightbox({ shots, index, onClose, onPrev, onNext }) {
       <button
         onClick={onPrev}
         aria-label="Previous item"
-        className="absolute top-1/2 -translate-y-1/2 left-3 lg:left-8 h-12 w-12 rounded-full bg-cream/10 text-cream hover:bg-ember grid place-items-center transition-colors z-10"
+        className="absolute top-1/2 -translate-y-1/2 left-3 lg:left-8 h-12 w-12 rounded-full bg-white/10 text-white hover:bg-mountain-600 grid place-items-center transition-colors z-10"
       >
         <ChevronLeft size={22} />
       </button>
       <button
         onClick={onNext}
         aria-label="Next item"
-        className="absolute top-1/2 -translate-y-1/2 right-3 lg:right-8 h-12 w-12 rounded-full bg-cream/10 text-cream hover:bg-ember grid place-items-center transition-colors z-10"
+        className="absolute top-1/2 -translate-y-1/2 right-3 lg:right-8 h-12 w-12 rounded-full bg-white/10 text-white hover:bg-mountain-600 grid place-items-center transition-colors z-10"
       >
         <ChevronRight size={22} />
       </button>
@@ -259,7 +260,7 @@ function Lightbox({ shots, index, onClose, onPrev, onNext }) {
         ) : (
           <motion.img
             key={s.src}
-            src={toDriveImageURL(s.src)}
+            src={optimizedSrc(toDriveImageURL(s.src), 1600)}
             alt={s.caption}
             initial={{ scale: 0.96, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
@@ -275,8 +276,8 @@ function Lightbox({ shots, index, onClose, onPrev, onNext }) {
           transition={{ delay: 0.15, duration: 0.5 }}
           className="mt-6 text-center"
         >
-          <div className="eyebrow text-cream/60">{`${index + 1} / ${shots.length}`}</div>
-          <div className="serif text-xl text-cream mt-2">{s.caption}</div>
+          <div className="eyebrow text-white/70">{`${index + 1} / ${shots.length}`}</div>
+          <div className="serif text-xl text-white mt-2">{s.caption}</div>
         </motion.div>
       </div>
     </motion.div>

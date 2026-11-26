@@ -1,29 +1,11 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import Lenis from '@studio-freight/lenis';
 
-import Cursor from './components/Cursor.jsx';
-import AnnouncementBanner from './components/AnnouncementBanner.jsx';
-import Navbar from './components/Navbar.jsx';
-import Hero from './components/Hero.jsx';
-import SearchWidget from './components/SearchWidget.jsx';
-import StatsCounters from './components/StatsCounters.jsx';
-import PlanTrip from './components/PlanTrip.jsx';
-import ContactSection from './components/ContactSection.jsx';
-import Marquee from './components/Marquee.jsx';
-import Intro from './components/Intro.jsx';
-import FeaturedTreks from './components/FeaturedTreks.jsx';
-import WhyUs from './components/WhyUs.jsx';
-import ParallaxBreak from './components/ParallaxBreak.jsx';
-import Gallery from './components/Gallery.jsx';
-import ExploreAround from './components/ExploreAround.jsx';
-import VideoStory from './components/VideoStory.jsx';
-import Testimonials from './components/Testimonials.jsx';
-import Batches from './components/Batches.jsx';
-import CTABanner from './components/CTABanner.jsx';
-import Footer from './components/Footer.jsx';
-import WhatsAppFloat from './components/WhatsAppFloat.jsx';
-import BookingModal from './components/BookingModal.jsx';
-import AdminRouter from './admin/AdminRouter.jsx';
+import AppRouter from './app/AppRouter.jsx';
+
+// The admin panel is unchanged and still selected by pathname. It is now
+// code-split so public visitors no longer download every admin screen.
+const AdminRouter = lazy(() => import('./admin/AdminRouter.jsx'));
 
 const ADMIN_PATHS = ['/antariksha-control-panel', '/control-room'];
 
@@ -43,64 +25,50 @@ function useIsAdminRoute() {
 export default function App() {
   const isAdmin = useIsAdminRoute();
 
-  // The custom cursor only exists on the public site — keep the native
-  // cursor visible everywhere else (admin panel had an invisible cursor).
+  // Public site uses the light theme (index.css → body.public-site); the admin
+  // keeps its own dark theme. The custom cursor (components/Cursor.jsx) is no
+  // longer mounted: it hid the OS cursor, which breaks pointer-size and
+  // high-contrast accessibility settings.
   useEffect(() => {
-    document.body.classList.toggle('use-custom-cursor', !isAdmin);
-    return () => document.body.classList.remove('use-custom-cursor');
+    document.body.classList.toggle('public-site', !isAdmin);
+    return () => document.body.classList.remove('public-site');
   }, [isAdmin]);
 
   useEffect(() => {
     if (isAdmin) return;
+    // Smooth scrolling is a progressive enhancement: skip it for users who
+    // ask the OS to reduce motion.
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
 
     const lenis = new Lenis({
-      duration: 1.4,
+      duration: 1.2,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       smoothWheel: true,
       smoothTouch: false
     });
     window.__lenis = lenis;
 
+    let frame;
     function raf(time) {
       lenis.raf(time);
-      requestAnimationFrame(raf);
+      frame = requestAnimationFrame(raf);
     }
-    requestAnimationFrame(raf);
+    frame = requestAnimationFrame(raf);
 
     return () => {
+      cancelAnimationFrame(frame);
       lenis.destroy();
       delete window.__lenis;
     };
   }, [isAdmin]);
 
-  if (isAdmin) return <AdminRouter />;
+  if (isAdmin) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-base" />}>
+        <AdminRouter />
+      </Suspense>
+    );
+  }
 
-  return (
-    <div className="relative bg-base text-cream">
-      <Cursor />
-      <AnnouncementBanner />
-      <Navbar />
-      <main>
-        <Hero />
-        <SearchWidget />
-        <Marquee />
-        <StatsCounters />
-        <Intro />
-        <VideoStory />
-        <FeaturedTreks />
-        <WhyUs />
-        <ParallaxBreak />
-        <Gallery />
-        <ExploreAround />
-        <Testimonials />
-        <Batches />
-        <PlanTrip />
-        <CTABanner />
-        <ContactSection />
-      </main>
-      <Footer />
-      <WhatsAppFloat />
-      <BookingModal />
-    </div>
-  );
+  return <AppRouter />;
 }

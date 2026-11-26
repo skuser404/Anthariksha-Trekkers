@@ -69,7 +69,7 @@ export default function TermsModal({ kind, onClose }) {
         aria-modal="true"
       >
         <motion.div
-          className="absolute inset-0 bg-base/85 backdrop-blur-md"
+          className="absolute inset-0 bg-forest-950/60"
           onClick={onClose}
         />
 
@@ -78,17 +78,17 @@ export default function TermsModal({ kind, onClose }) {
           animate={{ y: 0, opacity: 1, scale: 1 }}
           exit={{ y: 30, opacity: 0, scale: 0.98 }}
           transition={{ duration: 0.55, ease: [0.7, 0, 0.2, 1] }}
-          className="relative z-10 w-full lg:my-10 lg:mx-6 lg:max-w-3xl bg-cream text-ink rounded-none lg:rounded-3xl overflow-hidden flex flex-col max-h-[100vh] lg:max-h-[90vh]"
+          className="relative z-10 w-full lg:my-10 lg:mx-6 lg:max-w-3xl bg-white text-charcoal rounded-none lg:rounded-panel overflow-hidden flex flex-col max-h-[100vh] lg:max-h-[90vh]"
         >
-          <header className="sticky top-0 z-10 px-6 lg:px-10 py-5 flex items-center justify-between bg-cream/95 backdrop-blur border-b border-ink/10">
+          <header className="sticky top-0 z-10 px-6 lg:px-10 py-5 flex items-center justify-between bg-white border-b border-line">
             <div>
-              <div className="eyebrow text-ember">Policy</div>
+              <div className="eyebrow text-mountain-600">Policy</div>
               <div className="serif text-2xl mt-1">{doc?.title || 'Loading…'}</div>
             </div>
             <button
               onClick={onClose}
               aria-label="Close"
-              className="h-11 w-11 rounded-full bg-ink/5 hover:bg-ember hover:text-cream grid place-items-center transition-colors"
+              className="h-11 w-11 rounded-full bg-mist-50 hover:bg-forest-900 hover:text-white grid place-items-center transition-colors"
             >
               <X size={18} />
             </button>
@@ -98,7 +98,7 @@ export default function TermsModal({ kind, onClose }) {
             data-lenis-prevent
             className="flex-1 overflow-y-auto modal-scroll px-6 lg:px-10 py-8 lg:py-10"
           >
-            {loading && <div className="text-ink/40 text-sm">Loading…</div>}
+            {loading && <div className="text-muted text-sm">Loading…</div>}
             {doc && !loading && <Markdown>{doc.body}</Markdown>}
           </div>
         </motion.div>

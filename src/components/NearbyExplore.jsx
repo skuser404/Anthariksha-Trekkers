@@ -12,11 +12,11 @@ export default function NearbyExplore({ trekId }) {
   if (!places || places.length === 0) return null;
 
   return (
-    <section className="mt-12 pt-10 border-t border-ink/10">
+    <section className="mt-12 pt-10 border-t border-line">
       <span className="eyebrow text-muted flex items-center gap-2">
         <Compass size={12} /> Explore Nearby
       </span>
-      <p className="mt-3 text-sm text-ink/65 max-w-xl leading-relaxed">
+      <p className="mt-3 text-sm text-muted max-w-xl leading-relaxed">
         Worth a detour on the way to or from this trek. Photo stops, temples, and quiet riverbanks.
       </p>
 
@@ -29,9 +29,9 @@ export default function NearbyExplore({ trekId }) {
             viewport={{ once: true, margin: '-40px' }}
             transition={{ duration: 0.6, ease: [0.7, 0, 0.2, 1], delay: i * 0.06 }}
             whileHover={{ y: -4 }}
-            className="group relative overflow-hidden rounded-xl bg-mist/40 border border-ink/10 hover:border-ember/40 transition-colors duration-500"
+            className="group relative overflow-hidden rounded-xl bg-mist-50 border border-line hover:border-mountain-600/50 transition-colors duration-500"
           >
-            <div className="relative aspect-[5/4] overflow-hidden bg-ink/5">
+            <div className="relative aspect-[5/4] overflow-hidden bg-mist-50">
               <img
                 src={p.image}
                 alt={p.name}
@@ -40,7 +40,7 @@ export default function NearbyExplore({ trekId }) {
                 className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1000ms] group-hover:scale-[1.06]"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
-              <span className="absolute top-3 left-3 px-2 py-0.5 rounded-full bg-cream/85 backdrop-blur text-[10px] uppercase tracking-[0.15em] text-ink/85">
+              <span className="absolute top-3 left-3 px-2 py-0.5 rounded-full bg-white text-[10px] uppercase tracking-[0.15em] text-charcoal">
                 {p.type}
               </span>
               <div className="absolute bottom-3 left-3 right-3 text-cream">
@@ -53,11 +53,11 @@ export default function NearbyExplore({ trekId }) {
               </div>
             </div>
             <div className="p-4">
-              <p className="text-[13px] text-ink/75 leading-relaxed line-clamp-3">{p.description}</p>
+              <p className="text-[13px] text-muted leading-relaxed line-clamp-3">{p.description}</p>
               {p.highlights?.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {p.highlights.slice(0, 3).map((h) => (
-                    <span key={h} className="px-2 py-0.5 rounded-full text-[10px] uppercase tracking-[0.15em] bg-ember/10 text-ember border border-ember/25">
+                    <span key={h} className="px-2 py-0.5 rounded-full text-[10px] uppercase tracking-[0.15em] bg-surface-green text-mountain-600 border border-mountain-600/25">
                       {h}
                     </span>
                   ))}

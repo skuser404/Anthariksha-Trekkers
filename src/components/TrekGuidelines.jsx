@@ -54,7 +54,7 @@ export default function TrekGuidelines() {
   }, []);
 
   return (
-    <section className="mt-12 pt-10 border-t border-ink/10">
+    <section className="mt-12 pt-10 border-t border-line">
       <span className="eyebrow text-muted flex items-center gap-2">
         <ShieldAlert size={12} /> Important Trek Guidelines
       </span>
@@ -65,12 +65,12 @@ export default function TrekGuidelines() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: '-40px' }}
           transition={{ duration: 0.6 }}
-          className="mt-5 rounded-2xl border border-ember/30 bg-ember/[0.08] backdrop-blur-sm px-5 py-4 flex items-start gap-4 shadow-[0_0_30px_rgba(210,119,46,0.08)]"
+          className="mt-5 rounded-card border border-mountain-600/30 bg-surface-green px-5 py-4 flex items-start gap-4 shadow-[0_0_30px_rgba(210,119,46,0.08)]"
         >
-          <div className="h-10 w-10 rounded-full bg-ember/15 text-ember grid place-items-center flex-shrink-0">
+          <div className="h-10 w-10 rounded-full bg-surface-green text-mountain-600 grid place-items-center flex-shrink-0">
             <Utensils size={16} strokeWidth={1.8} />
           </div>
-          <p className="text-[14px] text-ink/85 leading-relaxed">{data.intro_note}</p>
+          <p className="text-[14px] text-charcoal leading-relaxed">{data.intro_note}</p>
         </motion.div>
       )}
 
@@ -100,19 +100,19 @@ function GuidelineCard({ kind, title, items }) {
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-40px' }}
       transition={{ duration: 0.7, ease: [0.7, 0, 0.2, 1] }}
-      className={`rounded-2xl border backdrop-blur-sm px-5 py-5 ${
+      className={`rounded-card border px-5 py-5 ${
         isDo
-          ? 'border-emerald-500/30 bg-emerald-500/[0.05] shadow-[0_0_30px_rgba(16,185,129,0.06)]'
-          : 'border-ember/35 bg-ember/[0.05] shadow-[0_0_30px_rgba(210,119,46,0.06)]'
+          ? 'border-success/30 bg-success-50'
+          : 'border-error/30 bg-error-50'
       }`}
     >
       <div className="flex items-center gap-2.5 mb-4">
         <Icon
           size={18}
           strokeWidth={2}
-          className={isDo ? 'text-emerald-600' : 'text-ember'}
+          className={isDo ? 'text-success' : 'text-error'}
         />
-        <span className={`eyebrow ${isDo ? 'text-emerald-700' : 'text-ember'}`}>{title}</span>
+        <span className={`eyebrow ${isDo ? 'text-success' : 'text-error'}`}>{title}</span>
       </div>
       <ul className="space-y-2.5">
         {items.map((it, i) => (
@@ -122,10 +122,10 @@ function GuidelineCard({ kind, title, items }) {
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
             transition={{ delay: 0.05 + i * 0.04, duration: 0.4 }}
-            className="flex gap-3 text-[14px] text-ink/85 leading-relaxed"
+            className="flex gap-3 text-[14px] text-charcoal leading-relaxed"
           >
             <span className={`mt-2 h-1.5 w-1.5 rounded-full flex-shrink-0 ${
-              isDo ? 'bg-emerald-500' : 'bg-ember'
+              isDo ? 'bg-success' : 'bg-error'
             }`} />
             <span>{it}</span>
           </motion.li>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { MapPin, Phone, MessageCircle, CheckCircle2, ExternalLink } from 'lucide-react';
+import { MapPin, Phone, MessageCircle, CheckCircle2, ExternalLink, AlertCircle } from 'lucide-react';
+import { FormField, FormInput, FormTextarea } from '../design/forms.jsx';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
 
 const MAPS_QUERY = encodeURIComponent('Anthariksha Trekkers, Bangalore, Karnataka');
@@ -19,89 +20,118 @@ export default function ContactSection() {
     if (form.full_name.trim().length < 2) return setErr('Please enter your name.');
     if (form.message.trim().length < 5) return setErr('Please write a message.');
     setErr(null);
-    setBusy(true);
-    if (supabaseEnabled) {
-      const { error } = await supabase.from('contact_messages').insert({
-        full_name: form.full_name.trim(),
-        phone: form.phone.trim() || null,
-        email: form.email.trim() || null,
-        subject: form.subject.trim() || null,
-        message: form.message.trim()
-      });
-      if (error) console.warn('[contact] save failed:', error.message);
+    // Only show "sent" when the message was actually stored.
+    if (!supabaseEnabled) {
+      return setErr('Online messages are unavailable right now. Please call or WhatsApp us on +91 99027 04361.');
     }
+    setBusy(true);
+    const { error } = await supabase.from('contact_messages').insert({
+      full_name: form.full_name.trim(),
+      phone: form.phone.trim() || null,
+      email: form.email.trim() || null,
+      subject: form.subject.trim() || null,
+      message: form.message.trim()
+    });
     setBusy(false);
+    if (error) {
+      console.warn('[contact] save failed:', error.message);
+      return setErr('We could not send your message. Please try again, or call / WhatsApp +91 99027 04361.');
+    }
     setDone(true);
   }
 
-  const inputCls =
-    'w-full bg-cream/[0.05] border border-cream/15 rounded-xl px-3.5 py-2.5 text-sm text-cream placeholder:text-cream/30 outline-none focus:border-ember transition-colors';
-
   return (
-    <section id="contact" className="bg-base text-cream py-24 lg:py-32 border-t border-cream/5">
-      <div className="max-w-[1200px] mx-auto px-6 lg:px-10">
+    <section id="contact" aria-labelledby="contact-title" className="bg-white py-section-sm lg:py-section border-t border-line scroll-mt-24">
+      <div className="mx-auto w-full max-w-container px-4 sm:px-6 lg:px-8">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 16 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: '-80px' }}
-          transition={{ duration: 0.8, ease: [0.7, 0, 0.2, 1] }}
-          className="mb-12"
+          transition={{ duration: 0.6, ease: [0.2, 0.8, 0.2, 1] }}
+          className="mb-8 lg:mb-10 max-w-2xl"
         >
-          <span className="eyebrow text-ember">Contact</span>
-          <h2 className="serif mt-4 text-4xl md:text-5xl lg:text-6xl tracking-tight font-medium">
-            Talk to a <em className="italic text-ember">real trekker</em>
+          <span className="eyebrow-brand">Contact</span>
+          <h2 id="contact-title" className="serif mt-3 text-[32px] sm:text-h2 font-medium text-forest-900">
+            Talk to a <em className="italic text-mountain-600">real trekker</em>
           </h2>
+          <p className="mt-3 text-body text-muted">Questions about a trek, a group booking or a partnership — write to us and we'll reply.</p>
         </motion.div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
-          {done ? (
-            <div className="rounded-3xl border border-moss/30 bg-moss/10 p-10 text-center self-start">
-              <CheckCircle2 className="mx-auto text-moss" size={40} />
-              <h3 className="serif text-2xl mt-4">Message sent!</h3>
-              <p className="text-cream/65 text-sm mt-2">We usually reply within a few hours on WhatsApp or email.</p>
-            </div>
-          ) : (
-            <form onSubmit={submit} className="rounded-3xl border border-cream/12 bg-cream/[0.03] p-6 sm:p-8 self-start">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <input required minLength={2} maxLength={80} value={form.full_name} onChange={set('full_name')} placeholder="Name *" aria-label="Name" className={inputCls} />
-                <input
-                  type="tel" maxLength={20} value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/[^\d+\-() ]/g, '') })}
-                  placeholder="Phone" aria-label="Phone" className={inputCls}
-                />
-                <input type="email" value={form.email} onChange={set('email')} placeholder="Email" aria-label="Email" className={`${inputCls} sm:col-span-2`} />
-                <input maxLength={150} value={form.subject} onChange={set('subject')} placeholder="Subject" aria-label="Subject" className={`${inputCls} sm:col-span-2`} />
-                <textarea required minLength={5} maxLength={2000} rows={4} value={form.message} onChange={set('message')} placeholder="Your message *" aria-label="Message" className={`${inputCls} sm:col-span-2 resize-none`} />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+          <div className="lg:col-span-7">
+            {done ? (
+              <div role="status" className="surface-card p-8 sm:p-10 text-center">
+                <div className="mx-auto h-14 w-14 grid place-items-center rounded-full bg-success-50 text-success">
+                  <CheckCircle2 size={30} aria-hidden />
+                </div>
+                <h3 className="serif text-h3 mt-4 text-forest-900">Message sent!</h3>
+                <p className="text-small text-muted mt-2">We usually reply within a few hours on WhatsApp or email.</p>
               </div>
-              {err && <div className="mt-3 text-sm text-ember">{err}</div>}
-              <button
-                type="submit" disabled={busy}
-                className="mt-5 w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-ember text-cream px-8 py-3 text-sm font-semibold hover:bg-cream hover:text-ink transition-colors disabled:opacity-50"
-              >
-                {busy ? 'Sending…' : 'Send message'}
-              </button>
-            </form>
-          )}
+            ) : (
+              <form onSubmit={submit} noValidate className="surface-card p-5 sm:p-8">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
+                  <FormField id="ct-name" label="Name" required>
+                    <FormInput id="ct-name" maxLength={80} value={form.full_name} onChange={set('full_name')} autoComplete="name" placeholder="Your name" />
+                  </FormField>
+                  <FormField id="ct-phone" label="Phone">
+                    <FormInput
+                      id="ct-phone"
+                      type="tel"
+                      inputMode="tel"
+                      maxLength={20}
+                      value={form.phone}
+                      onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/[^\d+\-() ]/g, '') })}
+                      autoComplete="tel"
+                      placeholder="+91 98765 43210"
+                    />
+                  </FormField>
+                  <FormField id="ct-email" label="Email" className="sm:col-span-2">
+                    <FormInput id="ct-email" type="email" value={form.email} onChange={set('email')} autoComplete="email" placeholder="you@example.com" />
+                  </FormField>
+                  <FormField id="ct-subject" label="Subject" className="sm:col-span-2">
+                    <FormInput id="ct-subject" maxLength={150} value={form.subject} onChange={set('subject')} placeholder="What is it about?" />
+                  </FormField>
+                  <FormField id="ct-message" label="Message" required className="sm:col-span-2">
+                    <FormTextarea id="ct-message" maxLength={2000} rows={5} value={form.message} onChange={set('message')} placeholder="How can we help?" />
+                  </FormField>
+                </div>
+                {err && (
+                  <p role="alert" className="mt-5 flex items-start gap-2 rounded-field border border-error/30 bg-error-50 px-4 py-3 text-small font-semibold text-error">
+                    <AlertCircle size={16} className="mt-[2px] shrink-0" aria-hidden /> {err}
+                  </p>
+                )}
+                <button type="submit" disabled={busy} aria-busy={busy || undefined} className="btn btn-primary btn-lg mt-6 w-full sm:w-auto sm:min-w-[200px]">
+                  {busy ? 'Sending…' : 'Send message'}
+                </button>
+              </form>
+            )}
+          </div>
 
-          <div className="rounded-3xl overflow-hidden border border-cream/12 flex flex-col">
+          <div className="lg:col-span-5 surface-card overflow-hidden flex flex-col">
             <iframe
               title="Anthariksha Trekkers on Google Maps"
               src={`https://www.google.com/maps?q=${MAPS_QUERY}&output=embed`}
-              className="w-full flex-1 min-h-[280px] border-0"
+              className="w-full flex-1 min-h-[280px] border-0 bg-surface-stone"
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
               allowFullScreen
             />
-            <div className="p-5 bg-cream/[0.03] flex flex-wrap items-center gap-3 text-sm">
-              <span className="inline-flex items-center gap-2 text-cream/70"><MapPin size={15} /> Bangalore, Karnataka</span>
-              <span className="flex-1" />
-              <a
-                href={`https://www.google.com/maps/dir/?api=1&destination=${MAPS_QUERY}`}
-                target="_blank" rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-ember hover:underline"
-              >Get Directions <ExternalLink size={13} /></a>
-              <a href="tel:+919902704361" className="inline-flex items-center gap-1.5 text-cream/70 hover:text-cream"><Phone size={14} /> Call</a>
-              <a href="https://wa.me/919902704361" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-cream/70 hover:text-cream"><MessageCircle size={14} /> WhatsApp</a>
+            <div className="p-5 border-t border-line">
+              <p className="inline-flex items-center gap-2 text-small font-semibold text-forest-900">
+                <MapPin size={15} className="text-sky-500" aria-hidden /> Bangalore, Karnataka
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <a
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${MAPS_QUERY}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-secondary btn-sm"
+                >
+                  Get directions <ExternalLink size={13} aria-hidden />
+                </a>
+                <a href="tel:+919902704361" className="btn btn-soft btn-sm"><Phone size={14} aria-hidden /> Call</a>
+                <a href="https://wa.me/919902704361" target="_blank" rel="noreferrer" className="btn btn-soft btn-sm"><MessageCircle size={14} aria-hidden /> WhatsApp</a>
+              </div>
             </div>
           </div>
         </div>

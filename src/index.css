@@ -51,6 +51,59 @@ body.use-custom-cursor [role="button"] {
 ::-webkit-scrollbar-track { background: #0E120F; }
 ::-webkit-scrollbar-thumb { background: #6B7A5A; border-radius: 999px; }
 
+/* ── Public site: Premium Light + Forest Green ─────────────────────────────
+   Scoped to body.public-site (set in App.jsx) so the admin panel keeps its
+   own dark theme untouched. */
+html:has(body.public-site) { background: #F7F8F5; color-scheme: light; }
+body.public-site {
+  background: #F7F8F5;
+  color: #18201D;
+  color-scheme: light;
+}
+body.public-site ::selection { background: #315B43; color: #FFFFFF; }
+body.public-site ::-webkit-scrollbar-track { background: #EAF0E9; }
+body.public-site ::-webkit-scrollbar-thumb { background: #87938A; }
+
+@layer components {
+  /* Buttons — one hierarchy for the whole site */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 h-11 px-5 rounded-full text-[14px] font-bold
+      transition-colors duration-base outline-none select-none
+      focus-visible:ring-4 focus-visible:ring-sky-500/35
+      disabled:opacity-60 disabled:cursor-not-allowed;
+  }
+  .btn-lg { @apply h-[52px] px-7 text-[15px]; }
+  .btn-sm { @apply h-9 px-4 text-[13px]; }
+  .btn-primary { @apply bg-forest-900 text-white hover:bg-forest-800 active:bg-forest-950; }
+  .btn-secondary { @apply bg-white text-forest-900 border border-line-field hover:border-forest-900 hover:bg-mist-50; }
+  .btn-soft { @apply bg-surface-green text-forest-900 hover:bg-mountain-100; }
+  .btn-ghost { @apply text-forest-900 hover:bg-surface-green; }
+  .btn-on-dark { @apply bg-white text-forest-900 hover:bg-sand-100; }
+  .btn-outline-on-dark { @apply border border-white/40 text-white hover:bg-white/10; }
+
+  /* Form controls */
+  .field-label { @apply block text-[13px] font-semibold text-charcoal mb-1.5; }
+  .field-hint { @apply mt-1.5 text-[12.5px] text-muted; }
+  .field-error { @apply mt-1.5 flex items-start gap-1.5 text-[12.5px] font-semibold text-error; }
+  .field-input {
+    @apply block w-full h-12 rounded-field border border-line-field bg-white px-3.5 text-[15px] text-charcoal
+      placeholder:text-muted transition-colors duration-fast outline-none
+      hover:border-forest-700 focus:border-forest-900 focus:ring-4 focus:ring-sky-500/20
+      disabled:bg-mist-50 disabled:text-muted disabled:cursor-not-allowed;
+  }
+  .field-input[aria-invalid='true'] { @apply border-error focus:ring-error/15; }
+  textarea.field-input { @apply h-auto py-3 leading-relaxed resize-y min-h-[96px]; }
+  select.field-input {
+    @apply appearance-none pr-10 bg-no-repeat;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2356625A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+    background-position: right 0.85rem center;
+  }
+
+  /* Typography helpers */
+  .eyebrow-brand { @apply text-eyebrow font-bold uppercase text-mountain-600; }
+  .surface-card { @apply bg-white border border-line rounded-card shadow-card; }
+}
+
 /* Premium thin scrollbar inside modals */
 .modal-scroll {
   scrollbar-width: thin;
@@ -102,7 +155,7 @@ html.lenis, html.lenis body { height: auto; }
   z-index: 30;
 }
 
-.serif { font-family: 'Fraunces', 'Instrument Serif', Georgia, serif; }
+.serif { font-family: 'Fraunces', Georgia, serif; }
 
 .headline {
   font-family: 'Fraunces', serif;
@@ -138,7 +191,7 @@ html.lenis, html.lenis body { height: auto; }
   content: '';
   position: absolute;
   inset: 0;
-  background: #D2772E;
+  background: #14251E; /* forest — was ember orange */
   transform: translateY(101%);
   transition: transform 0.5s cubic-bezier(.7,.0,.2,1);
   z-index: -1;
@@ -146,7 +199,7 @@ html.lenis, html.lenis body { height: auto; }
 }
 
 .btn-pill:hover::before { transform: translateY(0); }
-.btn-pill:hover { color: #0E120F; border-color: #D2772E; }
+.btn-pill:hover { color: #FFFFFF; border-color: #14251E; }
 .btn-pill .arrow { transition: transform 0.3s ease; }
 .btn-pill:hover .arrow { transform: translateX(4px); }
 
@@ -209,4 +262,61 @@ html.lenis, html.lenis body { height: auto; }
 .cursor-ring.hover {
   width: 60px; height: 60px;
   background: rgba(244,239,230,0.08);
+}
+
+/* ══ Stage 2: GPU-composited Nature & Mountain Motion ═════════════════════ */
+@keyframes heroSlowZoom {
+  0%   { transform: scale(1.0); }
+  50%  { transform: scale(1.055); }
+  100% { transform: scale(1.0); }
+}
+
+@keyframes cloudDrift {
+  0%   { transform: translate3d(-4%, 0, 0); }
+  50%  { transform: translate3d(4%, -1.5%, 0); }
+  100% { transform: translate3d(-4%, 0, 0); }
+}
+
+@keyframes cloudDriftReverse {
+  0%   { transform: translate3d(3%, 0, 0); }
+  50%  { transform: translate3d(-3%, 1.5%, 0); }
+  100% { transform: translate3d(3%, 0, 0); }
+}
+
+@keyframes mistBreath {
+  0%, 100% { opacity: 0.22; transform: translate3d(0, 0, 0) scale(1); }
+  50%      { opacity: 0.36; transform: translate3d(1.5%, -1%, 0) scale(1.03); }
+}
+
+@keyframes foliageSway {
+  0%, 100% { transform: rotate(-1.6deg) translate3d(0, 0, 0); }
+  50%      { transform: rotate(2deg) translate3d(2px, -1px, 0); }
+}
+
+@keyframes leafDrift {
+  0%   { transform: translate3d(-12px, -18px, 0) rotate(-14deg); opacity: 0; }
+  18%  { opacity: 0.55; }
+  75%  { opacity: 0.45; }
+  100% { transform: translate3d(96px, 84px, 0) rotate(32deg); opacity: 0; }
+}
+
+.animate-hero-zoom { animation: heroSlowZoom 28s ease-in-out infinite; will-change: transform; }
+.animate-cloud-drift { animation: cloudDrift 34s ease-in-out infinite; will-change: transform; }
+.animate-cloud-drift-reverse { animation: cloudDriftReverse 42s ease-in-out infinite; will-change: transform; }
+.animate-mist-breath { animation: mistBreath 16s ease-in-out infinite; will-change: transform, opacity; }
+.animate-foliage-sway { animation: foliageSway 7.5s ease-in-out infinite; transform-origin: bottom left; will-change: transform; }
+.animate-foliage-sway-right { animation: foliageSway 8.5s ease-in-out infinite reverse; transform-origin: bottom right; will-change: transform; }
+.animate-leaf-drift { animation: leafDrift 14s ease-in-out infinite; will-change: transform, opacity; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-hero-zoom,
+  .animate-cloud-drift,
+  .animate-cloud-drift-reverse,
+  .animate-mist-breath,
+  .animate-foliage-sway,
+  .animate-foliage-sway-right,
+  .animate-leaf-drift {
+    animation: none !important;
+    transform: none !important;
+  }
 }

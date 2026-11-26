@@ -1,11 +1,18 @@
-import { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { X, MessageCircle } from 'lucide-react';
-import { supabase, supabaseEnabled } from '../lib/supabase.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence } from 'framer-motion';
+import { MessageCircle, Minus, Plus, Info, Tag, CheckCircle2, AlertCircle, Loader2, X } from 'lucide-react';
 import { formatINR } from '../lib/treks.js';
+import { useSession, displayName } from '../lib/auth.js';
+import { fetchCustomerProfile } from '../lib/customer.js';
+import { inrToPaise, formatPaise, validateCouponServer, submitBookingRequest } from '../lib/pricing.js';
+import { TREK_LOCATIONS } from '../data/trekLocations.js';
+import Modal from '../design/Modal.jsx';
+import { FormField, FormInput, FormTextarea } from '../design/forms.jsx';
 
 const WA_PHONE = '919902704361';
 const OPEN_EVENT = 'anth:open-booking';
+const MIN_PEOPLE = 1;
+const MAX_PEOPLE = 60;
 
 /**
  * Open the booking popup from anywhere:
@@ -16,59 +23,168 @@ export function openBooking(trek) {
 }
 
 const EMPTY = { name: '', phone: '', date: '', people: '2', pickup: '', notes: '' };
+const today = () => new Date().toISOString().slice(0, 10);
 
+function makeRequestId() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+  return '00000000-0000-4000-8000-000000000000'.replace(/0/g, () => Math.floor(Math.random() * 16).toString(16));
+}
+
+/**
+ * Booking request + live integer-paise summary + server-validated coupon discount
+ * + WhatsApp enquiry hand-off. Preserves enquiry status cleanly without simulating payment.
+ */
 export default function BookingModal() {
+  const { user } = useSession();
   const [trek, setTrek] = useState(null);
   const [form, setForm] = useState(EMPTY);
-  const [err, setErr] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [requestId, setRequestId] = useState(null);
+
+  const [couponInput, setCouponInput] = useState('');
+  const [couponState, setCouponState] = useState({ busy: false, applied: null, message: null, error: null });
+  const [submitBusy, setSubmitBusy] = useState(false);
+
+  const nameRef = useRef(null);
+  const phoneRef = useRef(null);
 
   useEffect(() => {
     const onOpen = (e) => {
       setForm(EMPTY);
-      setErr(null);
+      setErrors({});
+      setCouponInput('');
+      setCouponState({ busy: false, applied: null, message: null, error: null });
+      setSubmitBusy(false);
+      setRequestId(makeRequestId());
       setTrek(e.detail || null);
+
+      if (user) {
+        fetchCustomerProfile(user).then(({ profile }) => {
+          setForm((prev) => ({
+            ...prev,
+            name: prev.name || displayName(user, profile),
+            phone: prev.phone || profile?.phone || ''
+          }));
+        });
+      }
     };
     window.addEventListener(OPEN_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_EVENT, onOpen);
-  }, []);
+  }, [user]);
 
+  const set = (k) => (e) => {
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+    if (errors[k]) setErrors((x) => ({ ...x, [k]: undefined }));
+  };
+
+  const people = Math.min(MAX_PEOPLE, Math.max(MIN_PEOPLE, Number(form.people) || MIN_PEOPLE));
+  const unitPriceInr = trek ? (trek.offerPrice != null && trek.price != null && trek.offerPrice < trek.price ? trek.offerPrice : trek.price) : null;
+  const trekCategory = trek ? (TREK_LOCATIONS[trek.id]?.categories?.[0] || 'trekking') : 'trekking';
+
+  const summary = useMemo(() => {
+    if (unitPriceInr == null) {
+      return { hasPrice: false, unitPaise: null, subtotalPaise: null, discountPaise: 0, finalPaise: null };
+    }
+    const unitPaise = inrToPaise(unitPriceInr);
+    const subtotalPaise = unitPaise * people;
+    const applied = couponState.applied;
+    if (!applied || !applied.valid) {
+      return { hasPrice: true, unitPaise, subtotalPaise, discountPaise: 0, finalPaise: subtotalPaise };
+    }
+    const discountPaise = applied.discount_paise || 0;
+    const finalPaise = applied.final_amount_paise != null ? applied.final_amount_paise : Math.max(0, subtotalPaise - discountPaise);
+    return { hasPrice: true, unitPaise, subtotalPaise, discountPaise, finalPaise };
+  }, [unitPriceInr, people, couponState.applied]);
+
+  // Re-validate active coupon on server whenever participant count changes
+  const activeAppliedCode = couponState.applied?.coupon_code || null;
   useEffect(() => {
-    if (!trek) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKey = (e) => { if (e.key === 'Escape') setTrek(null); };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.body.style.overflow = prev;
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [trek]);
+    if (!trek || !activeAppliedCode) return;
+    let cancelled = false;
+    validateCouponServer({
+      trekId: trek.id,
+      partySize: people,
+      couponCode: activeAppliedCode,
+      category: trekCategory
+    }).then((res) => {
+      if (cancelled) return;
+      if (res.valid) {
+        setCouponState((s) => ({ ...s, applied: res, message: res.message || 'Coupon applied successfully.', error: null }));
+      } else {
+        setCouponState((s) => ({ ...s, applied: null, message: null, error: res.message || 'Coupon no longer qualifies.' }));
+      }
+    });
+    return () => { cancelled = true; };
+  }, [people, trek, trekCategory, activeAppliedCode]);
 
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const setPeople = (n) => setForm((f) => ({ ...f, people: String(Math.min(MAX_PEOPLE, Math.max(MIN_PEOPLE, n))) }));
+
+  async function applyCoupon() {
+    if (!trek) return;
+    const code = couponInput.trim().toUpperCase();
+    if (!code) {
+      return setCouponState({ busy: false, applied: null, message: null, error: 'Enter a coupon code.' });
+    }
+    setCouponState({ busy: true, applied: null, message: null, error: null });
+    const res = await validateCouponServer({
+      trekId: trek.id,
+      partySize: people,
+      couponCode: code,
+      category: trekCategory
+    });
+    if (res.valid) {
+      setCouponInput(res.coupon_code || code);
+      setCouponState({ busy: false, applied: res, message: res.message || 'Coupon applied successfully.', error: null });
+    } else {
+      setCouponState({ busy: false, applied: null, message: null, error: res.message || 'Invalid coupon code.' });
+    }
+  }
+
+  function removeCoupon() {
+    setCouponInput('');
+    setCouponState({ busy: false, applied: null, message: null, error: null });
+  }
+
+  function validate() {
+    const next = {};
+    if (form.name.trim().length < 2) next.name = 'Please enter your name.';
+    if (form.phone.replace(/\D/g, '').length < 7) next.phone = 'Please enter a valid phone number.';
+    if (form.date && form.date < today()) next.date = 'Pick today or a future date.';
+    return next;
+  }
 
   function submit(e) {
     e.preventDefault();
+    if (submitBusy) return;
+    const next = validate();
+    setErrors(next);
+    if (next.name) return nameRef.current?.focus();
+    if (next.phone) return phoneRef.current?.focus();
+    if (next.date) return;
+
     const name = form.name.trim();
     const phone = form.phone.trim();
-    if (name.length < 2) return setErr('Please enter your name.');
-    if (phone.replace(/\D/g, '').length < 7) return setErr('Please enter a valid phone number.');
-    setErr(null);
+    const appliedCode = couponState.applied?.coupon_code || null;
 
-    // Best-effort: save the enquiry so it shows in the admin panel.
-    // Fire-and-forget — WhatsApp must open synchronously (popup blockers).
-    if (supabaseEnabled) {
-      supabase.from('bookings').insert({
-        trek_id: trek.id,
-        full_name: name,
-        phone,
-        trek_date: form.date || null,
-        party_size: Math.min(60, Math.max(1, Number(form.people) || 1)),
-        pickup_location: form.pickup.trim() || null,
-        notes: form.notes.trim() || null
-      }).then(({ error }) => {
-        if (error) console.warn('[booking] save failed:', error.message);
+    setSubmitBusy(true);
+    submitBookingRequest({
+      trekId: trek.id,
+      fullName: name,
+      phone,
+      trekDate: form.date || null,
+      partySize: people,
+      pickupLocation: form.pickup.trim() || null,
+      notes: form.notes.trim() || null,
+      couponCode: appliedCode,
+      category: trekCategory,
+      clientRequestId: requestId
+    })
+      .then(() => {
+        window.dispatchEvent(new CustomEvent('anth:booking-created'));
+      })
+      .catch((err) => {
+        console.warn('[booking] server save skipped or failed:', err?.message);
       });
-    }
 
     const lines = [
       `Hey Anthariksha! I'd like to book the ${trek.name}.`,
@@ -76,111 +192,245 @@ export default function BookingModal() {
       `Name: ${name}`,
       `Contact: ${phone}`,
       `Date: ${form.date || 'Flexible'}`,
-      `People: ${form.people || '1'}`,
+      `People: ${people}`,
       `Pickup: ${form.pickup.trim() || 'To be decided'}`
     ];
     if (form.notes.trim()) lines.push(`Notes: ${form.notes.trim()}`);
-    if (trek.price != null) lines.push('', `Listed price: ${formatINR(trek.price)} / person`);
+    if (summary.hasPrice) {
+      lines.push('', `Price per person: ${formatPaise(summary.unitPaise)}`);
+      lines.push(`Subtotal (${people}): ${formatPaise(summary.subtotalPaise)}`);
+      if (appliedCode && summary.discountPaise > 0) {
+        lines.push(`Coupon (${appliedCode}): -${formatPaise(summary.discountPaise)}`);
+      }
+      lines.push(`Final Amount: ${formatPaise(summary.finalPaise)}`);
+    }
 
     window.open(
       `https://wa.me/${WA_PHONE}?text=${encodeURIComponent(lines.join('\n'))}`,
       '_blank',
       'noopener'
     );
+    setSubmitBusy(false);
     setTrek(null);
   }
+
+  const discountDesc = couponState.applied
+    ? couponState.applied.discount_type === 'percentage'
+      ? `${couponState.applied.discount_value}%`
+      : 'Fixed'
+    : '';
 
   return (
     <AnimatePresence>
       {trek && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[400] flex items-end sm:items-center justify-center bg-ink/70 backdrop-blur-sm px-0 sm:px-6"
-          onClick={() => setTrek(null)}
+        <Modal
+          onClose={() => setTrek(null)}
+          labelledBy="booking-title"
+          describedBy="booking-note"
+          initialFocusRef={nameRef}
+          closeLabel="Close booking form"
         >
-          <motion.form
-            initial={{ y: 60, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 60, opacity: 0 }}
-            transition={{ duration: 0.35, ease: [0.7, 0, 0.2, 1] }}
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={submit}
-            className="w-full sm:max-w-md max-h-[92vh] overflow-y-auto bg-base text-cream rounded-t-3xl sm:rounded-3xl border border-cream/10 p-6 sm:p-8"
-          >
-            <div className="flex items-start justify-between gap-4">
+          <form onSubmit={submit} noValidate>
+            <header className="px-5 sm:px-7 pt-6 pb-5 pr-16 border-b border-line bg-mist-50">
+              <div className="eyebrow-brand">Request a booking</div>
+              <h2 id="booking-title" className="serif mt-1.5 text-[26px] leading-tight font-medium text-forest-900">
+                {trek.name}
+              </h2>
+              {unitPriceInr != null ? (
+                <p className="mt-1.5 text-small text-muted">
+                  Listed price <span className="font-bold text-forest-900">{formatINR(unitPriceInr)}</span> per person
+                </p>
+              ) : (
+                <p className="mt-1.5 text-small text-muted">Price shared on WhatsApp</p>
+              )}
+            </header>
+
+            <div className="px-5 sm:px-7 py-6 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
+              <FormField id="bk-name" label="Full name" required error={errors.name} className="sm:col-span-2">
+                <FormInput
+                  ref={nameRef}
+                  id="bk-name"
+                  value={form.name}
+                  onChange={set('name')}
+                  maxLength={80}
+                  placeholder="Your name"
+                  autoComplete="name"
+                  error={errors.name}
+                />
+              </FormField>
+
+              <FormField id="bk-phone" label="Phone / WhatsApp" required error={errors.phone} hint="We reply on this number" className="sm:col-span-2">
+                <FormInput
+                  ref={phoneRef}
+                  id="bk-phone"
+                  type="tel"
+                  inputMode="tel"
+                  value={form.phone}
+                  onChange={set('phone')}
+                  maxLength={20}
+                  placeholder="+91 98765 43210"
+                  autoComplete="tel"
+                  error={errors.phone}
+                  hint="We reply on this number"
+                />
+              </FormField>
+
+              <FormField id="bk-date" label="Preferred date" error={errors.date} hint="Leave empty if flexible">
+                <FormInput
+                  id="bk-date"
+                  type="date"
+                  value={form.date}
+                  onChange={set('date')}
+                  min={today()}
+                  className="[color-scheme:light]"
+                  error={errors.date}
+                  hint="Leave empty if flexible"
+                />
+              </FormField>
+
               <div>
-                <div className="eyebrow text-ember">Book your slot</div>
-                <h3 className="serif text-2xl mt-1">{trek.name}</h3>
-                {trek.price != null && (
-                  <div className="text-sm text-cream/60 mt-1">{formatINR(trek.price)} / person</div>
-                )}
+                <span id="bk-people-label" className="field-label">People</span>
+                <div role="group" aria-labelledby="bk-people-label" className="flex h-12 items-center justify-between rounded-field border border-line-field bg-white px-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPeople(people - 1)}
+                    disabled={people <= MIN_PEOPLE}
+                    aria-label="Fewer people"
+                    className="h-9 w-9 grid place-items-center rounded-full text-forest-900 hover:bg-surface-green disabled:opacity-35 outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30"
+                  >
+                    <Minus size={16} aria-hidden />
+                  </button>
+                  <output aria-live="polite" className="text-[16px] font-bold text-forest-900 tabular-nums">
+                    {people} {people === 1 ? 'person' : 'people'}
+                  </output>
+                  <button
+                    type="button"
+                    onClick={() => setPeople(people + 1)}
+                    disabled={people >= MAX_PEOPLE}
+                    aria-label="More people"
+                    className="h-9 w-9 grid place-items-center rounded-full text-forest-900 hover:bg-surface-green disabled:opacity-35 outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30"
+                  >
+                    <Plus size={16} aria-hidden />
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setTrek(null)}
-                aria-label="Close booking form"
-                className="p-2 rounded-full border border-cream/15 text-cream/70 hover:text-cream hover:border-cream/40 transition-colors"
-              >
-                <X size={16} />
+
+              <FormField id="bk-pickup" label="Pickup point in Bangalore" className="sm:col-span-2">
+                <FormInput id="bk-pickup" value={form.pickup} onChange={set('pickup')} maxLength={120} placeholder="e.g. Majestic, Silk Board…" />
+              </FormField>
+
+              <FormField id="bk-notes" label="Additional requests" hint="Optional — questions, group details, dietary needs" className="sm:col-span-2">
+                <FormTextarea
+                  id="bk-notes"
+                  value={form.notes}
+                  onChange={set('notes')}
+                  rows={2}
+                  maxLength={500}
+                  placeholder="Anything we should know?"
+                  hint="Optional — questions, group details, dietary needs"
+                />
+              </FormField>
+
+              {/* Coupon input & Server-validated Price Breakdown */}
+              {summary.hasPrice && (
+                <div className="sm:col-span-2 space-y-4">
+                  <div className="rounded-card border border-line bg-mist-50 p-4">
+                    <label htmlFor="bk-coupon" className="flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-[0.12em] text-forest-900 mb-2">
+                      <Tag size={13} className="text-mountain-600" aria-hidden /> Have a discount coupon?
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="bk-coupon"
+                        value={couponInput}
+                        onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                        placeholder="ENTER COUPON CODE"
+                        maxLength={32}
+                        disabled={Boolean(couponState.applied) || couponState.busy}
+                        className="flex-1 h-10 rounded-field border border-line-field bg-white px-3 text-[13.5px] font-semibold uppercase tracking-[0.06em] text-charcoal outline-none focus:border-mountain-600 focus:ring-2 focus:ring-mountain-600/20 disabled:bg-surface-stone"
+                      />
+                      {couponState.applied ? (
+                        <button
+                          type="button"
+                          onClick={removeCoupon}
+                          className="h-10 px-4 rounded-field border border-line-field bg-white text-[13px] font-bold text-error hover:bg-error-50 inline-flex items-center gap-1.5"
+                        >
+                          <X size={14} aria-hidden /> Remove
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={applyCoupon}
+                          disabled={couponState.busy}
+                          className="h-10 px-4 rounded-field bg-forest-900 text-white text-[13px] font-bold hover:bg-forest-800 inline-flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          {couponState.busy && <Loader2 size={14} className="animate-spin" aria-hidden />}
+                          Apply
+                        </button>
+                      )}
+                    </div>
+                    {couponState.message && (
+                      <p role="status" className="mt-2 flex items-center gap-1.5 text-[12.5px] font-semibold text-mountain-700">
+                        <CheckCircle2 size={14} aria-hidden /> {couponState.message}
+                      </p>
+                    )}
+                    {couponState.error && (
+                      <p role="alert" className="mt-2 flex items-center gap-1.5 text-[12.5px] font-semibold text-error">
+                        <AlertCircle size={14} aria-hidden /> {couponState.error}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="rounded-card border border-line bg-white p-4 space-y-2 text-[13.5px]" aria-label="Booking summary">
+                    <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-mountain-600">Booking Summary</div>
+                    <div className="flex justify-between">
+                      <span className="text-muted">Trek</span>
+                      <span className="font-semibold text-forest-900">{trek.name}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted">Price per person</span>
+                      <span className="font-semibold text-charcoal">{formatPaise(summary.unitPaise)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted">Participants</span>
+                      <span className="font-semibold text-charcoal">{people}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted">Subtotal</span>
+                      <span className="font-semibold text-charcoal">{formatPaise(summary.subtotalPaise)}</span>
+                    </div>
+                    {couponState.applied && summary.discountPaise > 0 && (
+                      <>
+                        <div className="flex justify-between text-mountain-700">
+                          <span className="font-semibold">Coupon</span>
+                          <span className="font-bold">{couponState.applied.coupon_code}</span>
+                        </div>
+                        <div className="flex justify-between text-mountain-700">
+                          <span className="font-semibold">Discount ({discountDesc})</span>
+                          <span className="font-bold">−{formatPaise(summary.discountPaise)}</span>
+                        </div>
+                      </>
+                    )}
+                    <div className="pt-2.5 border-t border-line flex justify-between items-baseline text-[16px] font-extrabold text-forest-900">
+                      <span>Final Amount</span>
+                      <span className="tabular-nums">{formatPaise(summary.finalPaise)}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <footer className="sticky bottom-0 px-5 sm:px-7 pt-4 pb-5 border-t border-line bg-white">
+              <button type="submit" disabled={submitBusy} className="btn btn-primary btn-lg w-full">
+                <MessageCircle size={18} aria-hidden /> Continue on WhatsApp
               </button>
-            </div>
-
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field label="Full name *" className="sm:col-span-2">
-                <input value={form.name} onChange={set('name')} required minLength={2} maxLength={80}
-                  placeholder="Your name" autoComplete="name" className={inputCls} />
-              </Field>
-              <Field label="Phone / WhatsApp *" className="sm:col-span-2">
-                <input value={form.phone} onChange={set('phone')} required type="tel" maxLength={20}
-                  placeholder="+91 …" autoComplete="tel" className={inputCls} />
-              </Field>
-              <Field label="Preferred date">
-                <input value={form.date} onChange={set('date')} type="date"
-                  min={new Date().toISOString().slice(0, 10)} className={inputCls} />
-              </Field>
-              <Field label="People">
-                <input value={form.people} onChange={set('people')} type="number" min={1} max={60}
-                  className={inputCls} />
-              </Field>
-              <Field label="Pickup point in Bangalore" className="sm:col-span-2">
-                <input value={form.pickup} onChange={set('pickup')} maxLength={120}
-                  placeholder="e.g. Majestic, Silk Board…" className={inputCls} />
-              </Field>
-              <Field label="Anything else? (optional)" className="sm:col-span-2">
-                <textarea value={form.notes} onChange={set('notes')} rows={2} maxLength={500}
-                  placeholder="Questions, group details…" className={`${inputCls} resize-none`} />
-              </Field>
-            </div>
-
-            {err && <div className="mt-4 text-sm text-ember">{err}</div>}
-
-            <button
-              type="submit"
-              className="mt-6 w-full inline-flex items-center justify-center gap-2 rounded-full bg-ember text-cream px-6 py-3.5 font-medium hover:bg-cream hover:text-ink transition-colors"
-            >
-              <MessageCircle size={17} strokeWidth={2} />
-              Confirm &amp; continue on WhatsApp
-            </button>
-            <p className="mt-3 text-[11px] text-cream/45 text-center">
-              Your details open in WhatsApp — nothing is paid on this site. We confirm your slot on chat.
-            </p>
-          </motion.form>
-        </motion.div>
+              <p id="booking-note" className="mt-3 flex items-start gap-2 text-[12.5px] text-muted">
+                <Info size={14} className="mt-[1px] shrink-0 text-sky-700" aria-hidden />
+                This sends your request on WhatsApp. Nothing is paid or confirmed on this site — our team confirms availability with you on chat.
+              </p>
+            </footer>
+          </form>
+        </Modal>
       )}
     </AnimatePresence>
-  );
-}
-
-const inputCls =
-  'w-full bg-cream/[0.04] border border-cream/15 rounded-xl px-3.5 py-2.5 text-sm text-cream placeholder:text-cream/30 outline-none focus:border-ember transition-colors';
-
-function Field({ label, className = '', children }) {
-  return (
-    <label className={`block ${className}`}>
-      <span className="block text-[11px] uppercase tracking-[0.18em] text-cream/55 mb-1.5">{label}</span>
-      {children}
-    </label>
   );
 }

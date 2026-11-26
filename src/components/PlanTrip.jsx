@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Sparkles, MessageCircle, CheckCircle2 } from 'lucide-react';
+import { Sparkles, MessageCircle, CheckCircle2, AlertCircle, ClipboardList, MessagesSquare, BadgeCheck } from 'lucide-react';
+import { FormField, FormInput, FormSelect, FormTextarea, FieldGroup } from '../design/forms.jsx';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
+import { takePlannerPrefill } from '../lib/plannerHandoff.js';
 
 const WA_PHONE = '919902704361';
 const EMPTY = {
@@ -16,6 +18,7 @@ export default function PlanTrip() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [err, setErr] = useState(null);
+  const [fieldErr, setFieldErr] = useState({});
 
   // Prefill from the search widget
   useEffect(() => {
@@ -31,17 +34,27 @@ export default function PlanTrip() {
       setTimeout(() => setFlash(false), 1800);
     };
     window.addEventListener('anth:plan-prefill', onPrefill);
+    // A prefill queued by another route (e.g. /search → "Send to planners")
+    const pending = takePlannerPrefill();
+    if (pending) onPrefill({ detail: pending });
     return () => window.removeEventListener('anth:plan-prefill', onPrefill);
   }, []);
 
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   async function submit(e) {
     e.preventDefault();
     const name = form.full_name.trim();
     const phone = form.phone.trim();
-    if (name.length < 2) return setErr('Please enter your name.');
-    if (phone.replace(/\D/g, '').length < 7) return setErr('Please enter a valid phone number.');
+    // Same rules as before, now shown beside each field.
+    const fe = {};
+    if (name.length < 2) fe.full_name = 'Please enter your name.';
+    if (phone.replace(/\D/g, '').length < 7) fe.phone = 'Please enter a valid phone number.';
+    setFieldErr(fe);
+    if (fe.full_name || fe.phone) {
+      setErr(null);
+      document.getElementById(fe.full_name ? 'plan-name' : 'plan-phone')?.focus();
+      return;
+    }
     setErr(null);
     setBusy(true);
 
@@ -61,11 +74,17 @@ export default function PlanTrip() {
       phone
     };
 
-    if (supabaseEnabled) {
-      const { error } = await supabase.from('planning_requests').insert(row);
-      if (error) console.warn('[plan] save failed:', error.message);
+    // Only confirm "received" when the request was actually stored.
+    if (!supabaseEnabled) {
+      setBusy(false);
+      return setErr('Online requests are unavailable right now. Please message us on WhatsApp (+91 99027 04361) and we will plan it with you.');
     }
+    const { error } = await supabase.from('planning_requests').insert(row);
     setBusy(false);
+    if (error) {
+      console.warn('[plan] save failed:', error.message);
+      return setErr('We could not save your request. Please try again, or message us on WhatsApp (+91 99027 04361).');
+    }
     setDone(true);
   }
 
@@ -83,129 +102,178 @@ export default function PlanTrip() {
     window.open(`https://wa.me/${WA_PHONE}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener');
   }
 
-  const inputCls =
-    'w-full bg-cream/[0.05] border border-cream/15 rounded-xl px-3.5 py-2.5 text-sm text-cream placeholder:text-cream/30 outline-none focus:border-ember transition-colors [color-scheme:dark]';
-  const L = ({ label, children, span }) => (
-    <label className={`block ${span || ''}`}>
-      <span className="block text-[10px] uppercase tracking-[0.18em] text-cream/55 mb-1.5">{label}</span>
-      {children}
-    </label>
-  );
+  const set = (k) => (e) => {
+    setForm({ ...form, [k]: e.target.value });
+    if (fieldErr[k]) setFieldErr((x) => ({ ...x, [k]: undefined }));
+  };
+
+  const BUDGETS = ['Under ₹3,000', '₹3,000–₹5,000', '₹5,000–₹10,000', '₹10,000–₹25,000', '₹25,000+'];
 
   return (
-    <section id="plan" className="bg-base text-cream py-24 lg:py-32 border-t border-cream/5">
-      <div className="max-w-[1100px] mx-auto px-6 lg:px-10">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '-80px' }}
-          transition={{ duration: 0.8, ease: [0.7, 0, 0.2, 1] }}
-          className="text-center mb-12"
-        >
-          <span className="eyebrow text-ember inline-flex items-center gap-2"><Sparkles size={13} /> Custom Trips</span>
-          <h2 className="serif mt-4 text-4xl md:text-5xl lg:text-6xl tracking-tight font-medium">
-            Start planning your <em className="italic text-ember">dream trip</em>
-          </h2>
-          <p className="mt-4 text-cream/55 text-sm max-w-lg mx-auto">
-            Tell us what you're imagining — we design the route, stay, food, and price, and reply on WhatsApp within 24 hours.
-          </p>
-        </motion.div>
-
-        {done ? (
-          <div className="max-w-lg mx-auto text-center rounded-3xl border border-moss/30 bg-moss/10 p-10">
-            <CheckCircle2 className="mx-auto text-moss" size={40} />
-            <h3 className="serif text-2xl mt-4">Request received!</h3>
-            <p className="text-cream/65 text-sm mt-2">
-              We'll get back to you on WhatsApp within 24 hours with a full plan and pricing.
-            </p>
-            <button
-              onClick={whatsappNow}
-              className="mt-6 inline-flex items-center gap-2 rounded-full bg-ember text-cream px-6 py-3 text-sm font-medium hover:bg-cream hover:text-ink transition-colors"
-            >
-              <MessageCircle size={16} /> Chat with us now
-            </button>
-          </div>
-        ) : (
-          <form
-            onSubmit={submit}
-            className={`rounded-3xl border p-6 sm:p-10 transition-all duration-500 ${
-              flash ? 'border-ember ring-2 ring-ember/40 bg-ember/[0.04]' : 'border-cream/12 bg-cream/[0.03]'
-            }`}
+    <section id="plan" aria-labelledby="plan-title" className="bg-mist-50 py-section-sm lg:py-section scroll-mt-24">
+      <div className="mx-auto w-full max-w-container px-4 sm:px-6 lg:px-8">
+        <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          {/* Editorial intro */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: '-80px' }}
+            transition={{ duration: 0.6, ease: [0.2, 0.8, 0.2, 1] }}
+            className="lg:col-span-4 lg:sticky lg:top-28"
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <L label="Trip type">
-                <input value={form.category} onChange={set('category')} placeholder="Trekking, Family trip…" className={inputCls} />
-              </L>
-              <L label="Destination">
-                <input list="india-destinations" value={form.destination} onChange={set('destination')} placeholder="Kudremukh, Manali, Bali…" className={inputCls} />
-              </L>
-              <L label="People">
-                <input type="number" min={1} value={form.people} onChange={set('people')} placeholder="4" className={inputCls} />
-              </L>
-              <L label="Start date">
-                <input type="date" value={form.start_date} onChange={set('start_date')} className={inputCls} />
-              </L>
-              <L label="End date">
-                <input type="date" value={form.end_date} onChange={set('end_date')} className={inputCls} />
-              </L>
-              <L label="Budget (per person)">
-                <select value={form.budget} onChange={set('budget')} className={inputCls}>
-                  <option value="">Select…</option>
-                  {['Under ₹3,000', '₹3,000–₹5,000', '₹5,000–₹10,000', '₹10,000–₹25,000', '₹25,000+'].map((b) => (
-                    <option key={b} value={b}>{b}</option>
-                  ))}
-                </select>
-              </L>
-              <L label="Food preference">
-                <select value={form.food_pref} onChange={set('food_pref')} className={inputCls}>
-                  <option value="">Any</option>
-                  {['Veg', 'Non-Veg', 'Both', 'Jain'].map((o) => <option key={o} value={o}>{o}</option>)}
-                </select>
-              </L>
-              <L label="Stay">
-                <select value={form.stay_type} onChange={set('stay_type')} className={inputCls}>
-                  <option value="">Any</option>
-                  {['Homestay', 'Camping / Tent', 'Hotel', 'Resort'].map((o) => <option key={o} value={o}>{o}</option>)}
-                </select>
-              </L>
-              <L label="Transport">
-                <select value={form.transport} onChange={set('transport')} className={inputCls}>
-                  <option value="">Any</option>
-                  {['Tempo Traveller', 'Mini Bus', 'Car', 'Own vehicle'].map((o) => <option key={o} value={o}>{o}</option>)}
-                </select>
-              </L>
-              <L label="Activities" span="sm:col-span-2 lg:col-span-3">
-                <input value={form.activities} onChange={set('activities')} placeholder="Trekking, rafting, campfire, temple visits…" className={inputCls} />
-              </L>
-              <L label="Special request" span="sm:col-span-2 lg:col-span-3">
-                <textarea rows={2} value={form.special_request} onChange={set('special_request')} placeholder="Birthdays, dietary needs, photography, senior citizens…" className={`${inputCls} resize-none`} />
-              </L>
-              <L label="Your name *">
-                <input required minLength={2} maxLength={80} value={form.full_name} onChange={set('full_name')} placeholder="Full name" autoComplete="name" className={inputCls} />
-              </L>
-              <L label="Phone / WhatsApp *">
-                <input
-                  required type="tel" maxLength={20} value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/[^\d+\-() ]/g, '') })}
-                  placeholder="+91 …" autoComplete="tel" className={inputCls}
-                />
-              </L>
-              <div className="flex items-end">
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-ember text-cream px-6 py-2.5 text-sm font-semibold hover:bg-cream hover:text-ink transition-colors disabled:opacity-50"
-                >
-                  {busy ? 'Sending…' : 'Send my trip request'}
+            <span className="eyebrow-brand inline-flex items-center gap-2"><Sparkles size={13} aria-hidden /> Custom trips</span>
+            <h2 id="plan-title" className="serif mt-3 text-[32px] sm:text-h2 font-medium text-forest-900">
+              Start planning your <em className="italic text-mountain-600">dream trip</em>
+            </h2>
+            <p className="mt-3 text-body text-muted">
+              Tell us what you're imagining — we design the route, stay, food, and price, and reply on WhatsApp within 24 hours.
+            </p>
+            <div className="mt-6 relative aspect-[4/3] overflow-hidden rounded-card bg-surface-stone">
+              <img src="/images/web/forest-stream-800.webp" alt="A forest stream on a Western Ghats trail" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+            </div>
+            <ol className="mt-6 space-y-3">
+              {[
+                [ClipboardList, 'Share your plan', 'Dates, group size, budget and the kind of trip you want.'],
+                [MessagesSquare, 'We reply on WhatsApp', 'An itinerary and pricing options from our planners.'],
+                [BadgeCheck, 'You decide', 'Nothing is booked or paid until you confirm with us.']
+              ].map(([Icon, t, b], i) => (
+                <li key={t} className="flex gap-3">
+                  <span className="mt-0.5 h-9 w-9 shrink-0 grid place-items-center rounded-full bg-surface-green text-mountain-600" aria-hidden>
+                    <Icon size={17} />
+                  </span>
+                  <span>
+                    <span className="block text-[15px] font-bold text-forest-900">{i + 1}. {t}</span>
+                    <span className="block text-small text-muted">{b}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </motion.div>
+
+          {/* Form */}
+          <div className="lg:col-span-8">
+            {done ? (
+              <div role="status" className="surface-card p-8 sm:p-10 text-center">
+                <div className="mx-auto h-14 w-14 grid place-items-center rounded-full bg-success-50 text-success">
+                  <CheckCircle2 size={30} aria-hidden />
+                </div>
+                <h3 className="serif text-h3 mt-4 text-forest-900">Request received!</h3>
+                <p className="text-small text-muted mt-2 max-w-md mx-auto">
+                  We'll get back to you on WhatsApp within 24 hours with a full plan and pricing.
+                </p>
+                <button type="button" onClick={whatsappNow} className="btn btn-primary mt-6">
+                  <MessageCircle size={16} aria-hidden /> Chat with us now
                 </button>
               </div>
-            </div>
-            {err && <div className="mt-4 text-sm text-ember">{err}</div>}
-            <p className="mt-4 text-[11px] text-cream/40">
-              No payment now. Your request goes straight to our team — we reply with itinerary, dates, and pricing (with-food / without-food options).
-            </p>
-          </form>
-        )}
+            ) : (
+              <form
+                onSubmit={submit}
+                noValidate
+                className={`surface-card p-5 sm:p-8 transition-shadow duration-slow ${flash ? 'ring-4 ring-mountain-600/25 border-mountain-600' : ''}`}
+              >
+                {flash && (
+                  <p role="status" className="mb-5 rounded-field bg-surface-green px-4 py-2.5 text-small font-semibold text-mountain-700">
+                    We've filled in the details from your search — check them and add your contact details.
+                  </p>
+                )}
+
+                <FieldGroup title="Trip details">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-5">
+                    <FormField id="plan-category" label="Trip type">
+                      <FormInput id="plan-category" value={form.category} onChange={set('category')} placeholder="Trekking, family trip…" />
+                    </FormField>
+                    <FormField id="plan-destination" label="Destination">
+                      <FormInput id="plan-destination" value={form.destination} onChange={set('destination')} placeholder="Kudremukh, Manali, Bali…" />
+                    </FormField>
+                    <FormField id="plan-people" label="People">
+                      <FormInput id="plan-people" type="number" inputMode="numeric" min={1} value={form.people} onChange={set('people')} placeholder="4" />
+                    </FormField>
+                    <FormField id="plan-start" label="Start date">
+                      <FormInput id="plan-start" type="date" value={form.start_date} onChange={set('start_date')} className="[color-scheme:light]" />
+                    </FormField>
+                    <FormField id="plan-end" label="End date">
+                      <FormInput id="plan-end" type="date" value={form.end_date} min={form.start_date || undefined} onChange={set('end_date')} className="[color-scheme:light]" />
+                    </FormField>
+                    <FormField id="plan-budget" label="Budget (per person)">
+                      <FormSelect id="plan-budget" value={form.budget} onChange={set('budget')}>
+                        <option value="">Select…</option>
+                        {BUDGETS.map((b) => <option key={b} value={b}>{b}</option>)}
+                      </FormSelect>
+                    </FormField>
+                  </div>
+                </FieldGroup>
+
+                <FieldGroup title="Preferences" className="mt-8 pt-7 border-t border-line">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-5">
+                    <FormField id="plan-food" label="Food preference">
+                      <FormSelect id="plan-food" value={form.food_pref} onChange={set('food_pref')}>
+                        <option value="">Any</option>
+                        {['Veg', 'Non-Veg', 'Both', 'Jain'].map((o) => <option key={o} value={o}>{o}</option>)}
+                      </FormSelect>
+                    </FormField>
+                    <FormField id="plan-stay" label="Stay">
+                      <FormSelect id="plan-stay" value={form.stay_type} onChange={set('stay_type')}>
+                        <option value="">Any</option>
+                        {['Homestay', 'Camping / Tent', 'Hotel', 'Resort'].map((o) => <option key={o} value={o}>{o}</option>)}
+                      </FormSelect>
+                    </FormField>
+                    <FormField id="plan-transport" label="Transport">
+                      <FormSelect id="plan-transport" value={form.transport} onChange={set('transport')}>
+                        <option value="">Any</option>
+                        {['Tempo Traveller', 'Mini Bus', 'Car', 'Own vehicle'].map((o) => <option key={o} value={o}>{o}</option>)}
+                      </FormSelect>
+                    </FormField>
+                    <FormField id="plan-activities" label="Activities" className="sm:col-span-3">
+                      <FormInput id="plan-activities" value={form.activities} onChange={set('activities')} placeholder="Trekking, rafting, campfire, temple visits…" />
+                    </FormField>
+                    <FormField id="plan-request" label="Special requests" className="sm:col-span-3">
+                      <FormTextarea id="plan-request" rows={3} value={form.special_request} onChange={set('special_request')} placeholder="Birthdays, dietary needs, photography, senior citizens…" />
+                    </FormField>
+                  </div>
+                </FieldGroup>
+
+                <FieldGroup title="Your details" description="We reply on WhatsApp — no account needed." className="mt-8 pt-7 border-t border-line">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
+                    <FormField id="plan-name" label="Your name" required error={fieldErr.full_name}>
+                      <FormInput id="plan-name" maxLength={80} value={form.full_name} onChange={set('full_name')} placeholder="Full name" autoComplete="name" error={fieldErr.full_name} />
+                    </FormField>
+                    <FormField id="plan-phone" label="Phone / WhatsApp" required error={fieldErr.phone}>
+                      <FormInput
+                        id="plan-phone"
+                        type="tel"
+                        inputMode="tel"
+                        maxLength={20}
+                        value={form.phone}
+                        onChange={(e) => {
+                          setForm({ ...form, phone: e.target.value.replace(/[^\d+\-() ]/g, '') });
+                          if (fieldErr.phone) setFieldErr((x) => ({ ...x, phone: undefined }));
+                        }}
+                        placeholder="+91 98765 43210"
+                        autoComplete="tel"
+                        error={fieldErr.phone}
+                      />
+                    </FormField>
+                  </div>
+                </FieldGroup>
+
+                {err && (
+                  <p role="alert" className="mt-6 flex items-start gap-2 rounded-field border border-error/30 bg-error-50 px-4 py-3 text-small font-semibold text-error">
+                    <AlertCircle size={16} className="mt-[2px] shrink-0" aria-hidden /> {err}
+                  </p>
+                )}
+
+                <div className="mt-7 flex flex-col sm:flex-row sm:items-center gap-4">
+                  <button type="submit" disabled={busy} aria-busy={busy || undefined} className="btn btn-primary btn-lg sm:min-w-[240px]">
+                    {busy ? 'Sending…' : 'Send my trip request'}
+                  </button>
+                  <p className="text-[12.5px] text-muted">
+                    No payment now. Your request goes straight to our team — we reply with itinerary, dates, and pricing (with-food / without-food options).
+                  </p>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
       </div>
     </section>
   );

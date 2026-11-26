@@ -76,8 +76,9 @@ export default function VideoStory() {
   const trek = TREKS[i];
 
   return (
-    <section className="relative w-full bg-base text-cream overflow-hidden">
-      <div className="relative h-[80vh] lg:h-[100vh] w-full">
+    <section aria-label="Trail stories in motion" className="relative w-full bg-white py-section-sm lg:py-section">
+      <div className="mx-auto w-full max-w-container px-4 sm:px-6 lg:px-8">
+      <div className="relative h-[62vh] min-h-[420px] lg:h-[74vh] w-full overflow-hidden rounded-panel bg-forest-900 text-white">
         {/* Poster fallback under videos */}
         <img
           src={POSTER_SRC}
@@ -129,14 +130,14 @@ export default function VideoStory() {
               transition={{ duration: 0.95, ease: [0.7, 0, 0.2, 1] }}
               className="max-w-5xl"
             >
-              <div className="eyebrow text-cream/80 mb-6 tracking-[0.28em]">
+              <div className="eyebrow text-white/85 mb-6 tracking-[0.28em]">
                 ✦ Now Showing
               </div>
               <h2 className="serif text-5xl md:text-7xl lg:text-[6.5rem] tracking-tight font-medium leading-[1.05] drop-shadow-[0_8px_40px_rgba(0,0,0,0.6)]">
-                <em className="italic font-normal text-ember">{trek.name.split(' ')[0]}</em>
-                <span className="text-cream"> {trek.name.split(' ').slice(1).join(' ')}</span>
+                <em className="italic font-normal text-sand-100">{trek.name.split(' ')[0]}</em>
+                <span className="text-white"> {trek.name.split(' ').slice(1).join(' ')}</span>
               </h2>
-              <p className="mt-8 text-base sm:text-lg text-cream/85 tracking-wide max-w-2xl mx-auto leading-relaxed">
+              <p className="mt-8 text-base sm:text-lg text-white/90 tracking-wide max-w-2xl mx-auto leading-relaxed">
                 {trek.caption}
               </p>
             </motion.div>
@@ -148,13 +149,14 @@ export default function VideoStory() {
               <span
                 key={t.name}
                 className={`h-1 rounded-full transition-all duration-700 ${
-                  idx === i ? 'w-10 bg-ember' : 'w-2 bg-cream/30'
+                  idx === i ? 'w-10 bg-white' : 'w-2 bg-white/40'
                 }`}
                 aria-hidden
               />
             ))}
           </div>
         </div>
+      </div>
       </div>
     </section>
   );

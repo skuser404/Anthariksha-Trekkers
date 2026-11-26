@@ -92,27 +92,17 @@ const tabs = ['All Reviews', 'Western Ghats', 'Sunrise / Night', 'Beach / Falls'
 
 export default function Testimonials() {
   return (
-    <section className="bg-cream text-ink py-24 lg:py-32 overflow-hidden">
+    <section aria-label="Traveller stories" className="bg-sand-50 text-charcoal py-section-sm lg:py-section overflow-hidden border-y border-line">
       <div className="max-w-[1400px] mx-auto px-6 lg:px-10 mb-12 lg:mb-16">
         <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
           <div>
-            <span className="eyebrow text-muted">Reviews · From real trekkers</span>
+            <span className="eyebrow-brand">Stories · Traveller feedback</span>
             <h2 className="serif mt-4 text-5xl md:text-6xl lg:text-7xl tracking-tight font-medium">
               What our trekkers <em className="italic">say.</em>
             </h2>
           </div>
-          <div className="flex items-center gap-6">
-            <div>
-              <div className="flex items-center gap-1 text-ember">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} size={18} fill="currentColor" strokeWidth={0} />
-                ))}
-              </div>
-              <div className="serif text-3xl mt-2 leading-none">
-                4.9 <span className="text-muted text-base">/ 5</span>
-              </div>
-              <div className="eyebrow text-muted mt-1">{reviews.length}+ verified reviews</div>
-            </div>
+          <div className="max-w-xs text-sm text-muted leading-relaxed">
+            Curated notes from past batches. Booking-verified reviews launch alongside online checkout.
           </div>
         </div>
 
@@ -122,8 +112,8 @@ export default function Testimonials() {
               key={t}
               className={`px-4 py-1.5 rounded-full text-xs uppercase tracking-[0.18em] border transition ${
                 i === 0
-                  ? 'bg-ink text-cream border-ink'
-                  : 'border-ink/15 text-ink/70 hover:border-ink/40'
+                  ? 'bg-forest-900 text-white border-forest-900'
+                  : 'border-line-field text-muted-strong hover:border-forest-700'
               }`}
             >
               {t}
@@ -141,25 +131,25 @@ export default function Testimonials() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: '-50px' }}
               transition={{ duration: 0.7, ease: [0.7, 0, 0.2, 1], delay: (i % 4) * 0.08 }}
-              className="w-[88vw] sm:w-[440px] lg:w-[460px] flex-shrink-0 flex flex-col border border-ink/10 rounded-2xl p-7 lg:p-9 bg-mist/60 hover:bg-mist transition-colors"
+              className="w-[88vw] sm:w-[440px] lg:w-[460px] flex-shrink-0 flex flex-col border border-line rounded-card p-7 lg:p-9 bg-mist-50 hover:bg-surface-green transition-colors"
             >
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1 text-ember">
+                <div className="flex items-center gap-1 text-mountain-600">
                   {[...Array(r.rating)].map((_, idx) => (
                     <Star key={idx} size={13} fill="currentColor" strokeWidth={0} />
                   ))}
                   {[...Array(5 - r.rating)].map((_, idx) => (
-                    <Star key={`e${idx}`} size={13} className="text-ink/15" fill="currentColor" strokeWidth={0} />
+                    <Star key={`e${idx}`} size={13} className="text-charcoal/15" fill="currentColor" strokeWidth={0} />
                   ))}
                 </div>
-                <Quote size={22} className="text-ember/70" strokeWidth={1.4} />
+                <Quote size={22} className="text-mountain-600/70" strokeWidth={1.4} aria-hidden />
               </div>
 
-              <blockquote className="mt-6 text-[15.5px] leading-relaxed text-ink/85 flex-1">
+              <blockquote className="mt-6 text-[15.5px] leading-relaxed text-charcoal flex-1">
                 "{r.body}"
               </blockquote>
 
-              <figcaption className="mt-8 pt-5 border-t border-ink/10 flex items-center justify-between">
+              <figcaption className="mt-8 pt-5 border-t border-line flex items-center justify-between">
                 <div>
                   <div className="font-medium text-sm">{r.name}</div>
                   <div className="eyebrow text-muted mt-1">{r.trek}</div>
@@ -172,7 +162,7 @@ export default function Testimonials() {
       </div>
 
       <div className="max-w-[1400px] mx-auto px-6 lg:px-10 mt-10 text-sm text-muted">
-        Verified bookings · Reviews collected from our weekend trek WhatsApp groups.
+        Archive stories · Curated participant feedback carried over from past trips (booking-verified reviews launch with online checkout).
       </div>
     </section>
   );

@@ -1,0 +1,140 @@
+/**
+ * Integer-paise booking pricing, server-side coupon preview, and atomic
+ * booking submission helpers.
+ *
+ * Financial rule: never trust frontend totals as final — authoritative subtotal,
+ * discount, and final payable amount are recomputed inside Supabase RPCs.
+ */
+import { supabase, supabaseEnabled } from './supabase.js';
+
+export function inrToPaise(inr) {
+  if (inr == null || Number.isNaN(Number(inr))) return null;
+  return Math.round(Number(inr) * 100);
+}
+
+export function formatPaise(paise) {
+  if (paise == null || Number.isNaN(Number(paise))) return '';
+  const n = Number(paise);
+  const rupees = n / 100;
+  const fractionDigits = n % 100 === 0 ? 0 : 2;
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits
+  }).format(rupees);
+}
+
+function isRpcMissingError(err) {
+  if (!err) return false;
+  const msg = String(err.message || '');
+  return (
+    err.code === 'PGRST202' ||
+    err.code === '42883' ||
+    /could not find the function/i.test(msg) ||
+    /function .* does not exist/i.test(msg)
+  );
+}
+
+/**
+ * Authoritative server-side coupon validation & price preview via `preview_booking_pricing`.
+ */
+export async function validateCouponServer({ trekId, partySize, couponCode, category = 'trekking' }) {
+  const code = String(couponCode || '').trim().toUpperCase();
+  if (!code) {
+    return { valid: false, reason: 'empty', message: 'Enter a coupon code first.' };
+  }
+  if (!supabaseEnabled || !supabase) {
+    return {
+      valid: false,
+      reason: 'unavailable',
+      message: 'Coupon validation requires a live backend connection.'
+    };
+  }
+
+  const { data, error } = await supabase.rpc('preview_booking_pricing', {
+    p_trek_id: trekId,
+    p_party_size: partySize,
+    p_coupon_code: code,
+    p_category: category || null
+  });
+
+  if (error) {
+    if (isRpcMissingError(error)) {
+      return {
+        valid: false,
+        reason: 'migration_pending',
+        rpcMissing: true,
+        message: 'Coupon service requires running the Stage 3 SQL migration in Supabase.'
+      };
+    }
+    return { valid: false, reason: 'rpc_error', message: error.message || 'Could not validate coupon.' };
+  }
+
+  return data || { valid: false, message: 'Invalid coupon code.' };
+}
+
+/**
+ * Submit booking enquiry atomically with coupon verification & snapshot via RPC.
+ * Falls back cleanly to base `bookings` enquiry insert ONLY when no coupon is active
+ * and the Stage 3 migration RPC has not yet been applied.
+ */
+export async function submitBookingRequest({
+  trekId,
+  fullName,
+  phone,
+  trekDate,
+  partySize,
+  pickupLocation,
+  notes,
+  couponCode = null,
+  category = 'trekking',
+  clientRequestId
+}) {
+  if (!supabaseEnabled || !supabase) {
+    return { saved: false, offline: true };
+  }
+
+  const cleanCoupon = couponCode ? String(couponCode).trim().toUpperCase() : null;
+
+  const { data, error } = await supabase.rpc('submit_booking_with_coupon', {
+    p_trek_id: trekId,
+    p_full_name: fullName,
+    p_phone: phone,
+    p_trek_date: trekDate || null,
+    p_party_size: partySize,
+    p_pickup_location: pickupLocation || null,
+    p_notes: notes || null,
+    p_coupon_code: cleanCoupon,
+    p_category: category || null,
+    p_client_request_id: clientRequestId || null
+  });
+
+  if (!error && data) {
+    return { saved: true, rpc: true, ...data };
+  }
+
+  if (isRpcMissingError(error)) {
+    if (cleanCoupon) {
+      throw new Error('Cannot lock in coupon discount until the Stage 3 Supabase SQL migration is applied.');
+    }
+    const { data: ins, error: insErr } = await supabase
+      .from('bookings')
+      .insert({
+        trek_id: trekId,
+        full_name: fullName,
+        phone,
+        trek_date: trekDate || null,
+        party_size: partySize,
+        pickup_location: pickupLocation || null,
+        notes: notes || null
+      })
+      .select('id')
+      .maybeSingle();
+
+    if (insErr) throw insErr;
+    return { saved: true, rpc: false, booking_id: ins?.id || null };
+  }
+
+  throw error;
+}
