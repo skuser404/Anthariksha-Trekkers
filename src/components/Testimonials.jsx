@@ -1,96 +1,62 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Star, Quote } from 'lucide-react';
+import { Quote, BadgeCheck, MessageSquareText } from 'lucide-react';
+import { useCms } from '../lib/cms.js';
+import { useCatalog, findExperience } from '../lib/catalog.js';
+import { StarDisplay } from './reviews/StarRating.jsx';
 
-const reviews = [
-  {
-    name: 'Ananya R.',
-    trek: 'Kudremukh Trek',
-    date: 'Aug 2025',
-    rating: 5,
-    body: "Did Kudremukh with Anthariksha last weekend. Pickup was on time at Majestic, sleeper tempo was clean. The trek lead (Manoj) kept the group together on the shola climb and made sure everyone got to the summit. Breakfast at the Mulodi homestay was unreal."
-  },
-  {
-    name: 'Rohit K.',
-    trek: 'Netravati Peak Trek',
-    date: 'Oct 2025',
-    rating: 5,
-    body: "Netravati was wilder than I expected. The cliff-edge meadow camp at sunset and then waking up to fog rolling over the drop — surreal. Trek lead was super cautious near the edges. Honestly safer than treks I've done with bigger operators."
-  },
-  {
-    name: 'Priya S.',
-    trek: 'Bandaje Falls Trek',
-    date: 'Sep 2025',
-    rating: 5,
-    body: "I'd been wanting to do Bandaje for two years. Booked with Anthariksha because a friend insisted, and now I get why. Camp at the cliff was magical, dinner was hot, leads carried first aid. Booked Kumara Parvatha before I even left the return bus."
-  },
-  {
-    name: 'Karthik M.',
-    trek: 'Kumara Parvatha Trek',
-    date: 'Jul 2025',
-    rating: 5,
-    body: "KP is no joke. The Shesha Parvatha climb broke me, but the lead kept pacing the slow folks (me) and we all summited. Bhattara Mane food deserves its own review. 4 AM headlamp start was perfectly timed for sunrise."
-  },
-  {
-    name: 'Sneha V.',
-    trek: 'Skandagiri Sunrise Trek',
-    date: 'Dec 2025',
-    rating: 5,
-    body: "First night trek and I was nervous. Group was warm, the leads checked on everyone every 15 minutes on the climb up. Sunrise above the cloud sea is exactly what people say it is. Back in Bangalore by noon for biryani."
-  },
-  {
-    name: 'Aditya N.',
-    trek: 'Tadiandamol Trek',
-    date: 'Jan 2026',
-    rating: 4,
-    body: "Coorg's highest peak — done in a single day from Bangalore. Trek was steeper than I expected, lead let us pace it. Coffee at the estate on the way back was a nice touch. Only wish we had more time on the summit."
-  },
-  {
-    name: 'Meera P.',
-    trek: 'Kodachadri Trek',
-    date: 'Nov 2025',
-    rating: 5,
-    body: "Hidlumane waterfall is the highlight — we swam, ate packed lunch, climbed to Sarvajnapeetha and watched the sunset from the peak. Open jeep ride down was bumpy but fun. Anthariksha managed the rain well."
-  },
-  {
-    name: 'Vikram B.',
-    trek: 'Mullayanagiri Trek',
-    date: 'Feb 2026',
-    rating: 5,
-    body: "Picked Mullayanagiri for my first-ever trek. Easy enough for a beginner, scenic enough to make me want to do more. Sarpadhari ridge walk is the kind of thing you remember years later. Booked Ettina Bhuja for next month already."
-  },
-  {
-    name: 'Divya H.',
-    trek: 'Ettina Bhuja Trek',
-    date: 'Oct 2025',
-    rating: 5,
-    body: "Did Ettina Bhuja on a fog-heavy morning. Visibility was zero for half the climb and then we broke through the clouds at the summit. Lead read the weather perfectly and we got an hour clear on top. Returned the same night, slept in my own bed."
-  },
-  {
-    name: 'Rahul A.',
-    trek: 'Kunti Betta Night Trek',
-    date: 'Mar 2025',
-    rating: 4,
-    body: "Solid first night trek for the price. Lakeside camp was peaceful, stargazing was unexpectedly good. Climb is short but boulder-y — wear shoes with grip. Kayaking add-on in the morning made it a proper weekend."
-  },
-  {
-    name: 'Ishita T.',
-    trek: 'Gokarna Beach Trek',
-    date: 'Dec 2025',
-    rating: 5,
-    body: "Five beaches in two days. Walked Kudle → Om → Half-Moon → Paradise barefoot. The lead knew every shortcut between the cliffs. Beach shack dinner was the kind you don't want to leave. Different from a mountain trek, equally good."
-  },
-  {
-    name: 'Arjun D.',
-    trek: 'Dudhsagar Falls Trek',
-    date: 'Aug 2025',
-    rating: 5,
-    body: "Walked the railway track to Dudhsagar — train passed us twice which was insane. The falls up close are absurd, can't describe the scale. Swam in the plunge pool for an hour. Long day, but worth every kilometre."
+/*
+ * Only reviews returned by get_public_trek_reviews() are shown: published,
+ * approved by a moderator AND with the reviewer's explicit publication
+ * permission. There is no static fallback — the former hard-coded stories had
+ * no recorded permission and are archived in docs/legacy/.
+ */
+const TABS = ['All Reviews', 'Western Ghats', 'Sunrise / Night', 'Beach / Falls'];
+
+function matchReviewCategory(r, tab) {
+  if (tab === 'All Reviews') return true;
+  if (r.category) return r.category === tab;
+  const t = `${r.trekId || ''} ${r.trek || ''} ${r.body || ''}`.toLowerCase();
+  if (tab === 'Sunrise / Night') return /skandagiri|kunti|sunrise|night/.test(t);
+  if (tab === 'Beach / Falls') return /gokarna|dudhsagar|beach|falls|bandaje/.test(t);
+  return !/skandagiri|kunti|gokarna|dudhsagar/.test(t);
+}
+
+function fmtMonth(iso) {
+  if (!iso) return '';
+  try {
+    return new Date(`${String(iso).slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+  } catch {
+    return '';
   }
-];
-
-const tabs = ['All Reviews', 'Western Ghats', 'Sunrise / Night', 'Beach / Falls'];
+}
 
 export default function Testimonials() {
+  const { approvedReviews, hasLiveReviews, ready } = useCms();
+  const { experiences } = useCatalog();
+  const [activeTab, setActiveTab] = useState('All Reviews');
+
+  const all = useMemo(
+    () =>
+      (approvedReviews || []).map((r) => {
+        const trek = r.trek_id ? findExperience(experiences, r.trek_id) : null;
+        return {
+          id: r.id,
+          name: r.reviewer_name,
+          trekId: r.trek_id,
+          trek: trek?.title || r.trek_id || 'Anthariksha trek',
+          date: fmtMonth(r.review_date || r.created_at),
+          rating: Math.min(5, Math.max(1, Math.round(Number(r.rating) || 0))),
+          body: r.body,
+          verified: Boolean(r.is_verified),
+          category: r.category || null
+        };
+      }),
+    [approvedReviews, experiences]
+  );
+  const items = useMemo(() => all.filter((r) => matchReviewCategory(r, activeTab)), [all, activeTab]);
+
   return (
     <section aria-label="Traveller stories" className="bg-sand-50 text-charcoal py-section-sm lg:py-section overflow-hidden border-y border-line">
       <div className="max-w-[1400px] mx-auto px-6 lg:px-10 mb-12 lg:mb-16">
@@ -102,68 +68,86 @@ export default function Testimonials() {
             </h2>
           </div>
           <div className="max-w-xs text-sm text-muted leading-relaxed">
-            Curated notes from past batches. Booking-verified reviews launch alongside online checkout.
+            Reviews from trekkers with a confirmed booking, published only after moderation and with the reviewer's permission.
           </div>
         </div>
 
-        <div className="mt-10 flex flex-wrap gap-2">
-          {tabs.map((t, i) => (
-            <span
-              key={t}
-              className={`px-4 py-1.5 rounded-full text-xs uppercase tracking-[0.18em] border transition ${
-                i === 0
-                  ? 'bg-forest-900 text-white border-forest-900'
-                  : 'border-line-field text-muted-strong hover:border-forest-700'
-              }`}
-            >
-              {t}
-            </span>
-          ))}
+        {hasLiveReviews && (
+          <div role="group" aria-label="Filter reviews by trail type" className="mt-10 flex flex-wrap gap-2">
+            {TABS.map((t) => {
+              const on = activeTab === t;
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setActiveTab(t)}
+                  className={`px-4 py-1.5 rounded-full text-xs uppercase tracking-[0.18em] border transition outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                    on ? 'bg-forest-900 text-white border-forest-900' : 'border-line-field text-muted-strong hover:border-forest-700'
+                  }`}
+                >
+                  {t}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {!ready ? (
+        <div className="max-w-[1400px] mx-auto px-6 lg:px-10 text-sm text-muted" role="status">Loading reviews…</div>
+      ) : !hasLiveReviews ? (
+        <div className="max-w-[1400px] mx-auto px-6 lg:px-10">
+          <div className="rounded-card border border-dashed border-line-field/70 bg-white p-8 sm:p-10 text-center">
+            <MessageSquareText size={26} className="mx-auto text-mountain-600" aria-hidden />
+            <h3 className="serif mt-3 text-[22px] font-medium text-forest-900">Verified reviews are on their way</h3>
+            <p className="mt-2 mx-auto max-w-lg text-small text-muted">
+              We only publish reviews from trekkers with a completed, confirmed booking who have given permission to share them.
+              Trekked with us? You can review your trip from My Bookings.
+            </p>
+            <Link to="/my-bookings" className="btn btn-secondary btn-sm mt-5">Review a completed trek</Link>
+          </div>
         </div>
-      </div>
-
-      <div className="overflow-x-auto pl-6 lg:pl-10 pb-4" style={{ scrollbarWidth: 'none' }}>
-        <div className="flex gap-6 lg:gap-8 w-max pr-6 lg:pr-10">
-          {reviews.map((r, i) => (
-            <motion.figure
-              key={r.name + r.trek}
-              initial={{ opacity: 0, y: 40 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-50px' }}
-              transition={{ duration: 0.7, ease: [0.7, 0, 0.2, 1], delay: (i % 4) * 0.08 }}
-              className="w-[88vw] sm:w-[440px] lg:w-[460px] flex-shrink-0 flex flex-col border border-line rounded-card p-7 lg:p-9 bg-mist-50 hover:bg-surface-green transition-colors"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1 text-mountain-600">
-                  {[...Array(r.rating)].map((_, idx) => (
-                    <Star key={idx} size={13} fill="currentColor" strokeWidth={0} />
-                  ))}
-                  {[...Array(5 - r.rating)].map((_, idx) => (
-                    <Star key={`e${idx}`} size={13} className="text-charcoal/15" fill="currentColor" strokeWidth={0} />
-                  ))}
-                </div>
-                <Quote size={22} className="text-mountain-600/70" strokeWidth={1.4} aria-hidden />
-              </div>
-
-              <blockquote className="mt-6 text-[15.5px] leading-relaxed text-charcoal flex-1">
-                "{r.body}"
-              </blockquote>
-
-              <figcaption className="mt-8 pt-5 border-t border-line flex items-center justify-between">
-                <div>
-                  <div className="font-medium text-sm">{r.name}</div>
-                  <div className="eyebrow text-muted mt-1">{r.trek}</div>
-                </div>
-                <span className="text-xs text-muted">{r.date}</span>
-              </figcaption>
-            </motion.figure>
-          ))}
+      ) : items.length === 0 ? (
+        <div className="max-w-[1400px] mx-auto px-6 lg:px-10 text-sm text-muted">No reviews in this category yet.</div>
+      ) : (
+        <div className="overflow-x-auto pl-6 lg:pl-10 pb-4" style={{ scrollbarWidth: 'none' }}>
+          <ul className="flex gap-6 lg:gap-8 w-max pr-6 lg:pr-10">
+            {items.map((r, i) => (
+              <motion.li
+                key={r.id}
+                initial={{ opacity: 0, y: 40 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: '-50px' }}
+                transition={{ duration: 0.7, ease: [0.7, 0, 0.2, 1], delay: (i % 4) * 0.08 }}
+                className="w-[88vw] sm:w-[440px] lg:w-[460px] flex-shrink-0 flex flex-col border border-line rounded-card p-7 lg:p-9 bg-mist-50 hover:bg-surface-green transition-colors"
+              >
+                <figure className="flex flex-col flex-1">
+                  <div className="flex items-center justify-between">
+                    <StarDisplay value={r.rating} size={14} />
+                    <Quote size={22} className="text-mountain-600/70" strokeWidth={1.4} aria-hidden />
+                  </div>
+                  <blockquote className="mt-6 text-[15.5px] leading-relaxed text-charcoal flex-1">"{r.body}"</blockquote>
+                  <figcaption className="mt-8 pt-5 border-t border-line flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="font-medium text-sm flex items-center gap-1.5">
+                        {r.name}
+                        {r.verified && (
+                          <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-mountain-700">
+                            <BadgeCheck size={13} aria-hidden /> Verified trekker
+                          </span>
+                        )}
+                      </div>
+                      <div className="eyebrow text-muted mt-1 truncate">{r.trek}</div>
+                    </div>
+                    <span className="text-xs text-muted shrink-0">{r.date}</span>
+                  </figcaption>
+                </figure>
+              </motion.li>
+            ))}
+          </ul>
         </div>
-      </div>
-
-      <div className="max-w-[1400px] mx-auto px-6 lg:px-10 mt-10 text-sm text-muted">
-        Archive stories · Curated participant feedback carried over from past trips (booking-verified reviews launch with online checkout).
-      </div>
+      )}
     </section>
   );
 }

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { supabase } from '../../lib/supabase.js';
+import { platformClient } from '../../services/platform/platformClient.js';
 import { toDriveImageURL, isDriveURL } from '../../lib/drive.js';
+import { imageUrlError } from '../../lib/imageValidation.js';
 import { useTable, EditorShell, LiveBadge, TextInput, Button, toast } from './_shared.jsx';
 
 const SLOTS = 5;
@@ -30,6 +31,11 @@ export default function ImageManager() {
 
   async function save() {
     if (!selected) return;
+    const badSlot = slots.findIndex((s) => imageUrlError(s));
+    if (badSlot !== -1) {
+      toast(`Image ${badSlot + 1}: ${imageUrlError(slots[badSlot])}`, 'error');
+      return;
+    }
     setSaving(true);
     const cleaned = slots.map((s) => s.trim()).filter(Boolean);
     const cover = slots[coverIndex]?.trim() || cleaned[0] || null;
@@ -41,11 +47,10 @@ export default function ImageManager() {
     }, 12000);
 
     try {
-      const { error } = await supabase
-        .from('treks')
-        .update({ gallery: cleaned, image: cover })
-        .eq('id', selected.id);
-      if (error) { toast(error.message, 'error'); return; }
+      await platformClient.repository.update('treks', selected.id, {
+        gallery: cleaned,
+        image: cover
+      });
       toast(`${selected.name} images saved`);
       setSelectedId(null);
     } catch (e) {

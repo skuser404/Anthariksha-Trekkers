@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { supabase } from '../../lib/supabase.js';
+import { platformClient } from '../../services/platform/platformClient.js';
 import { useTable, EditorShell, LiveBadge, Field, TextInput, TextArea, Select, Toggle, Button, EmptyState, toast } from './_shared.jsx';
 
 const TONES = [
@@ -45,10 +45,8 @@ export default function AnnouncementManager() {
     }, 10000);
 
     try {
-      let error;
-      if (draft.id) ({ error } = await supabase.from('announcements').update(payload).eq('id', draft.id));
-      else ({ error } = await supabase.from('announcements').insert(payload));
-      if (error) { toast(error.message, 'error'); return; }
+      if (draft.id) await platformClient.repository.update('announcements', draft.id, payload);
+      else await platformClient.repository.insert('announcements', payload);
       toast(`${draft.id ? 'Updated' : 'Published'} · ${payload.title}`);
       setDraft(null);
     } catch (e) {
@@ -62,9 +60,12 @@ export default function AnnouncementManager() {
 
   async function remove(id) {
     if (!confirm('Delete this announcement?')) return;
-    const { error } = await supabase.from('announcements').delete().eq('id', id);
-    if (error) return toast(error.message, 'error');
-    toast('Announcement removed');
+    try {
+      await platformClient.repository.remove('announcements', id);
+      toast('Announcement removed');
+    } catch (e) {
+      toast(e?.message || 'Delete failed', 'error');
+    }
   }
 
   return (

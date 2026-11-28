@@ -5,8 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:staging": "vite --mode staging",
     "build": "vite build",
-    "preview": "vite preview"
+    "build:staging": "vite build --mode staging",
+    "build:production": "vite build --mode production",
+    "preview": "vite preview",
+    "test:p0": "node scripts/test_p0_remediation.mjs",
+    "test:iam": "node scripts/test_iam.mjs",
+    "scan:secrets": "node scripts/scan_secrets.mjs",
+    "validate:sql": "node scripts/validate_sql.mjs"
   },
   "dependencies": {
     "@studio-freight/lenis": "^1.0.42",

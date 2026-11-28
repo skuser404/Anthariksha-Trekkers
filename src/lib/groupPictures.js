@@ -1,0 +1,176 @@
+/**
+ * Trek group pictures (migration 13).
+ *
+ * Images live in the PRIVATE `group-pictures` bucket. Nobody gets a public URL:
+ * viewers receive short-lived signed URLs, and Storage RLS signs an object only
+ * when public.can_view_group_picture() allows it (published + approved +
+ * consent recorded, or participant/admin access). Uploads, replacements and
+ * deletions are admin-only in Storage RLS and table RLS.
+ *
+ * Ordering guarantees (no record ever points at a missing file):
+ *   upload  : storage object → row;   row insert fails → object removed
+ *   replace : new object → row update → old object removed;  update fails → new object removed
+ *   delete  : row → object;  object removal fails → reported as a warning with its path
+ */
+import { platformClient } from '../services/platform/platformClient.js';
+import { validateImageFile, safePathSegment, ImageValidationError } from './imageValidation.js';
+
+export const GROUP_BUCKET = 'group-pictures';
+export const GROUP_MIN_DIMENSION = 200;
+const SIGNED_URL_TTL_SECONDS = 60 * 60;
+
+export const CONSENT_LABELS = {
+  not_recorded: 'Consent not recorded',
+  all_participants_consented: 'All participants consented',
+  withdrawn: 'Consent withdrawn'
+};
+
+function uuid() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  throw new Error('Secure random IDs are unavailable in this browser.');
+}
+
+/** Path format enforced by the DB check constraint and Storage insert policy. */
+export function buildGroupPicturePath(trekId, ext, trekDate) {
+  const seg = safePathSegment(trekId, '');
+  if (!seg || seg !== String(trekId).toLowerCase()) {
+    throw new ImageValidationError(`Trek id "${trekId}" cannot be used in a storage path.`);
+  }
+  if (!['jpg', 'png', 'webp'].includes(ext)) throw new ImageValidationError('Unsupported image type.');
+  const year = /^\d{4}-\d{2}-\d{2}$/.test(String(trekDate || '')) ? String(trekDate).slice(0, 4) : String(new Date().getUTCFullYear());
+  return `group/${seg}/${year}/${uuid()}.${ext}`;
+}
+
+async function attachSignedUrls(rows) {
+  const paths = rows.map((r) => r.storage_path).filter(Boolean);
+  if (!paths.length) return rows;
+  let urls = {};
+  try {
+    urls = await platformClient.storage.createSignedUrls(GROUP_BUCKET, paths, SIGNED_URL_TTL_SECONDS);
+  } catch {
+    urls = {};
+  }
+  return rows.map((r) => ({ ...r, signedUrl: urls[r.storage_path] || null }));
+}
+
+function friendly(err, fallback) {
+  const msg = String(err?.message || '');
+  if (/list_visible_group_pictures|trek_group_pictures|PGRST20[25]|does not exist/i.test(msg)) {
+    return new Error('Group pictures are not available yet on this environment (database migration pending).');
+  }
+  return new Error(msg || fallback);
+}
+
+// ── Public / participant ─────────────────────────────────────────────────────
+
+export async function listVisibleGroupPictures({ trekId = null, limit = 48, offset = 0 } = {}) {
+  if (!platformClient.isConfigured()) return [];
+  let rows;
+  try {
+    rows = await platformClient.repository.rpc('list_visible_group_pictures', { p_trek_id: trekId, p_limit: limit, p_offset: offset });
+  } catch (err) {
+    throw friendly(err, 'Could not load group pictures.');
+  }
+  return attachSignedUrls(Array.isArray(rows) ? rows : []);
+}
+
+// ── Admin ────────────────────────────────────────────────────────────────────
+
+export async function listAdminGroupPictures() {
+  const { data, error } = await platformClient.repository.list('trek_group_pictures', {
+    select: '*',
+    orderBy: 'created_at',
+    ascending: false,
+    limit: 500
+  });
+  if (error) throw friendly(error, 'Could not load group pictures.');
+  return attachSignedUrls(data || []);
+}
+
+export async function validateGroupPictureFile(file) {
+  return validateImageFile(file, { minWidth: GROUP_MIN_DIMENSION, minHeight: GROUP_MIN_DIMENSION });
+}
+
+export async function uploadGroupPicture({ file, trekId, batchId = null, trekDate = null, caption = '', description = '' }) {
+  if (!trekId) throw new Error('Choose the trek this picture belongs to.');
+  const meta = await validateGroupPictureFile(file);
+  const path = buildGroupPicturePath(trekId, meta.ext, trekDate);
+
+  await platformClient.storage.uploadToPath(GROUP_BUCKET, path, file, meta.mime);
+  try {
+    return await platformClient.repository.insert('trek_group_pictures', {
+      trek_id: trekId,
+      batch_id: batchId || null,
+      trek_date: trekDate || null,
+      storage_path: path,
+      mime_type: meta.mime,
+      file_size_bytes: meta.size,
+      width: meta.width,
+      height: meta.height,
+      caption: caption.trim().slice(0, 160) || null,
+      description: description.trim().slice(0, 1000) || null
+    });
+  } catch (insertErr) {
+    try {
+      await platformClient.storage.removeObject(GROUP_BUCKET, path);
+    } catch (cleanupErr) {
+      throw new Error(`${insertErr.message} — and the uploaded file (${path}) could not be removed: ${cleanupErr.message}`);
+    }
+    throw insertErr;
+  }
+}
+
+/** Returns { row, warning } — warning set when the old object could not be removed. */
+export async function replaceGroupPicture(row, file) {
+  const meta = await validateGroupPictureFile(file);
+  const newPath = buildGroupPicturePath(row.trek_id, meta.ext, row.trek_date);
+  await platformClient.storage.uploadToPath(GROUP_BUCKET, newPath, file, meta.mime);
+
+  let updated;
+  try {
+    updated = await platformClient.repository.update('trek_group_pictures', row.id, {
+      storage_path: newPath,
+      mime_type: meta.mime,
+      file_size_bytes: meta.size,
+      width: meta.width,
+      height: meta.height
+    });
+  } catch (updateErr) {
+    try {
+      await platformClient.storage.removeObject(GROUP_BUCKET, newPath);
+    } catch (cleanupErr) {
+      throw new Error(`${updateErr.message} — and the new file (${newPath}) could not be removed: ${cleanupErr.message}`);
+    }
+    throw updateErr;
+  }
+
+  try {
+    await platformClient.storage.removeObject(GROUP_BUCKET, row.storage_path);
+    return { row: updated, warning: null };
+  } catch (err) {
+    return { row: updated, warning: `Picture replaced, but the previous file (${row.storage_path}) could not be deleted: ${err.message}` };
+  }
+}
+
+/** Returns { warning } — warning set when the storage object could not be removed. */
+export async function deleteGroupPicture(row) {
+  await platformClient.repository.remove('trek_group_pictures', row.id);
+  try {
+    await platformClient.storage.removeObject(GROUP_BUCKET, row.storage_path);
+    return { warning: null };
+  } catch (err) {
+    return { warning: `Record deleted, but its private file (${row.storage_path}) could not be removed: ${err.message}` };
+  }
+}
+
+const EDITABLE = new Set([
+  'caption', 'description', 'batch_id', 'trek_date', 'display_order',
+  'moderation_status', 'moderation_reason', 'consent_status', 'consent_notes',
+  'share_with_participants', 'publication_status'
+]);
+
+export async function updateGroupPicture(id, patch) {
+  const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => EDITABLE.has(k)));
+  if (!Object.keys(clean).length) throw new Error('Nothing to update.');
+  return platformClient.repository.update('trek_group_pictures', id, clean);
+}

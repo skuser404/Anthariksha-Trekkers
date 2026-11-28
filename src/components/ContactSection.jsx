@@ -1,13 +1,19 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { MapPin, Phone, MessageCircle, CheckCircle2, ExternalLink, AlertCircle } from 'lucide-react';
+import { MapPin, Phone, MessageCircle, CheckCircle2, ExternalLink, AlertCircle, ShieldCheck } from 'lucide-react';
 import { FormField, FormInput, FormTextarea } from '../design/forms.jsx';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
+import { openCookieSettings, useCookieConsent } from '../lib/consent.js';
+import { useSiteSettings } from '../lib/cms.js';
 
-const MAPS_QUERY = encodeURIComponent('Anthariksha Trekkers, Bangalore, Karnataka');
 const EMPTY = { full_name: '', phone: '', email: '', subject: '', message: '' };
 
 export default function ContactSection() {
+  const settings = useSiteSettings();
+  const MAPS_QUERY = encodeURIComponent(settings.maps_query || 'Anthariksha Trekkers, Bangalore, Karnataka');
+  const telHref = settings.support_phone ? `tel:${settings.support_phone.replace(/\s+/g, '')}` : 'tel:+919902704361';
+  const waHref = settings.whatsapp_phone ? `https://wa.me/${settings.whatsapp_phone.replace(/\D/g, '')}` : 'https://wa.me/919902704361';
+  const { consent, hasFunctional, saveCustom } = useCookieConsent();
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -108,17 +114,54 @@ export default function ContactSection() {
           </div>
 
           <div className="lg:col-span-5 surface-card overflow-hidden flex flex-col">
-            <iframe
-              title="Anthariksha Trekkers on Google Maps"
-              src={`https://www.google.com/maps?q=${MAPS_QUERY}&output=embed`}
-              className="w-full flex-1 min-h-[280px] border-0 bg-surface-stone"
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              allowFullScreen
-            />
+            {hasFunctional ? (
+              <iframe
+                title="Anthariksha Trekkers on Google Maps"
+                src={`https://www.google.com/maps?q=${MAPS_QUERY}&output=embed`}
+                className="w-full flex-1 min-h-[280px] border-0 bg-surface-stone"
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                allowFullScreen
+              />
+            ) : (
+              <div className="flex-1 min-h-[280px] bg-mist-50 p-6 flex flex-col justify-center items-start gap-3">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-forest-900/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-forest-900">
+                  <ShieldCheck size={13} aria-hidden /> Privacy Guard Active
+                </span>
+                <h3 className="serif text-[20px] font-medium text-forest-900">
+                  Interactive map blocked until Functional consent
+                </h3>
+                <p className="text-[13.5px] leading-relaxed text-muted">
+                  Loading Google Maps sends requests to Google LLC. Enable Functional cookies to view the embedded map
+                  here, or use the direct directions link below.
+                </p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      saveCustom({
+                        functional: true,
+                        analytics: Boolean(consent?.analytics),
+                        marketing: Boolean(consent?.marketing)
+                      })
+                    }
+                    className="btn btn-primary btn-sm"
+                  >
+                    Enable Map Embed
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openCookieSettings}
+                    className="btn btn-secondary btn-sm"
+                  >
+                    Cookie Settings
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="p-5 border-t border-line">
               <p className="inline-flex items-center gap-2 text-small font-semibold text-forest-900">
-                <MapPin size={15} className="text-sky-500" aria-hidden /> Bangalore, Karnataka
+                <MapPin size={15} className="text-sky-500" aria-hidden /> {settings.office_city || 'Bangalore, Karnataka'}
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <a
@@ -129,8 +172,8 @@ export default function ContactSection() {
                 >
                   Get directions <ExternalLink size={13} aria-hidden />
                 </a>
-                <a href="tel:+919902704361" className="btn btn-soft btn-sm"><Phone size={14} aria-hidden /> Call</a>
-                <a href="https://wa.me/919902704361" target="_blank" rel="noreferrer" className="btn btn-soft btn-sm"><MessageCircle size={14} aria-hidden /> WhatsApp</a>
+                <a href={telHref} className="btn btn-soft btn-sm"><Phone size={14} aria-hidden /> Call</a>
+                <a href={waHref} target="_blank" rel="noreferrer" className="btn btn-soft btn-sm"><MessageCircle size={14} aria-hidden /> WhatsApp</a>
               </div>
             </div>
           </div>

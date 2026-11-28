@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useInView } from 'framer-motion';
 import { TREKS } from '../data/trekCatalog.js';
+import { useSiteSettings } from '../lib/cms.js';
 
 const ease = [0.7, 0, 0.2, 1];
 
 export default function Intro() {
+  const settings = useSiteSettings();
   return (
     <section className="bg-white text-charcoal py-section-sm lg:py-section">
       <div className="max-w-[1400px] mx-auto px-6 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-12">
@@ -51,7 +53,7 @@ export default function Intro() {
         >
           <div className="h-px w-12 bg-forest-900 mb-6" />
           <p className="text-base lg:text-[17px] leading-relaxed text-charcoal">
-            Anthariksha Trekkers is a Bangalore-based trekking collective leading curated adventures across Karnataka's Western Ghats. Small, guided groups. Certified trek leads. Real wilderness.
+            {settings.about_story}
           </p>
           <div className="mt-10 grid grid-cols-2 gap-6">
             <Counter to={TREKS.length} label="Listed Routes" />

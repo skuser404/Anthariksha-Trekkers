@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Calendar, Image as ImageIcon, Share2, Tag, Megaphone, FileText,
   Camera, ChevronLeft, LogOut, ClipboardList, Activity, ShieldAlert,
-  Layers, Sparkles, Mail
+  Layers, Sparkles, Mail, ShieldCheck, LayoutDashboard, Palette,
+  GitPullRequest, Cloud, Database, HardDrive, Users, Ticket,
+  TrendingUp, Lock, KeyRound, Search, Menu, X, Globe, Star, UsersRound
 } from 'lucide-react';
 import { supabase } from '../lib/supabase.js';
 import { ToastHost } from './editors/_shared.jsx';
+import { AdminControlProvider, useAdminControl } from './adminSessionContext.jsx';
 
 import PriceEditor from './editors/PriceEditor.jsx';
 import ItineraryEditor from './editors/ItineraryEditor.jsx';
@@ -20,23 +23,93 @@ import BookingsView from './editors/BookingsView.jsx';
 import CategoryManager from './editors/CategoryManager.jsx';
 import PlanningRequestsView from './editors/PlanningRequestsView.jsx';
 import MessagesView from './editors/MessagesView.jsx';
+import PrivacyComplianceView from './editors/PrivacyComplianceView.jsx';
+import ReviewModerationView from './editors/ReviewModerationView.jsx';
+import GroupPicturesManager from './editors/GroupPicturesManager.jsx';
+import IamCenter from './iam/IamCenter.jsx';
 
-const CARDS = [
-  { id: 'itinerary',     icon: Calendar,      title: 'Itinerary Editor',        desc: 'Edit day-by-day plans + highlights per trek.',          accent: 'from-ember/30 to-ember/5' },
-  { id: 'images',        icon: ImageIcon,     title: 'Trek Image Manager',      desc: 'Swap card / hero photos via Google Drive links.',       accent: 'from-amber-400/30 to-amber-400/5' },
-  { id: 'social',        icon: Share2,        title: 'Social Media Links',      desc: 'Instagram · WhatsApp · phone · Google Business.',       accent: 'from-sky-400/30 to-sky-400/5' },
-  { id: 'prices',        icon: Tag,           title: 'Trip Price Editor',       desc: 'Update per-trek pricing + open/closed status.',         accent: 'from-emerald-400/30 to-emerald-400/5' },
-  { id: 'announcements', icon: Megaphone,     title: 'Announcements',           desc: 'Banner messages + monsoon notices + offers.',           accent: 'from-rose-400/30 to-rose-400/5' },
-  { id: 'terms',         icon: FileText,      title: 'Terms & Conditions',      desc: 'Policies · Privacy · Cancellation · Safety.',           accent: 'from-indigo-400/30 to-indigo-400/5' },
-  { id: 'gallery',       icon: Camera,        title: 'Gallery Manager',         desc: 'Reorder, add, or hide gallery photos (Drive links).',   accent: 'from-fuchsia-400/30 to-fuchsia-400/5' },
-  { id: 'guidelines',    icon: ShieldAlert,   title: 'Trek Guidelines',         desc: "Global Do's, Don'ts, and the mandatory lunchbox rule.", accent: 'from-emerald-400/30 to-emerald-400/5' },
-  { id: 'bookings',      icon: ClipboardList, title: 'Recent Bookings',         desc: 'Latest 50 enquiries from WhatsApp & form submits.',     accent: 'from-violet-400/30 to-violet-400/5' },
-  { id: 'planning',      icon: Sparkles,      title: 'Planning Requests',       desc: 'Custom trip requests from the search & planner forms.', accent: 'from-ember/30 to-ember/5' },
-  { id: 'categories',    icon: Layers,        title: 'Search Categories',       desc: 'Tabs in the homepage search widget — add or disable.',  accent: 'from-teal-400/30 to-teal-400/5' },
-  { id: 'messages',      icon: Mail,          title: 'Contact Messages',        desc: 'Messages from the website contact form.',               accent: 'from-cyan-400/30 to-cyan-400/5' }
+import { VisualPageBuilderView, UnifiedCmsManagerView, MediaLibraryView } from './modules/EnterpriseCmsViews.jsx';
+import ThemeStudioView from './modules/ThemeStudioView.jsx';
+import RevisionsAndApprovalsView from './modules/RevisionsApprovalsView.jsx';
+import SecurityOperationsView from './modules/SecurityOperationsView.jsx';
+import EmailSmtpView from './modules/EmailSmtpView.jsx';
+import CloudAndBackupView from './modules/CloudAndBackupView.jsx';
+import BusinessFinanceView from './modules/BusinessFinanceView.jsx';
+
+let adminStatsSeq = 0;
+
+const NAV_GROUPS = [
+  {
+    group: 'Control Centre',
+    items: [
+      { id: 'overview',      cap: 'overview',     icon: LayoutDashboard, title: 'Overview',               desc: 'Live operational metrics & workspace hub.',          accent: 'from-ember/30 to-ember/5' },
+      { id: 'revisions',     cap: 'revisions',    icon: GitPullRequest,  title: 'Revisions & Approvals',  desc: 'Draft diffs, dual approvals & snapshot rollback.',    accent: 'from-amber-400/30 to-amber-400/5' }
+    ]
+  },
+  {
+    group: 'Public Website & Design',
+    items: [
+      { id: 'page_builder',  cap: 'page_builder', icon: Layers,          title: 'Visual Page Builder',    desc: 'Select page sections, reorder layouts & preview.',    accent: 'from-sky-400/30 to-sky-400/5' },
+      { id: 'website_cms',   cap: 'cms',          icon: Globe,           title: 'Website CMS & Settings', desc: 'Site settings, destinations, reviews, FAQs & offers.',accent: 'from-emerald-400/30 to-emerald-400/5' },
+      { id: 'themes',        cap: 'themes',       icon: Palette,         title: 'Theme Studio',           desc: 'Festival & seasonal themes with CSS sanitization.',   accent: 'from-fuchsia-400/30 to-fuchsia-400/5' },
+      { id: 'media_library', cap: 'media',        icon: ImageIcon,       title: 'Media Library',          desc: 'Cloud storage uploads, validation & bucket URLs.',    accent: 'from-amber-400/30 to-amber-400/5' },
+      { id: 'reviews',       cap: 'reviews',      icon: Star,            title: 'Reviews & Ratings',      desc: 'Moderate booking-verified reviews & consent.',       accent: 'from-amber-400/30 to-amber-400/5' },
+      { id: 'group_pictures',cap: 'group_pictures',icon: UsersRound,     title: 'Group Pictures',         desc: 'Private trek group photos with consent workflow.',   accent: 'from-sky-400/30 to-sky-400/5' },
+      { id: 'gallery',       cap: 'cms',          icon: Camera,          title: 'Gallery Manager',        desc: 'Reorder, add, or hide gallery frames & videos.',      accent: 'from-rose-400/30 to-rose-400/5' },
+      { id: 'announcements', cap: 'cms',          icon: Megaphone,       title: 'Announcements',          desc: 'Banner messages + monsoon notices + campaigns.',      accent: 'from-rose-400/30 to-rose-400/5' }
+    ]
+  },
+  {
+    group: 'Trek & Travel Catalog',
+    items: [
+      { id: 'prices',        cap: 'pricing',      icon: Tag,             title: 'Trip Price Editor',      desc: 'Update per-trek pricing + open/closed status.',       accent: 'from-emerald-400/30 to-emerald-400/5' },
+      { id: 'itinerary',     cap: 'itineraries',  icon: Calendar,        title: 'Itinerary Editor',       desc: 'Edit day-by-day plans + highlights per trek.',        accent: 'from-ember/30 to-ember/5' },
+      { id: 'images',        cap: 'media',        icon: ImageIcon,       title: 'Trek Image Manager',     desc: 'Swap card / hero photos via Drive or URLs.',          accent: 'from-amber-400/30 to-amber-400/5' },
+      { id: 'categories',    cap: 'cms',          icon: Layers,          title: 'Search Categories',      desc: 'Tabs in the homepage search widget.',                 accent: 'from-teal-400/30 to-teal-400/5' },
+      { id: 'guidelines',    cap: 'cms',          icon: ShieldAlert,     title: 'Trek Guidelines',        desc: "Global Do's, Don'ts & mandatory lunchbox rule.",      accent: 'from-emerald-400/30 to-emerald-400/5' },
+      { id: 'social',        cap: 'settings',     icon: Share2,          title: 'Social Media Links',     desc: 'Instagram · WhatsApp · phone · Google Business.',     accent: 'from-sky-400/30 to-sky-400/5' }
+    ]
+  },
+  {
+    group: 'Business & Finance',
+    items: [
+      { id: 'bookings',      cap: 'bookings',     icon: ClipboardList,   title: 'Bookings & Enquiries',   desc: 'Track customer bookings & statuses.',                 accent: 'from-violet-400/30 to-violet-400/5' },
+      { id: 'planning',      cap: 'planning',     icon: Sparkles,        title: 'Planning Requests',      desc: 'Custom trip requests from search & planners.',        accent: 'from-ember/30 to-ember/5' },
+      { id: 'customers',     cap: 'customers',    icon: Users,           title: 'Customers',              desc: 'Registered accounts & profile statuses.',             accent: 'from-sky-400/30 to-sky-400/5' },
+      { id: 'coupons',       cap: 'coupons',      icon: Ticket,          title: 'Coupons',                desc: 'Server-validated coupon rules & limits.',             accent: 'from-emerald-400/30 to-emerald-400/5' },
+      { id: 'finance',       cap: 'finance',      icon: TrendingUp,      title: 'Finance & Audit',        desc: 'Revenue snapshots & coupon redemptions (read-only).', accent: 'from-amber-400/30 to-amber-400/5' },
+      { id: 'messages',      cap: 'messages',     icon: Mail,            title: 'Contact Messages',       desc: 'Website contact inbox & newsletter signups.',         accent: 'from-cyan-400/30 to-cyan-400/5' }
+    ]
+  },
+  {
+    group: 'Security, Privacy & Legal',
+    items: [
+      { id: 'security',      cap: 'security',     icon: Lock,            title: 'Security Centre & SOC',  desc: 'Zero Trust posture, session revoke & incidents.',     accent: 'from-red-400/30 to-red-400/5' },
+      { id: 'iam',           cap: 'iam',          icon: UsersRound,      title: 'Identity & Access',      desc: 'Members, invitations, roles, MFA, sessions & audit.',  accent: 'from-sky-400/30 to-sky-400/5' },
+      { id: 'roles',         cap: 'roles',        icon: KeyRound,        title: 'Roles & Audit Logs',     desc: 'Legacy role view & immutable audit trail.',           accent: 'from-amber-400/30 to-amber-400/5' },
+      { id: 'privacy',       cap: 'privacy',      icon: ShieldCheck,     title: 'Privacy & Compliance',   desc: 'DSRs, legal acceptances, marketing & guardians.',     accent: 'from-emerald-400/30 to-emerald-400/5' },
+      { id: 'terms',         cap: 'cms',          icon: FileText,        title: 'Legal & Policy Docs',    desc: 'Policies · Privacy · Cancellation · Safety.',         accent: 'from-indigo-400/30 to-indigo-400/5' }
+    ]
+  },
+  {
+    group: 'Infrastructure, SMTP & Backups',
+    items: [
+      { id: 'email',         cap: 'email',        icon: Mail,            title: 'Email & SMTP',           desc: 'Secret-masked SMTP, templates & Edge test.',          accent: 'from-sky-400/30 to-sky-400/5' },
+      { id: 'cloud',         cap: 'cloud',        icon: Cloud,           title: 'Cloud & Database',       desc: 'Active provider health & live Postgres inventory.',   accent: 'from-cyan-400/30 to-cyan-400/5' },
+      { id: 'migration',     cap: 'migration',    icon: Database,        title: 'Migration Centre',       desc: 'AWS / GCP / Azure dry-run readiness & rollback.',     accent: 'from-violet-400/30 to-violet-400/5' },
+      { id: 'backup',        cap: 'backup',       icon: HardDrive,       title: 'Backup & Recovery',      desc: 'RPO/RTO policies & SHA-256 verified exports.',        accent: 'from-emerald-400/30 to-emerald-400/5' }
+    ]
+  }
 ];
 
+const ALL_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
+
 const VIEWS = {
+  page_builder:  VisualPageBuilderView,
+  website_cms:   UnifiedCmsManagerView,
+  themes:        ThemeStudioView,
+  media_library: MediaLibraryView,
+  revisions:     RevisionsAndApprovalsView,
   itinerary:     ItineraryEditor,
   images:        ImageManager,
   social:        SocialLinksEditor,
@@ -44,34 +117,80 @@ const VIEWS = {
   announcements: AnnouncementManager,
   terms:         TermsEditor,
   gallery:       GalleryManager,
+  reviews:       ReviewModerationView,
+  group_pictures: GroupPicturesManager,
   guidelines:    TrekGuidelinesEditor,
   bookings:      BookingsView,
   planning:      PlanningRequestsView,
   categories:    CategoryManager,
-  messages:      MessagesView
+  messages:      MessagesView,
+  privacy:       PrivacyComplianceView,
+  customers:     () => <BusinessFinanceView initialTab="customers" />,
+  coupons:       () => <BusinessFinanceView initialTab="coupons" />,
+  finance:       () => <BusinessFinanceView initialTab="finance" />,
+  security:      () => <SecurityOperationsView initialTab="soc" />,
+  roles:         () => <SecurityOperationsView initialTab="roles" />,
+  iam:           IamCenter,
+  email:         EmailSmtpView,
+  cloud:         () => <CloudAndBackupView initialTab="cloud" />,
+  migration:     () => <CloudAndBackupView initialTab="migration" />,
+  backup:        () => <CloudAndBackupView initialTab="backup" />
 };
 
-export default function AdminDashboard({ user }) {
-  const [section, setSection] = useState(null);
-  const active = section ? CARDS.find((c) => c.id === section) : null;
-  const ActiveView = section ? VIEWS[section] : null;
+export default function AdminDashboard({ user, assignment, access, sessionInfo }) {
+  return (
+    <AdminControlProvider user={user} assignment={assignment} access={access} sessionInfo={sessionInfo}>
+      <DashboardShell user={user} />
+    </AdminControlProvider>
+  );
+}
 
-  // Reset scroll on section change
+function DashboardShell({ user }) {
+  const { roleKey, canAccess, isRootPrivileged, requestStepUp, clearPrivilegedSession, signOut } = useAdminControl();
+  const [section, setSection] = useState('overview');
+  const [filterText, setFilterText] = useState('');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const visibleGroups = useMemo(() => {
+    const q = filterText.trim().toLowerCase();
+    return NAV_GROUPS.map((g) => ({
+      ...g,
+      items: g.items.filter(
+        (it) =>
+          canAccess(it.cap) &&
+          (!q || it.title.toLowerCase().includes(q) || it.desc.toLowerCase().includes(q))
+      )
+    })).filter((g) => g.items.length > 0);
+  }, [canAccess, filterText]);
+
+  const active = ALL_ITEMS.find((c) => c.id === section) || ALL_ITEMS[0];
+  const ActiveView = section !== 'overview' ? VIEWS[section] : null;
+
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [section]);
 
   return (
-    <div className="min-h-screen bg-base text-cream">
+    <div className="min-h-screen bg-base text-cream flex flex-col">
       <ToastHost />
-      <header className="sticky top-0 z-30 bg-base/85 backdrop-blur-xl border-b border-cream/10">
-        <div className="max-w-7xl mx-auto px-6 lg:px-10 py-4 flex items-center justify-between gap-4">
+
+      {/* Top Enterprise Control Header */}
+      <header className="sticky top-0 z-30 bg-base/90 backdrop-blur-xl border-b border-cream/10">
+        <div className="px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            {section ? (
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen((o) => !o)}
+              className="lg:hidden h-9 w-9 rounded-full bg-cream/10 grid place-items-center text-cream"
+              aria-label="Toggle admin navigation"
+            >
+              {mobileNavOpen ? <X size={17} /> : <Menu size={17} />}
+            </button>
+            {section !== 'overview' ? (
               <button
-                onClick={() => setSection(null)}
+                onClick={() => setSection('overview')}
                 className="h-9 w-9 rounded-full bg-cream/10 hover:bg-ember hover:text-cream grid place-items-center transition-colors flex-shrink-0"
-                aria-label="Back to dashboard"
+                aria-label="Back to overview"
               >
                 <ChevronLeft size={18} />
               </button>
@@ -79,16 +198,30 @@ export default function AdminDashboard({ user }) {
               <img src="/images/logo.png" alt="Anthariksha" className="h-9 w-9 rounded-full ring-1 ring-cream/15" />
             )}
             <div className="min-w-0">
-              <div className="eyebrow text-ember">Control Panel</div>
+              <div className="eyebrow text-ember text-[10px]">Enterprise Control Centre · {roleKey.replace(/_/g, ' ')}</div>
               <div className="serif text-base lg:text-lg truncate">
                 {active ? active.title : 'Anthariksha Trekkers'}
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-4 flex-shrink-0">
-            <div className="hidden sm:block text-xs text-cream/50">{user.email}</div>
+
+          <div className="flex items-center gap-2.5 flex-shrink-0">
             <button
-              onClick={() => supabase.auth.signOut()}
+              type="button"
+              onClick={() => (isRootPrivileged ? clearPrivilegedSession() : requestStepUp('root_panel').catch(() => {}))}
+              className={`hidden sm:inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border transition-colors ${
+                isRootPrivileged
+                  ? 'border-moss/50 bg-moss/15 text-moss'
+                  : 'border-cream/15 text-cream/70 hover:border-ember'
+              }`}
+            >
+              {isRootPrivileged ? <KeyRound size={12} /> : <Lock size={12} />}
+              {isRootPrivileged ? 'Root Unlocked' : 'Step-Up Root'}
+            </button>
+
+            <div className="hidden md:block text-xs text-cream/55">{user.email}</div>
+            <button
+              onClick={() => signOut()}
               className="inline-flex items-center gap-2 text-xs px-3 py-1.5 rounded-full border border-cream/15 hover:border-ember hover:text-ember transition-colors"
               title="Sign out"
             >
@@ -99,52 +232,108 @@ export default function AdminDashboard({ user }) {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-6 lg:px-10 py-10 lg:py-14">
-        <AnimatePresence mode="wait">
-          {!section && (
-            <motion.div
-              key="grid"
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -16 }}
-              transition={{ duration: 0.4, ease: [0.7, 0, 0.2, 1] }}
-            >
-              <div className="mb-10 lg:mb-14">
-                <h1 className="serif text-4xl lg:text-5xl tracking-tight font-medium">
-                  Welcome back, <em className="italic text-ember">{(user.email || 'admin').split('@')[0]}</em>.
-                </h1>
-                <p className="mt-4 text-cream/55 text-sm max-w-xl">
-                  Everything you change here goes live on the site in real time. No deploys needed.
-                </p>
+      <div className="flex-1 flex relative">
+        {/* Responsive Sidebar */}
+        <aside
+          className={`${
+            mobileNavOpen ? 'fixed inset-y-0 left-0 z-40 pt-16 block' : 'hidden lg:block'
+          } w-72 shrink-0 border-r border-cream/10 bg-base p-4 overflow-y-auto`}
+        >
+          <div className="relative mb-4">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-cream/40" />
+            <input
+              type="search"
+              placeholder="Filter modules…"
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              className="w-full rounded-full border border-cream/15 bg-cream/[0.04] pl-8 pr-3 py-1.5 text-xs text-cream placeholder:text-cream/40 outline-none focus:border-ember"
+            />
+          </div>
+
+          <nav aria-label="Control Centre Sections" className="space-y-5">
+            {visibleGroups.map((g) => (
+              <div key={g.group}>
+                <div className="px-2 mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-cream/45">
+                  {g.group}
+                </div>
+                <ul className="space-y-0.5">
+                  {g.items.map((it) => {
+                    const Icon = it.icon;
+                    const on = section === it.id;
+                    return (
+                      <li key={it.id}>
+                        <button
+                          type="button"
+                          onClick={() => { setSection(it.id); setMobileNavOpen(false); }}
+                          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs transition-colors ${
+                            on
+                              ? 'bg-ember text-cream font-semibold'
+                              : 'text-cream/75 hover:bg-cream/[0.06] hover:text-cream'
+                          }`}
+                        >
+                          <Icon size={15} className="shrink-0" />
+                          <span className="truncate">{it.title}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
+            ))}
+          </nav>
+        </aside>
 
-              <LiveStatsRow />
+        {/* Main Workspace */}
+        <main className="flex-1 min-w-0 px-5 sm:px-8 lg:px-10 py-8 lg:py-10">
+          <AnimatePresence mode="wait">
+            {section === 'overview' && (
+              <motion.div
+                key="overview"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.3 }}
+              >
+                <div className="mb-10">
+                  <h1 className="serif text-3xl sm:text-4xl lg:text-5xl tracking-tight font-medium">
+                    Welcome back, <em className="italic text-ember">{(user.email || 'admin').split('@')[0]}</em>.
+                  </h1>
+                  <p className="mt-3 text-cream/60 text-sm max-w-2xl">
+                    Manage public pages, trek catalogue, pricing, festival themes, server-side revisions, approvals, RBAC security, SMTP, backups, and cloud portability from one central platform.
+                  </p>
+                </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 lg:gap-6">
-                {CARDS.map((c, i) => (
-                  <AdminCard key={c.id} card={c} index={i} onOpen={() => setSection(c.id)} />
-                ))}
-              </div>
+                <LiveStatsRow />
 
-              <p className="mt-14 text-xs text-cream/35">
-                Phase 1 · Foundation · Realtime sync via Supabase · Drive-based media · RLS-protected writes
-              </p>
-            </motion.div>
-          )}
+                <div className="space-y-10">
+                  {visibleGroups.filter((g) => g.group !== 'Control Centre').map((g) => (
+                    <section key={g.group}>
+                      <h2 className="text-xs font-bold uppercase tracking-[0.18em] text-cream/50 mb-4">{g.group}</h2>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 lg:gap-5">
+                        {g.items.map((c, i) => (
+                          <AdminCard key={c.id} card={c} index={i} onOpen={() => setSection(c.id)} />
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              </motion.div>
+            )}
 
-          {section && ActiveView && (
-            <motion.div
-              key={section}
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -16 }}
-              transition={{ duration: 0.45, ease: [0.7, 0, 0.2, 1] }}
-            >
-              <ActiveView />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </main>
+            {section !== 'overview' && ActiveView && (
+              <motion.div
+                key={section}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.3 }}
+              >
+                <ActiveView />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </main>
+      </div>
     </div>
   );
 }
@@ -181,30 +370,35 @@ function LiveStatsRow() {
 
   useEffect(() => {
     load();
-    const channel = supabase
-      .channel('realtime:admin-stats')
-      .on('postgres_changes', { event: '*', schema: 'public' }, load)
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    let channel = null;
+    try {
+      channel = supabase
+        .channel(`realtime:admin-stats:${++adminStatsSeq}`)
+        .on('postgres_changes', { event: '*', schema: 'public' }, load)
+        .subscribe();
+    } catch {}
+    return () => {
+      if (channel) try { supabase.removeChannel(channel); } catch {}
+    };
   }, []);
 
   const items = [
-    { label: 'Active Treks',       value: stats.treks.active, total: stats.treks.count, icon: Activity, tint: 'text-moss' },
-    { label: 'Recent Bookings',    value: stats.bookings.recent, total: stats.bookings.count, icon: ClipboardList, tint: 'text-ember', subLabel: 'last 24h' },
+    { label: 'Active Treks',        value: stats.treks.active, total: stats.treks.count, icon: Activity, tint: 'text-moss' },
+    { label: 'Recent Bookings',     value: stats.bookings.recent, total: stats.bookings.count, icon: ClipboardList, tint: 'text-ember', subLabel: 'last 24h' },
     { label: 'Live Gallery Photos', value: stats.gallery, icon: Camera, tint: 'text-amber-300' },
-    { label: 'Announcements Live', value: stats.announcements, icon: Megaphone, tint: 'text-rose-300' }
+    { label: 'Announcements Live',  value: stats.announcements, icon: Megaphone, tint: 'text-rose-300' }
   ];
 
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-12 lg:mb-16">
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
       {items.map((it, i) => {
         const Icon = it.icon;
         return (
           <motion.div
             key={it.label}
-            initial={{ opacity: 0, y: 16 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: i * 0.05 }}
+            transition={{ duration: 0.4, delay: i * 0.04 }}
             className="rounded-2xl bg-white/[0.03] backdrop-blur-sm border border-cream/10 p-5"
           >
             <div className="flex items-center justify-between">
@@ -228,24 +422,23 @@ function AdminCard({ card, index, onOpen }) {
   return (
     <motion.button
       onClick={onOpen}
-      initial={{ opacity: 0, y: 30 }}
+      initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.6, delay: (index % 4) * 0.06, ease: [0.7, 0, 0.2, 1] }}
-      whileHover={{ y: -4 }}
-      className="group relative text-left rounded-2xl p-6 lg:p-7 bg-white/[0.03] backdrop-blur-sm border border-cream/10 hover:border-ember/40 transition-colors duration-500 overflow-hidden focus:outline-none focus:ring-2 focus:ring-ember/40"
+      transition={{ duration: 0.45, delay: (index % 4) * 0.04, ease: [0.7, 0, 0.2, 1] }}
+      whileHover={{ y: -3 }}
+      className="group relative text-left rounded-2xl p-5 lg:p-6 bg-white/[0.03] border border-cream/10 hover:border-ember/40 transition-colors overflow-hidden focus:outline-none focus:ring-2 focus:ring-ember/40"
     >
-      <div className={`absolute inset-0 bg-gradient-to-br ${card.accent} opacity-0 group-hover:opacity-100 transition-opacity duration-700`} aria-hidden />
+      <div className={`absolute inset-0 bg-gradient-to-br ${card.accent} opacity-0 group-hover:opacity-100 transition-opacity duration-500`} aria-hidden />
       <div className="relative">
-        <div className="h-12 w-12 rounded-full bg-cream/10 text-ember grid place-items-center transition-transform duration-500 group-hover:scale-110 group-hover:bg-ember group-hover:text-cream">
-          <Icon size={20} strokeWidth={1.6} />
+        <div className="h-10 w-10 rounded-full bg-cream/10 text-ember grid place-items-center transition-transform duration-300 group-hover:scale-105 group-hover:bg-ember group-hover:text-cream">
+          <Icon size={18} strokeWidth={1.6} />
         </div>
-        <h3 className="serif text-2xl mt-6 tracking-tight font-medium leading-tight">{card.title}</h3>
-        <p className="mt-3 text-sm text-cream/60 leading-relaxed">{card.desc}</p>
-        <div className="mt-6 flex items-center gap-2 text-xs text-ember opacity-70 group-hover:opacity-100 transition-opacity">
-          Open <span className="transition-transform group-hover:translate-x-1">→</span>
+        <h3 className="serif text-xl mt-4 tracking-tight font-medium leading-tight">{card.title}</h3>
+        <p className="mt-2 text-xs text-cream/60 leading-relaxed">{card.desc}</p>
+        <div className="mt-4 flex items-center gap-1.5 text-xs text-ember opacity-75 group-hover:opacity-100">
+          Open <span>→</span>
         </div>
       </div>
-      <div className="pointer-events-none absolute inset-0 rounded-2xl shadow-[inset_0_0_0_1px_rgba(210,119,46,0)] group-hover:shadow-[inset_0_0_0_1px_rgba(210,119,46,0.25),0_30px_60px_-30px_rgba(210,119,46,0.4)] transition-shadow duration-700" />
     </motion.button>
   );
 }

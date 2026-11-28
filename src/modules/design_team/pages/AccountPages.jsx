@@ -8,6 +8,7 @@ import { useCatalog } from '../../../lib/catalog.js';
 import { useWishlist } from '../../../lib/wishlist.js';
 import { useSession, useAuthProviders, signIn, signInWithGoogle, signUp, signOut, resetPassword, updatePassword, displayName } from '../../../lib/auth.js';
 import { supabase, supabaseEnabled } from '../../../lib/supabase.js';
+import { queueRegistrationConsent } from '../../../lib/privacy.js';
 import { usePageTitle } from '../../../app/usePageTitle.js';
 
 // ── Wishlist ──────────────────────────────────────────────────────────────
@@ -59,12 +60,23 @@ export function LoginPage({ initialMode = 'signin' }) {
   const from = rawFrom && rawFrom.startsWith('/') && rawFrom !== '/login' && rawFrom !== '/register' ? rawFrom : '/';
   const [mode, setMode] = useState(initialMode);
   const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [ageStatus, setAgeStatus] = useState(''); // '' | 'adult' | 'minor'
+  const [legalAccepted, setLegalAccepted] = useState(false);
+  const [marketingPrefs, setMarketingPrefs] = useState({
+    promotional_emails: false,
+    trekking_offers: false,
+    travel_updates: false,
+    newsletters: false
+  });
   const [show, setShow] = useState(false);
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState({ busy: false, message: null, error: null });
 
   useEffect(() => {
     setMode(initialMode);
+    setAgeStatus('');
+    setLegalAccepted(false);
+    setMarketingPrefs({ promotional_emails: false, trekking_offers: false, travel_updates: false, newsletters: false });
     setErrors({});
     setStatus({ busy: false, message: null, error: null });
   }, [initialMode]);
@@ -111,6 +123,9 @@ export function LoginPage({ initialMode = 'signin' }) {
     if (!EMAIL_RX.test(form.email.trim())) e.email = 'Enter a valid e-mail address.';
     if (mode === 'signup') {
       if (form.password.length < 8) e.password = 'Use at least 8 characters.';
+      if (!ageStatus) e.age = 'Please select your age category.';
+      else if (ageStatus === 'minor') e.age = 'Participants under 18 require verified parent/guardian authorization rather than online self-registration.';
+      if (!legalAccepted) e.legal = 'Please read and accept the Terms & Conditions and Privacy Policy to continue.';
     } else if (mode === 'signin' && !form.password) {
       e.password = 'Enter your password.';
     }
@@ -143,6 +158,12 @@ export function LoginPage({ initialMode = 'signin' }) {
         await signIn(form.email.trim(), form.password);
         navigate(from, { replace: true });
       } else {
+        queueRegistrationConsent({
+          termsAccepted: legalAccepted,
+          privacyAccepted: legalAccepted,
+          marketingPrefs,
+          source: 'registration'
+        });
         const data = await signUp(form.email.trim(), form.password, form.name.trim());
         if (data.session) {
           navigate(from, { replace: true });
@@ -165,6 +186,22 @@ export function LoginPage({ initialMode = 'signin' }) {
 
   async function googleSignIn() {
     if (!googleOAuthConfigured || !supabaseEnabled || !supabase) return;
+    if (mode === 'signup') {
+      const e = {};
+      if (!ageStatus) e.age = 'Please select your age category before registering with Google.';
+      else if (ageStatus === 'minor') e.age = 'Participants under 18 require verified parent/guardian authorization rather than self-registration.';
+      if (!legalAccepted) e.legal = 'Please accept the Terms & Conditions and Privacy Policy before registering with Google.';
+      if (Object.keys(e).length) {
+        setErrors(e);
+        return;
+      }
+      queueRegistrationConsent({
+        termsAccepted: legalAccepted,
+        privacyAccepted: legalAccepted,
+        marketingPrefs,
+        source: 'google_signup'
+      });
+    }
     setStatus({ busy: true, message: null, error: null });
     try {
       await signInWithGoogle(from);
@@ -337,8 +374,94 @@ export function LoginPage({ initialMode = 'signin' }) {
                           </button>
                         </div>
                       )}
+                      {mode === 'signup' && (
+                        <div className="space-y-3.5 pt-1">
+                          {/* Age confirmation & under-18 guardian routing */}
+                          <fieldset className="rounded-xl border border-line bg-mist-50 p-3.5 space-y-2">
+                            <legend className="text-[12.5px] font-bold text-forest-900 px-1">Age Eligibility</legend>
+                            <label className="flex items-start gap-2.5 text-[13px] text-charcoal cursor-pointer">
+                              <input
+                                type="radio"
+                                name="age-gate"
+                                value="adult"
+                                checked={ageStatus === 'adult'}
+                                onChange={() => { setAgeStatus('adult'); setErrors((er) => ({ ...er, age: undefined })); }}
+                                className="mt-0.5 h-4 w-4 accent-forest-900 shrink-0"
+                              />
+                              <span>I confirm that I am 18 years of age or older.</span>
+                            </label>
+                            <label className="flex items-start gap-2.5 text-[13px] text-charcoal cursor-pointer">
+                              <input
+                                type="radio"
+                                name="age-gate"
+                                value="minor"
+                                checked={ageStatus === 'minor'}
+                                onChange={() => { setAgeStatus('minor'); setErrors((er) => ({ ...er, age: undefined })); }}
+                                className="mt-0.5 h-4 w-4 accent-forest-900 shrink-0"
+                              />
+                              <span>I am under 18 years old</span>
+                            </label>
+                            {ageStatus === 'minor' && (
+                              <div role="note" className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-[12.5px] leading-relaxed text-amber-950">
+                                <strong>Parent / Guardian Consent Required:</strong> Self-service online registration is unavailable under 18. A parent or legal guardian should register under their adult account and complete verified guardian authorization in{' '}
+                                <Link to="/privacy-policy#children" className="underline font-semibold">our Privacy Policy</Link> or contact us at +91 99027 04361. No ID scans are collected here.
+                              </div>
+                            )}
+                            {errors.age && <p className="text-[12.5px] font-semibold text-error">{errors.age}</p>}
+                          </fieldset>
+
+                          {/* Required unchecked Terms + Privacy consent */}
+                          <div>
+                            <label className="flex items-start gap-2.5 text-[13px] leading-snug text-charcoal cursor-pointer">
+                              <input
+                                id="acc-legal-accept"
+                                type="checkbox"
+                                checked={legalAccepted}
+                                onChange={(e) => { setLegalAccepted(e.target.checked); setErrors((er) => ({ ...er, legal: undefined })); }}
+                                className="mt-0.5 h-4 w-4 rounded border-line-field accent-forest-900 shrink-0"
+                              />
+                              <span>
+                                I have read and agree to the{' '}
+                                <Link to="/terms-and-conditions" target="_blank" className="font-semibold text-sky-700 hover:underline">
+                                  Terms &amp; Conditions
+                                </Link>{' '}
+                                and{' '}
+                                <Link to="/privacy-policy" target="_blank" className="font-semibold text-sky-700 hover:underline">
+                                  Privacy Policy
+                                </Link>
+                                . <span className="text-error">*</span>
+                              </span>
+                            </label>
+                            {errors.legal && <p className="mt-1 text-[12.5px] font-semibold text-error">{errors.legal}</p>}
+                          </div>
+
+                          {/* Optional separate unchecked marketing permissions */}
+                          <fieldset className="rounded-xl border border-line p-3.5 space-y-1.5">
+                            <legend className="text-[11.5px] font-bold uppercase tracking-[0.12em] text-muted px-1">
+                              Optional Communications
+                            </legend>
+                            {[
+                              ['promotional_emails', 'Promotional emails'],
+                              ['trekking_offers', 'Trekking offers & seasonal discounts'],
+                              ['travel_updates', 'New route & weekend departure updates'],
+                              ['newsletters', 'Anthariksha Trekkers newsletter']
+                            ].map(([key, label]) => (
+                              <label key={key} className="flex items-center gap-2.5 text-[12.5px] text-charcoal cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={marketingPrefs[key]}
+                                  onChange={(e) => setMarketingPrefs((p) => ({ ...p, [key]: e.target.checked }))}
+                                  className="h-4 w-4 rounded border-line-field accent-forest-900 shrink-0"
+                                />
+                                <span>{label}</span>
+                              </label>
+                            ))}
+                          </fieldset>
+                        </div>
+                      )}
+
                       {status.error && <p role="alert" className="text-[13px] font-semibold text-error">{status.error}</p>}
-                      <button type="submit" disabled={status.busy} className="btn btn-primary w-full h-11">
+                      <button type="submit" disabled={status.busy || (mode === 'signup' && ageStatus === 'minor')} className="btn btn-primary w-full h-11 disabled:opacity-60">
                         {status.busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
                         {mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Send reset link'}
                       </button>
@@ -374,7 +497,9 @@ export function LoginPage({ initialMode = 'signin' }) {
                       )}
 
                       <p className="pt-1 text-[12px] text-muted text-center">
-                        By continuing you agree to our terms. Bookings and payments will use this account once online booking launches.
+                        Protected by our{' '}
+                        <Link to="/privacy-policy" className="text-sky-700 hover:underline">Privacy Policy</Link> and{' '}
+                        <Link to="/terms-and-conditions" className="text-sky-700 hover:underline">Terms &amp; Conditions</Link>.
                       </p>
                     </form>
                   )}

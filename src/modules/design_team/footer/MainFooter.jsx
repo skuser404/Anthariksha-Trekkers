@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { Instagram, Youtube, Facebook, Linkedin, Phone, Mail, Globe, MessageCircle, MapPin, Twitter } from 'lucide-react';
 import { supabase, supabaseEnabled } from '../../../lib/supabase.js';
 import TermsModal from '../../../components/TermsModal.jsx';
+import { openCookieSettings } from '../../../lib/consent.js';
+import { useSiteSettings } from '../../../lib/cms.js';
 import BrandLogo from '../header/BrandLogo.jsx';
 import { NAV_LINKS, CONTACT } from '../header/navConfig.js';
 import { CATEGORIES } from '../search/categoryConfig.js';
@@ -36,9 +38,12 @@ function useSocialLinks() {
 
 export default function MainFooter() {
   const links = useSocialLinks();
+  const settings = useSiteSettings();
   const [openKind, setOpenKind] = useState(null);
   const heading = 'text-eyebrow font-bold uppercase text-sand-100/75 mb-4';
   const link = 'text-[14.5px] text-white/85 hover:text-white underline-offset-4 hover:underline transition-colors outline-none focus-visible:underline';
+  const waHref = settings.whatsapp_phone ? `https://wa.me/${settings.whatsapp_phone.replace(/\D/g, '')}` : CONTACT.whatsapp;
+  const telHref = settings.support_phone ? `tel:${settings.support_phone.replace(/\s+/g, '')}` : CONTACT.phoneHref;
 
   return (
     <footer className="bg-forest-900 text-sand-100">
@@ -46,15 +51,15 @@ export default function MainFooter() {
         <div className="grid grid-cols-2 lg:grid-cols-12 gap-x-6 gap-y-10">
           <div className="col-span-2 lg:col-span-4">
             <BrandLogo tone="light" />
-            <p className="serif italic mt-5 text-[22px] leading-snug text-white/90 max-w-xs">Born to Trek. Built to Explore.</p>
+            <p className="serif italic mt-5 text-[22px] leading-snug text-white/90 max-w-xs">{settings.tagline}</p>
             <p className="mt-3 text-small text-white/75 max-w-sm">
-              A Bangalore-based trekking collective leading curated adventures across Karnataka's Western Ghats and beyond.
+              {settings.about_story}
             </p>
             <div className="mt-5 flex gap-2">
-              <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" className="btn btn-on-dark h-10 px-4 text-[13.5px]">
+              <a href={waHref} target="_blank" rel="noopener noreferrer" className="btn btn-on-dark h-10 px-4 text-[13.5px]">
                 <MessageCircle size={16} aria-hidden /> WhatsApp us
               </a>
-              <a href={CONTACT.phoneHref} className="btn btn-outline-on-dark h-10 px-4 text-[13.5px]">
+              <a href={telHref} className="btn btn-outline-on-dark h-10 px-4 text-[13.5px]">
                 <Phone size={16} aria-hidden /> Call
               </a>
             </div>
@@ -64,6 +69,10 @@ export default function MainFooter() {
             <div className={heading}>Navigate</div>
             <ul className="space-y-2.5">
               {NAV_LINKS.map((l) => <li key={l.to}><Link to={l.to} className={link}>{l.label}</Link></li>)}
+              <li><Link to="/packages" className={link}>Packages</Link></li>
+              <li><Link to="/pricing" className={link}>Pricing</Link></li>
+              <li><Link to="/gallery" className={link}>Gallery</Link></li>
+              <li><Link to="/faq" className={link}>FAQ</Link></li>
               <li><Link to="/wishlist" className={link}>Wishlist</Link></li>
             </ul>
           </nav>
@@ -96,17 +105,21 @@ export default function MainFooter() {
         </div>
 
         <div className="mt-14 pt-6 border-t border-white/10 flex flex-col gap-6">
-          <nav aria-label="Policies" className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-white/75">
-            {[
-              ['terms', 'Terms & Conditions'],
-              ['cancellation', 'Cancellation Policy'],
-              ['privacy', 'Privacy Policy'],
-              ['safety', 'Safety Guidelines']
-            ].map(([k, label]) => (
-              <button key={k} type="button" onClick={() => setOpenKind(k)} className="hover:text-white underline-offset-4 hover:underline outline-none focus-visible:underline">
-                {label}
-              </button>
-            ))}
+          <nav aria-label="Legal and privacy policies" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-white/80">
+            <Link to="/privacy-policy" className="hover:text-white underline-offset-4 hover:underline">Privacy Policy</Link>
+            <Link to="/terms-and-conditions" className="hover:text-white underline-offset-4 hover:underline">Terms &amp; Conditions</Link>
+            <Link to="/refund-policy" className="hover:text-white underline-offset-4 hover:underline">Refund Policy</Link>
+            <Link to="/cookie-policy" className="hover:text-white underline-offset-4 hover:underline">Cookie Policy</Link>
+            <Link to="/data-protection" className="hover:text-white underline-offset-4 hover:underline">Data Protection</Link>
+            <Link to="/subprocessors" className="hover:text-white underline-offset-4 hover:underline">Subprocessors</Link>
+            <Link to="/account/privacy" className="hover:text-white underline-offset-4 hover:underline">Privacy Dashboard</Link>
+            <Link to="/unsubscribe" className="hover:text-white underline-offset-4 hover:underline">Unsubscribe</Link>
+            <button type="button" onClick={openCookieSettings} className="hover:text-white underline-offset-4 hover:underline outline-none focus-visible:underline">
+              Cookie Settings
+            </button>
+            <button type="button" onClick={() => setOpenKind('safety')} className="hover:text-white underline-offset-4 hover:underline outline-none focus-visible:underline">
+              Safety Guidelines
+            </button>
           </nav>
           <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-5 text-[12.5px] text-white/70">
             <span>© {new Date().getFullYear()} Anthariksha Trekkers · Bangalore · Made with the mountains in mind.</span>

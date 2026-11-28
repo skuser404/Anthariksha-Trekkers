@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Heart, LogOut, User, ChevronDown, Search, UserRound, CalendarCheck } from 'lucide-react';
+import { Heart, LogOut, User, ChevronDown, Search, UserRound, CalendarCheck, ShieldCheck } from 'lucide-react';
 import { signOut, displayName, shortName, avatarUrlOf } from '../../../lib/auth.js';
 import { EASE_EDITORIAL } from '../../../design/motion.jsx';
 
@@ -141,6 +141,9 @@ export default function ProfileMenu({ user, profile = null, onDark = false }) {
               </Link>
               <Link role="menuitem" to="/wishlist" onClick={() => setOpen(false)} className={item}>
                 <Heart size={16} className="text-mountain-600" aria-hidden /> Wishlist
+              </Link>
+              <Link role="menuitem" to="/account/privacy" onClick={() => setOpen(false)} className={item}>
+                <ShieldCheck size={16} className="text-mountain-600" aria-hidden /> Privacy &amp; Data
               </Link>
               <Link role="menuitem" to="/experiences" onClick={() => setOpen(false)} className={item}>
                 <Search size={16} className="text-mountain-600" aria-hidden /> Browse Experiences

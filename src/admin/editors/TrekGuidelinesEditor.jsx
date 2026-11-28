@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, XCircle, Trash2 } from 'lucide-react';
-import { supabase } from '../../lib/supabase.js';
+import { platformClient } from '../../services/platform/platformClient.js';
 import { EditorShell, LiveBadge, Field, TextInput, TextArea, Button, toast } from './_shared.jsx';
 
 export default function TrekGuidelinesEditor() {
@@ -22,13 +22,14 @@ export default function TrekGuidelinesEditor() {
 
     (async () => {
       try {
-        const { data, error } = await supabase
-          .from('trek_guidelines')
-          .select('intro_note, dos, donts')
-          .eq('id', 1)
-          .maybeSingle();
+        const { data: rows, error } = await platformClient.repository.list('trek_guidelines', {
+          select: 'intro_note, dos, donts',
+          eq: { id: 1 },
+          limit: 1
+        });
         if (cancelled) return;
         if (error) toast(error.message, 'error');
+        const data = rows?.[0];
         if (data) {
           setIntro(data.intro_note || '');
           setDos(Array.isArray(data.dos) && data.dos.length ? data.dos : ['']);
@@ -67,10 +68,7 @@ export default function TrekGuidelinesEditor() {
     }, 10000);
 
     try {
-      const { error } = await supabase
-        .from('trek_guidelines')
-        .upsert(payload, { onConflict: 'id' });
-      if (error) { toast(error.message, 'error'); return; }
+      await platformClient.repository.upsert('trek_guidelines', payload, { onConflict: 'id' });
       toast('Guidelines saved · live on every trek modal');
     } catch (e) {
       console.warn('[guidelines] save threw', e);

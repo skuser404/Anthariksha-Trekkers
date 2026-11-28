@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  CalendarCheck, Clock, Compass, Users, MapPin, Tag, ArrowRight,
+  CalendarCheck, Compass, Users, MapPin, Tag, ArrowRight,
   AlertCircle, Phone, MessageCircle, ReceiptText
 } from 'lucide-react';
 import { PageHero, Container, EmptyState, ButtonLink, LoadingState, Badge } from '../../../design/primitives.jsx';
 import Modal from '../../../design/Modal.jsx';
 import DriveImage from '../../../components/DriveImage.jsx';
+import MyTrekReviews from '../../../components/reviews/MyTrekReviews.jsx';
 import { useSession } from '../../../lib/auth.js';
 import { useCatalog, findExperience } from '../../../lib/catalog.js';
 import { fetchMyBookings } from '../../../lib/customer.js';
@@ -163,6 +164,7 @@ export default function MyBookingsPage() {
             </EmptyState>
           ) : (
             <div className="space-y-10">
+              {!migrationPending && <MyTrekReviews user={user} experiences={experiences} />}
               {sections.map((sec) => (
                 <div key={sec.key} aria-labelledby={`sec-${sec.key}`}>
                   <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">

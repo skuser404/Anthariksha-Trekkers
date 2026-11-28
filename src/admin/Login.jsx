@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
+import { useAuthProviders } from '../lib/auth.js';
+import { SIGNOUT_REASON_KEY } from './adminSessionContext.jsx';
 
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_MINUTES = 10;
@@ -17,7 +19,18 @@ function writeLockout(data) {
   sessionStorage.setItem(STORE_KEY, JSON.stringify(data));
 }
 
-export default function AdminLogin() {
+export default function AdminLogin({ linkMessage = null }) {
+  const { googleEnabled } = useAuthProviders();
+  const [notice] = useState(() => {
+    try {
+      const r = sessionStorage.getItem(SIGNOUT_REASON_KEY);
+      sessionStorage.removeItem(SIGNOUT_REASON_KEY);
+      return r;
+    } catch {
+      return null;
+    }
+  });
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState(null);
@@ -70,6 +83,20 @@ export default function AdminLogin() {
     writeLockout({});
   }
 
+  async function onGoogle() {
+    setErr(null);
+    setGoogleBusy(true);
+    // Google sign-in is AAL1: the authenticator challenge still follows before any admin access.
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}/control-room`, queryParams: { prompt: 'select_account' } }
+    });
+    if (error) {
+      setGoogleBusy(false);
+      setErr(error.message || 'Google sign-in could not start.');
+    }
+  }
+
   const isLocked = lockedUntil > Date.now();
 
   return (
@@ -77,7 +104,13 @@ export default function AdminLogin() {
       <form onSubmit={onSubmit} className="w-full max-w-md">
         <div className="eyebrow text-ember mb-3">Control Room</div>
         <h1 className="serif text-4xl mb-2">Restricted access</h1>
-        <p className="text-cream/60 text-sm mb-8">Authenticated administrators only.</p>
+        <p className="text-cream/60 text-sm mb-8">Authenticated administrators only. An authenticator app is required after sign-in.</p>
+
+        {(notice || linkMessage) && (
+          <div role="status" className="mb-6 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
+            {linkMessage || notice}
+          </div>
+        )}
 
         <label className="block text-xs uppercase tracking-[0.2em] text-cream/60">Email</label>
         <input
@@ -112,8 +145,22 @@ export default function AdminLogin() {
           {busy ? 'Verifying…' : isLocked ? 'Locked' : 'Sign In'}
         </button>
 
-        <p className="mt-10 text-xs text-cream/40">
-          Sessions auto-expire after 30 minutes of inactivity. 5 failed attempts = 10-minute lockout.
+        {googleEnabled && (
+          <button
+            type="button"
+            onClick={onGoogle}
+            disabled={googleBusy || busy}
+            className="mt-4 w-full px-6 py-3 rounded-full border border-cream/25 text-cream text-sm font-medium disabled:opacity-40 hover:border-cream/60 transition-colors"
+          >
+            {googleBusy ? 'Redirecting to Google…' : 'Continue with Google'}
+          </button>
+        )}
+
+        <p className="mt-6 text-xs text-cream/50">
+          Forgot your password? Reset it from the <a href="/login" className="underline hover:text-cream">account sign-in page</a>, then return here.
+        </p>
+        <p className="mt-4 text-xs text-cream/40">
+          Admin sessions end after inactivity and at a maximum length set by the super administrator. Repeated failed attempts lock sign-in temporarily.
         </p>
       </form>
     </div>

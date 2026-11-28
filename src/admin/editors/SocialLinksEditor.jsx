@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Instagram, Youtube, Facebook, Linkedin, Phone, Mail, Globe, MessageCircle, MapPin, Twitter } from 'lucide-react';
-import { supabase } from '../../lib/supabase.js';
+import { platformClient } from '../../services/platform/platformClient.js';
 import { useTable, EditorShell, LiveBadge, Field, TextInput, Select, Toggle, Button, EmptyState, toast } from './_shared.jsx';
 
 const PLATFORMS = [
@@ -42,10 +42,8 @@ export default function SocialLinksEditor() {
     }, 10000);
 
     try {
-      let error;
-      if (draft.id) ({ error } = await supabase.from('social_links').update(payload).eq('id', draft.id));
-      else ({ error } = await supabase.from('social_links').insert(payload));
-      if (error) { toast(error.message, 'error'); return; }
+      if (draft.id) await platformClient.repository.update('social_links', draft.id, payload);
+      else await platformClient.repository.insert('social_links', payload);
       toast(`${draft.platform} link saved`);
       setDraft(null);
     } catch (e) {
@@ -59,11 +57,19 @@ export default function SocialLinksEditor() {
 
   async function remove(id) {
     if (!confirm('Remove this link?')) return;
-    await supabase.from('social_links').delete().eq('id', id);
+    try {
+      await platformClient.repository.remove('social_links', id);
+    } catch (e) {
+      toast(e?.message || 'Delete failed', 'error');
+    }
   }
 
   async function toggleActive(row) {
-    await supabase.from('social_links').update({ is_active: !row.is_active }).eq('id', row.id);
+    try {
+      await platformClient.repository.update('social_links', row.id, { is_active: !row.is_active });
+    } catch (e) {
+      toast(e?.message || 'Update failed', 'error');
+    }
   }
 
   return (

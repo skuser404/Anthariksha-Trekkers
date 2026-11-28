@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
-import { supabase } from '../../lib/supabase.js';
+import { platformClient } from '../../services/platform/platformClient.js';
 
 // ----- shared toast (success / error messages) -----
 let toastListeners = [];
@@ -68,10 +68,12 @@ export function useTable(tableName, query) {
 
     (async () => {
       try {
-        let q = supabase.from(tableName).select(query?.select || '*');
-        if (query?.order) q = q.order(query.order, { ascending: query.ascending !== false });
-        if (query?.limit) q = q.limit(query.limit);
-        const { data, error } = await q;
+        const { data, error } = await platformClient.repository.list(tableName, {
+          select: query?.select || '*',
+          orderBy: query?.order || null,
+          ascending: query?.ascending !== false,
+          limit: query?.limit || 500
+        });
         if (cancelled) return;
         if (error) setError(error.message);
         setRows(data || []);
@@ -85,18 +87,17 @@ export function useTable(tableName, query) {
       }
     })();
 
-    // realtime channel — re-fetches on any change
-    const channel = supabase
-      .channel(`realtime:${tableName}:${version}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: tableName }, () => {
-        reload();
-      })
-      .subscribe();
+    // realtime channel — re-fetches on any change via provider adapter
+    const unsubscribe = platformClient.realtime.subscribeTable(
+      tableName,
+      `realtime:${tableName}:${version}`,
+      () => reload()
+    );
 
     return () => {
       cancelled = true;
       clearTimeout(safety);
-      supabase.removeChannel(channel);
+      unsubscribe();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tableName, version]);

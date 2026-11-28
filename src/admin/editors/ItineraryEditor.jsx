@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '../../lib/supabase.js';
+import { platformClient } from '../../services/platform/platformClient.js';
 import { useTable, EditorShell, LiveBadge, Field, TextInput, TextArea, Button, toast } from './_shared.jsx';
 
 const DEFAULT_DAY = { day: 'Day 1', title: '', items: [''] };
@@ -19,7 +19,8 @@ export default function ItineraryEditor() {
   useEffect(() => {
     if (!selectedId) return;
     (async () => {
-      const { data } = await supabase.from('treks').select('*').eq('id', selectedId).single();
+      const { data: rows } = await platformClient.repository.list('treks', { eq: { id: selectedId }, limit: 1 });
+      const data = rows?.[0];
       if (!data) return;
       setTrek(data);
       setTag(data.tag || '');
@@ -54,11 +55,11 @@ export default function ItineraryEditor() {
     }, 12000);
 
     try {
-      const { error } = await supabase
-        .from('treks')
-        .update({ tag, highlights: cleanedHighlights, itinerary: cleanedDays })
-        .eq('id', trek.id);
-      if (error) { toast(error.message, 'error'); return; }
+      await platformClient.repository.update('treks', trek.id, {
+        tag,
+        highlights: cleanedHighlights,
+        itinerary: cleanedDays
+      });
       toast(`${trek.name} itinerary saved`);
       setSelectedId(null);
     } catch (e) {

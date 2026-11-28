@@ -364,6 +364,11 @@ export default function ProfilePage() {
                     </dd>
                   </div>
                 </dl>
+                <div className="mt-4 pt-3 border-t border-line">
+                  <ButtonLink to="/account/privacy" variant="secondary" size="sm" className="w-full justify-center">
+                    <ShieldCheck size={14} aria-hidden /> Privacy &amp; Data Dashboard
+                  </ButtonLink>
+                </div>
               </div>
 
               <div className="surface-card p-6 sm:p-7">

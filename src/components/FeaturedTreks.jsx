@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, MapPin, Clock, Mountain, TrendingUp, Calendar, Check, ArrowRight, Sun, Navigation, Tag } from 'lucide-react';
 import { TREK_PRICES, useLiveTreks, formatINR } from '../lib/treks.js';
+import { computeDisplayPricing, formatPaise } from '../lib/pricing.js';
 import { openBooking } from './BookingModal.jsx';
 import { toDriveImageURL } from '../lib/drive.js';
 import { optimizedSrc } from '../lib/media.js';
@@ -9,6 +10,8 @@ import DriveImage from './DriveImage.jsx';
 import TrekSlideshow from './TrekSlideshow.jsx';
 import TrekGuidelines from './TrekGuidelines.jsx';
 import NearbyExplore from './NearbyExplore.jsx';
+import TrekReviews from './reviews/TrekReviews.jsx';
+import GroupPicturesGallery from './GroupPicturesGallery.jsx';
 
 import { TREKS as treks } from '../data/trekCatalog.js';
 
@@ -510,36 +513,43 @@ export function TrekModal({ trek, onClose }) {
             </motion.div>
           )}
 
-          {trek.price != null && (
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.4, duration: 0.6 }}
-              className="mb-8 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 p-5 rounded-card bg-surface-green border border-mountain-600/20"
-            >
-              <div className="flex items-center gap-3">
-                <Tag size={18} className="text-mountain-600" />
-                <div>
-                  <div className="eyebrow text-mountain-600">Listed Trip Price</div>
-                  {trek.offerPrice != null && trek.offerPrice < trek.price ? (
-                    <div className="mt-1 leading-none flex items-baseline gap-3 flex-wrap">
-                      <span className="serif text-3xl lg:text-4xl text-mountain-600">{formatINR(trek.offerPrice)}</span>
-                      <span className="serif text-xl text-muted line-through">{formatINR(trek.price)}</span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] uppercase tracking-widest bg-forest-900 text-white font-sans animate-pulse">
-                        Save {Math.round((1 - trek.offerPrice / trek.price) * 100)}%
-                      </span>
-                      <span className="text-muted text-base font-sans">/ person</span>
-                    </div>
-                  ) : (
-                    <div className="serif text-3xl lg:text-4xl mt-1 leading-none">{formatINR(trek.price)} <span className="text-muted text-base font-sans">/ person</span></div>
-                  )}
+          {(() => {
+            const p = trek.pricing || computeDisplayPricing({ priceInr: trek.price, offerPriceInr: trek.offerPrice, pricingTier: trek.pricingTier });
+            if (!p.hasPrice) return null;
+            return (
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.4, duration: 0.6 }}
+                className="mb-8 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 p-5 rounded-card bg-surface-green border border-mountain-600/20"
+              >
+                <div className="flex items-center gap-3">
+                  <Tag size={18} className="text-mountain-600" />
+                  <div>
+                    <div className="eyebrow text-mountain-600">Listed Trip Price</div>
+                    {p.hasDiscount ? (
+                      <div className="mt-1 leading-none flex items-baseline gap-3 flex-wrap">
+                        <span className="serif text-3xl lg:text-4xl text-mountain-600">{formatPaise(p.sellingPaise)}</span>
+                        <span className="serif text-xl text-muted line-through">{formatPaise(p.originalPaise)}</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] uppercase tracking-widest bg-forest-900 text-white font-sans animate-pulse">
+                          Save {p.discountPercent}%
+                        </span>
+                        <span className="text-muted text-base font-sans">/ person</span>
+                      </div>
+                    ) : (
+                      <div className="serif text-3xl lg:text-4xl mt-1 leading-none">{formatPaise(p.sellingPaise)} <span className="text-muted text-base font-sans">/ person</span></div>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <div className="text-xs text-muted max-w-xs">
-                See the itinerary and highlights below for pickup, stay, meals, and permit scope on this trip.
-              </div>
-            </motion.div>
-          )}
+                <div className="text-xs text-muted max-w-xs">
+                  {p.additionalChargesPaise > 0 && (
+                    <span className="block font-semibold text-forest-900">Additional charges: {formatPaise(p.additionalChargesPaise)}. </span>
+                  )}
+                  See the itinerary and highlights below for pickup, stay, meals, and permit scope on this trip.
+                </div>
+              </motion.div>
+            );
+          })()}
 
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 lg:gap-6 pb-8 border-b border-line">
             <Stat icon={Clock} label="Duration" value={trek.duration} />
@@ -600,6 +610,17 @@ export function TrekModal({ trek, onClose }) {
                     />
                     <div className="eyebrow text-mountain-600">{d.day}</div>
                     <div className="serif text-2xl mt-1 tracking-tight font-medium">{d.title}</div>
+                    {d.description && <p className="mt-2 text-[14px] text-muted leading-relaxed">{d.description}</p>}
+                    {(d.travelDistance || d.estimatedDuration || d.elevationInfo || d.meals || d.accommodation) && (
+                      <div className="mt-2.5 flex flex-wrap gap-2 text-[11.5px] font-semibold text-forest-900">
+                        {d.startLocation && d.endLocation && <span className="rounded-full bg-surface-green px-2.5 py-0.5">{d.startLocation} → {d.endLocation}</span>}
+                        {d.travelDistance && <span className="rounded-full bg-mist-50 border border-line px-2.5 py-0.5">{d.travelDistance}</span>}
+                        {d.estimatedDuration && <span className="rounded-full bg-mist-50 border border-line px-2.5 py-0.5">{d.estimatedDuration}</span>}
+                        {d.elevationInfo && <span className="rounded-full bg-mist-50 border border-line px-2.5 py-0.5">{d.elevationInfo}</span>}
+                        {d.meals && <span className="rounded-full bg-mist-50 border border-line px-2.5 py-0.5">Meals: {d.meals}</span>}
+                        {d.accommodation && <span className="rounded-full bg-mist-50 border border-line px-2.5 py-0.5">Stay: {d.accommodation}</span>}
+                      </div>
+                    )}
                     <ul className="mt-3 space-y-1.5 text-[14.5px] text-charcoal leading-relaxed">
                       {d.items.map((it) => (
                         <li key={it} className="flex gap-2.5">
@@ -617,13 +638,16 @@ export function TrekModal({ trek, onClose }) {
           {Array.isArray(trek.gallery) && trek.gallery.filter(Boolean).length > 1 && (
             <TrekGalleryStrip images={trek.gallery.filter(Boolean)} />
           )}
-          {trek.included && <IncludedRow items={trek.included} />}
+          {(trek.inclusions || trek.included) && <IncludedRow items={trek.inclusions || trek.included} />}
+          {trek.exclusions?.length > 0 && <KnowBefore title="What's Excluded" items={trek.exclusions} />}
           {trek.pickupPoints && <PickupPoints points={trek.pickupPoints} />}
           {trek.thingsToCarry && <ThingsToCarry items={trek.thingsToCarry} />}
-          {trek.knowBeforeYouGo && <KnowBefore items={trek.knowBeforeYouGo} />}
+          {(trek.importantInfo || trek.knowBeforeYouGo) && <KnowBefore title="Know Before You Go" items={trek.importantInfo || trek.knowBeforeYouGo} />}
           {trek.faqs && <FaqList faqs={trek.faqs} />}
           {trek.policies && <Policies data={trek.policies} />}
 
+          <TrekReviews trekId={trek.id} trekName={trek.name} />
+          <GroupPicturesGallery trekId={trek.id} trekNames={{ [trek.id]: trek.name }} title={`Group pictures · ${trek.name}`} />
           <NearbyExplore trekId={trek.id} />
           <TrekGuidelines />
 
@@ -766,12 +790,12 @@ function ThingsToCarry({ items }) {
   );
 }
 
-function KnowBefore({ items }) {
+function KnowBefore({ items, title = 'Know Before You Go' }) {
   return (
     <section className="mt-12 pt-10 border-t border-line">
       <details className="group">
         <summary className="flex items-center justify-between cursor-pointer list-none">
-          <span className="eyebrow text-muted">Know Before You Go</span>
+          <span className="eyebrow text-muted">{title}</span>
           <span className="text-xs text-mountain-600 group-open:rotate-180 transition-transform">▾</span>
         </summary>
         <ul className="mt-5 space-y-3">

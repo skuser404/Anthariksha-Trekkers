@@ -24,13 +24,13 @@ export default {
         ink: '#14191A',
         ember: { DEFAULT: '#D2772E', 600: '#A9561A', 50: '#FBF1E8' },
 
-        // ── Brand palette ──────────────────────────────────────────────────
-        forest: { 950: '#0C1813', 900: '#14251E', 800: '#1C3329', 700: '#264536' },
+        // ── Brand palette (backed by Theme Studio CSS vars with deterministic fallbacks)
+        forest: { 950: '#0C1813', 900: 'var(--anth-forest-900, #14251E)', 800: '#1C3329', 700: '#264536' },
         charcoal: '#18201D',
-        mountain: { 700: '#284A37', 600: '#315B43', 500: '#3D6E52', 100: '#E2EBE4', 50: '#EAF0E9' },
+        mountain: { 700: '#284A37', 600: 'var(--anth-mountain-600, #315B43)', 500: '#3D6E52', 100: '#E2EBE4', 50: '#EAF0E9' },
         sky: { 700: '#1A6F8E', 500: '#279CC5', 100: '#E1F1F7', 50: '#F0F8FB' },
-        sand: { 50: '#FAF6EE', 100: '#F1E9D8', 200: '#E6DAC1' },
-        mist: { DEFAULT: '#E7E4DD', 50: '#F7F8F5' },
+        sand: { 50: '#FAF6EE', 100: 'var(--anth-sand-100, #F1E9D8)', 200: '#E6DAC1' },
+        mist: { DEFAULT: '#E7E4DD', 50: 'var(--anth-mist-50, #F7F8F5)' },
         surface: { green: '#EAF0E9', stone: '#E7E9E3' },
         line: { DEFAULT: '#DCE3DC', field: '#87938A' },
         muted: { DEFAULT: '#66736A', strong: '#56625A' },

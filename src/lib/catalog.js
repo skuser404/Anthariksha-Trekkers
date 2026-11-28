@@ -14,8 +14,11 @@ import { createContext, createElement, useContext, useEffect, useMemo, useState 
 import { TREKS } from '../data/trekCatalog.js';
 import { TREK_LOCATIONS } from '../data/trekLocations.js';
 import { TREK_PRICES, useLiveTreks } from './treks.js';
-import { supabase, supabaseEnabled } from './supabase.js';
+import { platformClient } from '../services/platform/platformClient.js';
+import { useTrekRatingSummaries } from './reviews.js';
 import { describePlace } from './geography.js';
+import { useCms } from './cms.js';
+import { computeDisplayPricing } from './pricing.js';
 
 export const DIFFICULTY = {
   EASY: { label: 'Easy', tone: 'easy' },
@@ -52,18 +55,47 @@ function textBlob(t) {
   return [t.name, t.tag, t.duration, ...(t.highlights || []), ...itin].join(' ').toLowerCase();
 }
 
-export function toExperience(t, departures = {}) {
+export function toExperience(t, departures = {}, cms = {}, ratings = {}) {
   const loc = TREK_LOCATIONS[t.id] || {};
   const days = durationDays(t.duration);
-  const price = t.price ?? TREK_PRICES[t.id] ?? null;
-  const offer = t.offerPrice != null && price != null && t.offerPrice < price ? t.offerPrice : null;
+  const pricingTier = cms.pricingByTrekId?.[t.id] || null;
+  const cmsImages = cms.imagesByTrekId?.[t.id] || null;
+  const cmsItinerary = cms.itineraryByTrekId?.[t.id] || null;
+
+  const basePrice = t.price ?? TREK_PRICES[t.id] ?? null;
+  const pricing = computeDisplayPricing({
+    priceInr: basePrice,
+    offerPriceInr: t.offerPrice,
+    pricingTier
+  });
+  const price = pricing.originalPaise != null ? Math.round(pricing.originalPaise / 100) : null;
+  const offer = pricing.hasDiscount ? Math.round(pricing.sellingPaise / 100) : null;
+
+  const coverImg = cmsImages?.find((i) => i.is_cover)?.image_url || cmsImages?.[0]?.image_url || t.image;
+  const galleryList = cmsImages?.length
+    ? cmsImages.map((i) => i.image_url).filter(Boolean)
+    : t.gallery;
+  const itineraryList = cmsItinerary?.length ? cmsItinerary : t.itinerary;
+
+  const mergedRaw = {
+    ...t,
+    image: coverImg,
+    gallery: galleryList,
+    itinerary: itineraryList,
+    price,
+    offerPrice: offer,
+    pricing,
+    pricingTier
+  };
+
   return {
-    slug: t.id,
+    slug: t.slug || t.id,
+    id: t.id,
     title: t.name,
-    location: t.region || (loc.place ? describePlace(loc.place) : ''),
+    location: t.location || t.region || (loc.place ? describePlace(loc.place) : ''),
     placeId: loc.place || null,
-    image: t.image,
-    tagline: t.tag || '',
+    image: coverImg,
+    tagline: t.shortDescription || t.tag || '',
     difficulty: normalizeDifficulty(t.difficulty),
     difficultyLabel: t.difficulty || null,
     durationLabel: t.duration || null,
@@ -71,16 +103,22 @@ export function toExperience(t, departures = {}) {
     distance: cleanDistance(t.distance),
     price,
     offerPrice: offer,
-    rating: typeof t.rating === 'number' && t.rating > 0 ? t.rating : null,
+    pricing,
+    pricingTier,
+    // Dynamic rating from approved, consented, published reviews only (migration 12).
+    // The legacy static treks.rating column is intentionally not displayed.
+    rating: ratings?.[t.id]?.count > 0 ? ratings[t.id].average : null,
+    reviewCount: ratings?.[t.id]?.count || 0,
     nextDeparture: departures[t.id] || null,
     categories: Array.from(new Set([...(loc.categories || ['trekking']), 'explore'])),
     activityTypes: Array.isArray(loc.activityTypes) ? loc.activityTypes : [],
     isWeekend: days != null && days <= 2,
-    isOpen: t.isOpen !== false,
-    text: textBlob(t),
+    isOpen: t.isOpen !== false && pricing.availabilityStatus !== 'paused' && pricing.availabilityStatus !== 'sold_out',
+    featured: Boolean(t.featured),
+    text: textBlob(mergedRaw),
     // Headline facts only (no itinerary)
-    summary: [t.name, t.tag, t.duration, ...(t.highlights || [])].join(' ').toLowerCase(),
-    raw: t
+    summary: [t.name, t.shortDescription || t.tag, t.duration, ...(t.highlights || [])].join(' ').toLowerCase(),
+    raw: mergedRaw
   };
 }
 
@@ -88,21 +126,22 @@ export function toExperience(t, departures = {}) {
 export function useUpcomingDepartures() {
   const [map, setMap] = useState({});
   useEffect(() => {
-    if (!supabaseEnabled || !supabase) return;
+    if (!platformClient.isConfigured()) return;
     let cancelled = false;
     const today = new Date().toISOString().slice(0, 10);
-    supabase
-      .from('batches')
-      .select('trek_id, start_date, end_date, date_label, is_active')
-      .eq('is_active', true)
-      .gte('start_date', today)
-      .order('start_date', { ascending: true })
-      .limit(200)
+    platformClient.repository
+      .list('batches', {
+        select: 'trek_id, start_date, end_date, date_label, is_active',
+        eq: { is_active: true },
+        orderBy: 'start_date',
+        ascending: true,
+        limit: 200
+      })
       .then(({ data, error }) => {
         if (cancelled || error || !data) return;
         const next = {};
         for (const row of data) {
-          if (!row.trek_id || next[row.trek_id]) continue;
+          if (!row.trek_id || next[row.trek_id] || (row.start_date && row.start_date < today)) continue;
           next[row.trek_id] = { start: row.start_date, end: row.end_date, label: row.date_label || null };
         }
         setMap(next);
@@ -116,10 +155,12 @@ export function useUpcomingDepartures() {
 function useCatalogLoader() {
   const { treks, isLive, error } = useLiveTreks(TREKS);
   const departures = useUpcomingDepartures();
-  const [loading, setLoading] = useState(supabaseEnabled);
+  const cms = useCms();
+  const ratings = useTrekRatingSummaries();
+  const [loading, setLoading] = useState(() => platformClient.isConfigured());
 
   useEffect(() => {
-    if (!supabaseEnabled) return;
+    if (!platformClient.isConfigured()) return;
     const id = setTimeout(() => setLoading(false), 1200);
     return () => clearTimeout(id);
   }, []);
@@ -128,8 +169,8 @@ function useCatalogLoader() {
   }, [isLive, error]);
 
   const experiences = useMemo(
-    () => treks.map((t) => toExperience(t, departures)),
-    [treks, departures]
+    () => treks.map((t) => toExperience(t, departures, cms, ratings)),
+    [treks, departures, cms, ratings]
   );
   return useMemo(() => ({ experiences, loading, isLive, error }), [experiences, loading, isLive, error]);
 }

@@ -1,4 +1,4 @@
-import { supabase } from '../../lib/supabase.js';
+import { platformClient } from '../../services/platform/platformClient.js';
 import { useTable, EditorShell, LiveBadge, Select, toast } from './_shared.jsx';
 
 const STATUS_OPTIONS = [
@@ -13,10 +13,13 @@ export default function PlanningRequestsView() {
   const { rows, loading, reload } = useTable('planning_requests', { order: 'created_at', ascending: false, limit: 100 });
 
   async function setStatus(r, status) {
-    const { error } = await supabase.from('planning_requests').update({ status }).eq('id', r.id);
-    if (error) return toast(error.message, 'error');
-    toast(`${r.full_name} → ${status}`);
-    reload();
+    try {
+      await platformClient.repository.update('planning_requests', r.id, { status });
+      toast(`${r.full_name} → ${status}`);
+      reload();
+    } catch (error) {
+      toast(error?.message || 'Update failed', 'error');
+    }
   }
 
   function waReply(r) {

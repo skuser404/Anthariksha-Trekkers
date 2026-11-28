@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { supabase, supabaseEnabled } from './supabase.js';
+import { platformClient } from '../services/platform/platformClient.js';
 
 // Static price fallback. Used when Supabase is not configured OR
 // a specific trek hasn't been overridden in the DB yet.
@@ -58,15 +58,12 @@ export function useLiveTreks(defaults) {
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (!supabaseEnabled || !supabase) return;
+    if (!platformClient.isConfigured()) return;
     let cancelled = false;
-    let channel = null;
 
     async function fetchAll() {
       try {
-        // '*' keeps this query working across schema versions (new columns
-        // like badge/rating may not exist until the upgrade SQL is run).
-        const { data, error: queryErr } = await supabase.from('treks').select('*');
+        const { data, error: queryErr } = await platformClient.repository.list('treks', { limit: 200 });
         if (cancelled) return;
         if (queryErr) {
           setError(queryErr);
@@ -94,6 +91,21 @@ export function useLiveTreks(defaults) {
             gallery: Array.isArray(row.gallery) ? row.gallery.filter(Boolean) : null,
             highlights: Array.isArray(row.highlights) && row.highlights.length ? row.highlights : null,
             itinerary: Array.isArray(row.itinerary) && row.itinerary.length ? row.itinerary : null,
+            slug: row.slug || row.id,
+            shortDescription: row.short_description || null,
+            fullDescription: row.full_description || null,
+            location: row.location || null,
+            startingPoint: row.starting_point || null,
+            endingPoint: row.ending_point || null,
+            inclusions: Array.isArray(row.inclusions) && row.inclusions.length ? row.inclusions : null,
+            exclusions: Array.isArray(row.exclusions) && row.exclusions.length ? row.exclusions : null,
+            importantInfo: Array.isArray(row.important_info) && row.important_info.length ? row.important_info : null,
+            cancellationPolicy: row.cancellation_policy || null,
+            safetyInfo: row.safety_info || null,
+            featured: row.featured != null ? Boolean(row.featured) : null,
+            publicationStatus: row.publication_status || 'published',
+            seoTitle: row.seo_title || null,
+            seoDescription: row.seo_description || null,
             isOpen: row.is_open !== false
           };
           map[row.id] = o;
@@ -107,27 +119,19 @@ export function useLiveTreks(defaults) {
 
     fetchAll();
 
-    try {
-      const topic = `treks-live-${++channelSeq}`;
-      channel = supabase
-        .channel(topic)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'treks' }, fetchAll)
-        .subscribe((status, err) => {
-          if (!cancelled && err) setError(err);
-        });
-    } catch (err) {
-      if (!cancelled) setError(err);
-    }
+    const topic = `treks-live-${++channelSeq}`;
+    const unsubscribe = platformClient.realtime.subscribeTable(
+      'treks',
+      topic,
+      fetchAll,
+      (err) => {
+        if (!cancelled && err) setError(err);
+      }
+    );
 
     return () => {
       cancelled = true;
-      if (channel) {
-        try {
-          supabase.removeChannel(channel);
-        } catch {
-          /* ignore channel teardown errors on unmount */
-        }
-      }
+      unsubscribe();
     };
   }, []);
 
@@ -142,5 +146,5 @@ export function useLiveTreks(defaults) {
     return next;
   });
 
-  return { treks, isLive: supabaseEnabled && Object.keys(overrides).length > 0, error };
+  return { treks, isLive: platformClient.isConfigured() && Object.keys(overrides).length > 0, error };
 }

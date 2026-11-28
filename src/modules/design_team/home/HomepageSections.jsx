@@ -23,6 +23,7 @@ import { HERITAGE_MONUMENTS } from '../../../data/heritageMonuments.js';
 import { supabase, supabaseEnabled } from '../../../lib/supabase.js';
 import { CONTACT } from '../header/navConfig.js';
 import Testimonials from '../../../components/Testimonials.jsx';
+import { useCms } from '../../../lib/cms.js';
 
 // Featured order highlighting iconic Western Ghats & sunrise treks
 export const PRIORITY_IDS = ['kudremukh', 'tadiandamol', 'mullayanagiri', 'netravati', 'skandagiri', 'kumara-parvatha', 'kodachadri', 'bandaje', 'kurinjal', 'gangadikal'];
@@ -293,9 +294,19 @@ export function InternationalAdventures() {
 }
 
 // ── J. Special offers ─────────────────────────────────────────────────────
-export function offerDefinitions(experiences) {
+export function offerDefinitions(experiences, promotionalBanners = []) {
   const live = experiences.filter((x) => x.offerPrice != null);
-  return [
+  const cmsCards = promotionalBanners.map((b) => ({
+    id: b.slug || b.id,
+    icon: Tag,
+    kicker: b.kicker || 'Campaign',
+    title: b.title,
+    body: b.body || '',
+    status: 'live',
+    cta: { to: b.cta_url || '/offers', label: b.cta_label || 'View details' },
+    tone: b.tone || 'forest'
+  }));
+  const base = [
     {
       id: 'trekking',
       icon: Tag,
@@ -345,10 +356,12 @@ export function offerDefinitions(experiences) {
       tone: 'forest'
     }
   ];
+  return cmsCards.length ? [...cmsCards, ...base] : base;
 }
 
 export function SpecialOffers({ experiences }) {
-  const offers = offerDefinitions(experiences).slice(0, 4);
+  const { promotionalBanners } = useCms();
+  const offers = offerDefinitions(experiences, promotionalBanners).slice(0, 4);
   return (
     <Band tone="white" labelledBy="offers-title">
       <SectionHeader
@@ -415,12 +428,14 @@ const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export function Newsletter({ id = "newsletter" }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [consented, setConsented] = useState(false);
   const [state, setState] = useState({ status: 'idle', error: null });
 
   async function submit(e) {
     e.preventDefault();
     if (name.trim().length < 2) return setState({ status: 'idle', error: 'Please enter your name.' });
     if (!EMAIL_RX.test(email.trim())) return setState({ status: 'idle', error: 'Please enter a valid e-mail address.' });
+    if (!consented) return setState({ status: 'idle', error: 'Please check the newsletter consent box before subscribing.' });
     if (!supabaseEnabled) {
       return setState({ status: 'idle', error: 'Sign-up is not available on this deployment yet. Follow us on Instagram for new departures.' });
     }
@@ -431,7 +446,7 @@ export function Newsletter({ id = "newsletter" }) {
       full_name: name.trim().slice(0, 80),
       email: email.trim().slice(0, 200),
       subject: 'Newsletter subscription',
-      message: 'Please add me to the Anthariksha Trekkers newsletter (new departures and offers).'
+      message: `Explicit newsletter consent checked at ${new Date().toISOString()} — new departures and offers.`
     });
     if (error) return setState({ status: 'idle', error: 'We could not save your sign-up. Please try again in a moment.' });
     setState({ status: 'done', error: null });
@@ -466,9 +481,19 @@ export function Newsletter({ id = "newsletter" }) {
                 <button type="submit" disabled={state.status === 'busy'} className="btn btn-on-dark h-12 px-6">
                   {state.status === 'busy' ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Mail size={16} aria-hidden />} Subscribe
                 </button>
-                <p className="sm:col-span-3 text-[12px] text-sand-100/75">
-                  By subscribing you consent to receiving departure and offer updates from Anthariksha Trekkers. No third-party sharing.
-                </p>
+                <label className="sm:col-span-3 flex items-start gap-2.5 text-[12.5px] text-sand-100/90 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={consented}
+                    onChange={(e) => setConsented(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-white/40 accent-sand-100 shrink-0"
+                  />
+                  <span>
+                    I opt in to receive trek departure and seasonal offer emails from Anthariksha Trekkers. No third-party sharing. Read our{' '}
+                    <Link to="/privacy-policy" className="underline text-white">Privacy Policy</Link> or{' '}
+                    <Link to="/unsubscribe" className="underline text-white">unsubscribe anytime</Link>.
+                  </span>
+                </label>
                 {state.error && (
                   <p role="alert" className="sm:col-span-3 text-[13.5px] font-semibold text-[#FFD2BF]">
                     {state.error}{' '}

@@ -23,36 +23,49 @@ const STATIC = [
   { src: '/images/cta-mist.jpg',        caption: 'Cloud spill over the ridge · sunrise',  category: 'Sunrise',     media_type: 'image' }
 ];
 
+let gallerySeq = 0;
+
 export default function Gallery() {
   const [shots, setShots] = useState(STATIC);
   const [active, setActive] = useState(null);
   const [category, setCategory] = useState('All');
 
   useEffect(() => {
-    if (!supabaseEnabled) return;
+    if (!supabaseEnabled || !supabase) return;
     let cancelled = false;
+    let channel = null;
+
     async function load() {
       const { data, error } = await supabase
         .from('gallery_images')
-        .select('src, caption, category, media_type, display_order')
+        .select('src, caption, alt_text, category, media_type, display_order')
         .eq('is_active', true)
         .order('display_order', { ascending: true });
       if (cancelled) return;
       if (!error && data && data.length) {
-        setShots(data.map(({ src, caption, category, media_type }) => ({
+        setShots(data.map(({ src, caption, alt_text, category, media_type }) => ({
           src,
-          caption,
+          caption: caption || alt_text || '',
           category,
           media_type: media_type === 'video' ? 'video' : 'image'
         })));
       }
     }
     load();
-    const channel = supabase
-      .channel('realtime:gallery_images')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'gallery_images' }, load)
-      .subscribe();
-    return () => { cancelled = true; supabase.removeChannel(channel); };
+    try {
+      channel = supabase
+        .channel(`realtime:gallery_images:${++gallerySeq}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'gallery_images' }, load)
+        .subscribe();
+    } catch {
+      /* non-fatal */
+    }
+    return () => {
+      cancelled = true;
+      if (channel) {
+        try { supabase.removeChannel(channel); } catch { /* ignore */ }
+      }
+    };
   }, []);
 
   const categories = useMemo(() => {

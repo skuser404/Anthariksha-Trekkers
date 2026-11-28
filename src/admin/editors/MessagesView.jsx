@@ -1,4 +1,4 @@
-import { supabase } from '../../lib/supabase.js';
+import { platformClient } from '../../services/platform/platformClient.js';
 import { useTable, EditorShell, LiveBadge, Select, toast } from './_shared.jsx';
 
 const STATUS_OPTIONS = [
@@ -11,10 +11,13 @@ export default function MessagesView() {
   const { rows, loading, reload } = useTable('contact_messages', { order: 'created_at', ascending: false, limit: 100 });
 
   async function setStatus(m, status) {
-    const { error } = await supabase.from('contact_messages').update({ status }).eq('id', m.id);
-    if (error) return toast(error.message, 'error');
-    toast(`${m.full_name} → ${status}`);
-    reload();
+    try {
+      await platformClient.repository.update('contact_messages', m.id, { status });
+      toast(`${m.full_name} → ${status}`);
+      reload();
+    } catch (error) {
+      toast(error?.message || 'Update failed', 'error');
+    }
   }
 
   return (

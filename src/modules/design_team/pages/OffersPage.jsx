@@ -4,11 +4,13 @@ import OfferCard from '../cards/OfferCard.jsx';
 import ExperienceCard from '../cards/ExperienceCard.jsx';
 import { offerDefinitions, Newsletter } from '../home/HomepageSections.jsx';
 import { useCatalog } from '../../../lib/catalog.js';
+import { useCms } from '../../../lib/cms.js';
 import { usePageTitle } from '../../../app/usePageTitle.js';
 
 export default function OffersPage() {
   const { experiences } = useCatalog();
-  const offers = offerDefinitions(experiences);
+  const { promotionalBanners } = useCms();
+  const offers = offerDefinitions(experiences, promotionalBanners);
   const live = experiences.filter((x) => x.offerPrice != null);
   usePageTitle('Offers');
 

@@ -6,9 +6,12 @@ import { Loader2, AlertTriangle, Phone, MessageCircle, RefreshCw } from 'lucide-
 import AnnouncementBanner from '../components/AnnouncementBanner.jsx';
 import WhatsAppFloat from '../components/WhatsAppFloat.jsx';
 import BookingModal from '../components/BookingModal.jsx';
+import CookieConsent from '../components/CookieConsent.jsx';
 import MainHeader from '../modules/design_team/header/MainHeader.jsx';
 import MainFooter from '../modules/design_team/footer/MainFooter.jsx';
 import { CONTACT } from '../modules/design_team/header/navConfig.js';
+import { ThemeProvider } from '../lib/theme.js';
+import { CmsProvider } from '../lib/cms.js';
 import { CatalogProvider } from '../lib/catalog.js';
 import { useSession } from '../lib/auth.js';
 import ScrollManager from './ScrollManager.jsx';
@@ -27,6 +30,18 @@ const LoginPage = lazy(() => import('../modules/design_team/pages/AccountPages.j
 const NotFoundPage = lazy(() => import('../modules/design_team/pages/AccountPages.jsx').then((m) => ({ default: m.NotFoundPage })));
 const ProfilePage = lazy(() => import('../modules/design_team/pages/ProfilePage.jsx'));
 const MyBookingsPage = lazy(() => import('../modules/design_team/pages/MyBookingsPage.jsx'));
+const PrivacyDashboardPage = lazy(() => import('../modules/design_team/pages/PrivacyDashboardPage.jsx'));
+const UnsubscribePage = lazy(() => import('../modules/design_team/pages/UnsubscribePage.jsx'));
+const FaqPage = lazy(() => import('../modules/design_team/pages/PublicCmsPages.jsx').then((m) => ({ default: m.FaqPage })));
+const GalleryPage = lazy(() => import('../modules/design_team/pages/PublicCmsPages.jsx').then((m) => ({ default: m.GalleryPage })));
+const PricingPage = lazy(() => import('../modules/design_team/pages/PublicCmsPages.jsx').then((m) => ({ default: m.PricingPage })));
+const PackagesPage = lazy(() => import('../modules/design_team/pages/PublicCmsPages.jsx').then((m) => ({ default: m.PackagesPage })));
+const PrivacyPolicyPage = lazy(() => import('../modules/legal/LegalPages.jsx').then((m) => ({ default: m.PrivacyPolicyPage })));
+const TermsConditionsPage = lazy(() => import('../modules/legal/LegalPages.jsx').then((m) => ({ default: m.TermsConditionsPage })));
+const RefundPolicyPage = lazy(() => import('../modules/legal/LegalPages.jsx').then((m) => ({ default: m.RefundPolicyPage })));
+const CookiePolicyPage = lazy(() => import('../modules/legal/LegalPages.jsx').then((m) => ({ default: m.CookiePolicyPage })));
+const DataProtectionPage = lazy(() => import('../modules/legal/LegalPages.jsx').then((m) => ({ default: m.DataProtectionPage })));
+const SubprocessorsPage = lazy(() => import('../modules/legal/LegalPages.jsx').then((m) => ({ default: m.SubprocessorsPage })));
 
 function ProtectedCustomerRoute({ children }) {
   const { user, ready } = useSession();
@@ -108,6 +123,7 @@ function PublicLayout() {
       <MainFooter />
       <WhatsAppFloat />
       <BookingModal />
+      <CookieConsent />
     </div>
   );
 }
@@ -117,29 +133,45 @@ export default function AppRouter() {
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       {/* Respects the OS "reduce motion" setting for every framer animation */}
       <MotionConfig reducedMotion="user">
-        <CatalogProvider>
-          <ScrollManager />
-          <Routes>
-            <Route element={<PublicLayout />}>
-              <Route index element={<HomePage />} />
-              <Route path="search" element={<SearchPage />} />
-              <Route path="experiences" element={<ExperiencesPage />} />
-              <Route path="experiences/:slug" element={<ExperiencesPage />} />
-              <Route path="destinations" element={<DestinationsPage />} />
-              <Route path="destinations/:placeId" element={<DestinationsPage />} />
-              <Route path="explore" element={<ExplorePage />} />
-              <Route path="offers" element={<OffersPage />} />
-              <Route path="about" element={<AboutPage />} />
-              <Route path="contact" element={<ContactPage />} />
-              <Route path="wishlist" element={<WishlistPage />} />
-              <Route path="profile" element={<ProtectedCustomerRoute><ProfilePage /></ProtectedCustomerRoute>} />
-              <Route path="my-bookings" element={<ProtectedCustomerRoute><MyBookingsPage /></ProtectedCustomerRoute>} />
-              <Route path="login" element={<LoginPage initialMode="signin" />} />
-              <Route path="register" element={<LoginPage initialMode="signup" />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Route>
-          </Routes>
-        </CatalogProvider>
+        <ThemeProvider>
+          <CmsProvider>
+            <CatalogProvider>
+            <ScrollManager />
+            <Routes>
+              <Route element={<PublicLayout />}>
+                <Route index element={<HomePage />} />
+                <Route path="search" element={<SearchPage />} />
+                <Route path="experiences" element={<ExperiencesPage />} />
+                <Route path="experiences/:slug" element={<ExperiencesPage />} />
+                <Route path="destinations" element={<DestinationsPage />} />
+                <Route path="destinations/:placeId" element={<DestinationsPage />} />
+                <Route path="packages" element={<PackagesPage />} />
+                <Route path="pricing" element={<PricingPage />} />
+                <Route path="gallery" element={<GalleryPage />} />
+                <Route path="faq" element={<FaqPage />} />
+                <Route path="explore" element={<ExplorePage />} />
+                <Route path="offers" element={<OffersPage />} />
+                <Route path="about" element={<AboutPage />} />
+                <Route path="contact" element={<ContactPage />} />
+                <Route path="wishlist" element={<WishlistPage />} />
+                <Route path="profile" element={<ProtectedCustomerRoute><ProfilePage /></ProtectedCustomerRoute>} />
+                <Route path="my-bookings" element={<ProtectedCustomerRoute><MyBookingsPage /></ProtectedCustomerRoute>} />
+                <Route path="account/privacy" element={<ProtectedCustomerRoute><PrivacyDashboardPage /></ProtectedCustomerRoute>} />
+                <Route path="privacy-policy" element={<PrivacyPolicyPage />} />
+                <Route path="terms-and-conditions" element={<TermsConditionsPage />} />
+                <Route path="refund-policy" element={<RefundPolicyPage />} />
+                <Route path="cookie-policy" element={<CookiePolicyPage />} />
+                <Route path="data-protection" element={<DataProtectionPage />} />
+                <Route path="subprocessors" element={<SubprocessorsPage />} />
+                <Route path="unsubscribe" element={<UnsubscribePage />} />
+                <Route path="login" element={<LoginPage initialMode="signin" />} />
+                <Route path="register" element={<LoginPage initialMode="signup" />} />
+                <Route path="*" element={<NotFoundPage />} />
+              </Route>
+            </Routes>
+          </CatalogProvider>
+          </CmsProvider>
+        </ThemeProvider>
       </MotionConfig>
     </BrowserRouter>
   );

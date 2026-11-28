@@ -4,6 +4,10 @@
 
 :root {
   color-scheme: dark;
+  --anth-forest-900: #14251E;
+  --anth-mountain-600: #315B43;
+  --anth-mist-50: #F7F8F5;
+  --anth-sand-100: #F1E9D8;
 }
 
 * {
@@ -54,9 +58,9 @@ body.use-custom-cursor [role="button"] {
 /* ── Public site: Premium Light + Forest Green ─────────────────────────────
    Scoped to body.public-site (set in App.jsx) so the admin panel keeps its
    own dark theme untouched. */
-html:has(body.public-site) { background: #F7F8F5; color-scheme: light; }
+html:has(body.public-site) { background: var(--anth-mist-50, #F7F8F5); color-scheme: light; }
 body.public-site {
-  background: #F7F8F5;
+  background: var(--anth-mist-50, #F7F8F5);
   color: #18201D;
   color-scheme: light;
 }

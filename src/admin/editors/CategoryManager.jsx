@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { supabase } from '../../lib/supabase.js';
+import { platformClient } from '../../services/platform/platformClient.js';
 import { useTable, EditorShell, LiveBadge, Button, TextInput, Toggle, toast } from './_shared.jsx';
 
 const slugify = (s) =>
@@ -15,43 +15,49 @@ export default function CategoryManager() {
     setSaving(true);
     try {
       if (draft.id) {
-        const { error } = await supabase.from('trip_categories').update({
+        await platformClient.repository.update('trip_categories', draft.id, {
           label: draft.label.trim(),
           emoji: draft.emoji?.trim() || null,
           display_order: Number(draft.display_order) || 100
-        }).eq('id', draft.id);
-        if (error) return toast(error.message, 'error');
+        });
         toast('Category updated');
       } else {
-        const { error } = await supabase.from('trip_categories').insert({
+        await platformClient.repository.insert('trip_categories', {
           cat_key: slugify(draft.label),
           label: draft.label.trim(),
           emoji: draft.emoji?.trim() || null,
           display_order: Number(draft.display_order) || 100
         });
-        if (error) return toast(error.message, 'error');
         toast('Category created');
       }
       setDraft(null);
       reload();
+    } catch (err) {
+      toast(err?.message || 'Save failed', 'error');
     } finally {
       setSaving(false);
     }
   }
 
   async function toggleActive(c) {
-    const { error } = await supabase.from('trip_categories').update({ is_active: !c.is_active }).eq('id', c.id);
-    if (error) return toast(error.message, 'error');
-    toast(`${c.label} → ${!c.is_active ? 'Enabled' : 'Disabled'}`);
-    reload();
+    try {
+      await platformClient.repository.update('trip_categories', c.id, { is_active: !c.is_active });
+      toast(`${c.label} → ${!c.is_active ? 'Enabled' : 'Disabled'}`);
+      reload();
+    } catch (err) {
+      toast(err?.message || 'Update failed', 'error');
+    }
   }
 
   async function remove(c) {
     if (!window.confirm(`Delete category "${c.label}"? This cannot be undone.`)) return;
-    const { error } = await supabase.from('trip_categories').delete().eq('id', c.id);
-    if (error) return toast(error.message, 'error');
-    toast('Category deleted');
-    reload();
+    try {
+      await platformClient.repository.remove('trip_categories', c.id);
+      toast('Category deleted');
+      reload();
+    } catch (err) {
+      toast(err?.message || 'Delete failed', 'error');
+    }
   }
 
   return (

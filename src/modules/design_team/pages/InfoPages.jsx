@@ -13,16 +13,18 @@ import Gallery from '../../../components/Gallery.jsx';
 import Testimonials from '../../../components/Testimonials.jsx';
 import PlanTrip from '../../../components/PlanTrip.jsx';
 import ContactSection from '../../../components/ContactSection.jsx';
+import { useSiteSettings } from '../../../lib/cms.js';
 import { usePageTitle } from '../../../app/usePageTitle.js';
 
 export function AboutPage() {
   usePageTitle('About us');
+  const settings = useSiteSettings();
   return (
     <>
       <PageHero
         eyebrow="About us"
-        title="A trekking collective from Bangalore"
-        intro="We coordinate small-group guided treks into the Western Ghats from Bangalore — paired with local trail leads and homestay stops."
+        title={settings.about_headline || 'A trekking collective from Bangalore'}
+        intro={settings.about_story}
         image="/images/web/misty-trees-1600.webp"
       />
       <Intro />

@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { supabase } from '../../lib/supabase.js';
-import { toDriveImageURL, isDriveURL, extractDriveId } from '../../lib/drive.js';
+import { platformClient } from '../../services/platform/platformClient.js';
+import { toDriveImageURL, extractDriveId } from '../../lib/drive.js';
+import { imageUrlError } from '../../lib/imageValidation.js';
 import { useTable, EditorShell, LiveBadge, Field, TextInput, Select, Button, EmptyState, toast } from './_shared.jsx';
 
 const EMPTY = { src: '', caption: '', category: '', media_type: 'image', display_order: 100, is_active: true };
-const CATEGORY_SUGGESTIONS = ['Group Pic', 'Summit View', 'Waterfall', 'Forest', 'Campfire', 'Sunrise', 'Wildlife', 'Stay'];
+// Photos of identifiable trekkers belong in Group Pictures (private bucket +
+// participant-consent workflow), not in this public scenery gallery.
+const CATEGORY_SUGGESTIONS = ['Summit View', 'Waterfall', 'Forest', 'Campfire', 'Sunrise', 'Wildlife', 'Stay'];
 const MEDIA_TYPES = [
   { value: 'image', label: 'Image' },
   { value: 'video', label: 'Video' }
@@ -35,6 +38,11 @@ export default function GalleryManager() {
       setSaving(false);
       return toast('Drive URL is required', 'error');
     }
+    const urlErr = imageUrlError(payload.src);
+    if (urlErr) {
+      setSaving(false);
+      return toast(urlErr, 'error');
+    }
 
     const timeoutId = setTimeout(() => {
       console.warn('[gallery] save timeout');
@@ -43,13 +51,11 @@ export default function GalleryManager() {
     }, 10000);
 
     try {
-      let error;
       if (draft.id) {
-        ({ error } = await supabase.from('gallery_images').update(payload).eq('id', draft.id));
+        await platformClient.repository.update('gallery_images', draft.id, payload);
       } else {
-        ({ error } = await supabase.from('gallery_images').insert(payload));
+        await platformClient.repository.insert('gallery_images', payload);
       }
-      if (error) { toast(error.message, 'error'); return; }
       toast(draft.id ? 'Gallery item updated' : 'Gallery item added');
       setDraft(null);
     } catch (e) {
@@ -63,11 +69,19 @@ export default function GalleryManager() {
 
   async function remove(id) {
     if (!confirm('Remove this photo from the gallery?')) return;
-    await supabase.from('gallery_images').delete().eq('id', id);
+    try {
+      await platformClient.repository.remove('gallery_images', id);
+    } catch (e) {
+      toast(e?.message || 'Delete failed', 'error');
+    }
   }
 
   async function toggleActive(row) {
-    await supabase.from('gallery_images').update({ is_active: !row.is_active }).eq('id', row.id);
+    try {
+      await platformClient.repository.update('gallery_images', row.id, { is_active: !row.is_active });
+    } catch (e) {
+      toast(e?.message || 'Update failed', 'error');
+    }
   }
 
   return (
@@ -156,12 +170,12 @@ export default function GalleryManager() {
               </Field>
               <Field
                 label="Category"
-                hint={`Try: ${CATEGORY_SUGGESTIONS.join(' · ')}`}
+                hint={`Try: ${CATEGORY_SUGGESTIONS.join(' · ')}. Photos showing identifiable trekkers go in Group Pictures (consent workflow).`}
               >
                 <TextInput
                   value={draft.category}
                   onChange={(v) => setDraft({ ...draft, category: v })}
-                  placeholder="Group Pic"
+                  placeholder="Summit View"
                   list="category-list"
                 />
                 <datalist id="category-list">

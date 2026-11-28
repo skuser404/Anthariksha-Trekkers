@@ -3,8 +3,14 @@ dist
 dist-ssr
 .env
 .env.local
+.env.development
+.env.development.local
+.env.staging
+.env.staging.local
 .env.production
+.env.production.local
 .env.*.local
+!.env*.example
 .DS_Store
 *.log
 .vscode/*
@@ -25,3 +31,41 @@ public/Microsoft.Services.Store.winmd
 
 # Editor state
 .idea/
+
+# Environment files - never commit actual credentials
+.env
+.env.*
+!.env.example
+!.env*.example
+
+# Supabase local CLI metadata
+supabase/.temp/
+supabase/.branches/
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# Local credentials and secrets
+secrets/
+credentials/
+private/
+*.secret
+*.credentials
+
+# Test and build artifacts
+coverage/
+playwright-report/
+test-results/
+
+# Anthariksha local secrets and generated evidence
+.env.local
+.env.*.local
+dist/
+supabase/.temp/
+database-management/07_EXECUTION_RESULTS/BASELINE/*.json
+docs/enterprise/evidence/

@@ -24,12 +24,15 @@ const DEFAULTS = {
   ]
 };
 
+let guidelineSeq = 0;
+
 export default function TrekGuidelines() {
   const [data, setData] = useState(DEFAULTS);
 
   useEffect(() => {
-    if (!supabaseEnabled) return;
+    if (!supabaseEnabled || !supabase) return;
     let cancelled = false;
+    let channel = null;
 
     async function load() {
       const { data: row, error } = await supabase
@@ -46,11 +49,20 @@ export default function TrekGuidelines() {
     }
 
     load();
-    const channel = supabase
-      .channel('realtime:trek_guidelines')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trek_guidelines' }, load)
-      .subscribe();
-    return () => { cancelled = true; supabase.removeChannel(channel); };
+    try {
+      channel = supabase
+        .channel(`realtime:trek_guidelines:${++guidelineSeq}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'trek_guidelines' }, load)
+        .subscribe();
+    } catch {
+      /* non-fatal */
+    }
+    return () => {
+      cancelled = true;
+      if (channel) {
+        try { supabase.removeChannel(channel); } catch { /* ignore */ }
+      }
+    };
   }, []);
 
   return (

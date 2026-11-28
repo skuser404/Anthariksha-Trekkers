@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { supabase, supabaseEnabled } from './supabase.js';
+import { flushPendingRegistrationConsent } from './privacy.js';
 
 let cachedSettingsPromise = null;
 
@@ -57,7 +58,9 @@ export function useSession() {
     let cancelled = false;
     supabase.auth.getSession().then(({ data }) => {
       if (cancelled) return;
-      setSession(data?.session || null);
+      const s = data?.session || null;
+      setSession(s);
+      if (s?.user) flushPendingRegistrationConsent(s.user);
       setReady(true);
     }).catch(() => { if (!cancelled) setReady(true); });
 
@@ -65,6 +68,7 @@ export function useSession() {
       if (evt === 'PASSWORD_RECOVERY') setRecoveryMode(true);
       if (evt === 'SIGNED_OUT') setRecoveryMode(false);
       setSession(s || null);
+      if (s?.user) flushPendingRegistrationConsent(s.user);
     });
     return () => {
       cancelled = true;

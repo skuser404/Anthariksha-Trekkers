@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, AlertTriangle, Info, CheckCircle2, Megaphone } from 'lucide-react';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
+import { useSiteTheme } from '../lib/theme.js';
 
 const DISMISSED_KEY = 'anth-ann-dismissed';
 
@@ -13,7 +14,10 @@ const TONE_STYLES = {
   warning: { bg: 'bg-warning-50', text: 'text-warning-700', icon: AlertTriangle }
 };
 
+let annSeq = 0;
+
 export default function AnnouncementBanner() {
+  const { activeTheme, previewTheme } = useSiteTheme();
   const [items, setItems] = useState([]);
   const [dismissed, setDismissed] = useState(() => {
     try { return new Set(JSON.parse(localStorage.getItem(DISMISSED_KEY) || '[]')); } catch { return new Set(); }
@@ -42,7 +46,7 @@ export default function AnnouncementBanner() {
 
     try {
       channel = supabase
-        .channel('realtime:announcements')
+        .channel(`realtime:announcements:${++annSeq}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'announcements' }, fetchActive)
         .subscribe();
     } catch {
@@ -58,7 +62,18 @@ export default function AnnouncementBanner() {
   }, []);
 
   const visible = items.filter((a) => !dismissed.has(a.id));
-  const banner = visible.find((a) => a.display_as === 'banner' || a.display_as === 'both') || null;
+  const themeNotice = (previewTheme || activeTheme)?.bannerMessage;
+  const themeBanner =
+    themeNotice && !dismissed.has(`theme:${(previewTheme || activeTheme)?.slug}`)
+      ? {
+          id: `theme:${(previewTheme || activeTheme)?.slug}`,
+          title: (previewTheme || activeTheme)?.name,
+          body: themeNotice,
+          tone: 'ember',
+          display_as: 'banner'
+        }
+      : null;
+  const banner = visible.find((a) => a.display_as === 'banner' || a.display_as === 'both') || themeBanner;
   const popup = visible.find((a) => a.display_as === 'popup' || a.display_as === 'both') || null;
 
   useEffect(() => {

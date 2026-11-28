@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Heart, MapPin, Clock, Route, Star, CalendarDays, ArrowRight } from 'lucide-react';
 import DriveImage from '../../../components/DriveImage.jsx';
-import { formatINR } from '../../../lib/treks.js';
+import { computeDisplayPricing, formatPaise } from '../../../lib/pricing.js';
 import { DIFFICULTY } from '../../../lib/catalog.js';
 import { useWishlist } from '../../../lib/wishlist.js';
 
@@ -35,6 +35,7 @@ export default function ExperienceCard({ exp, index = 0 }) {
   const { has, toggle } = useWishlist();
   const saved = has(exp.slug);
   const href = `/experiences/${exp.slug}`;
+  const priceView = exp.pricing || computeDisplayPricing({ priceInr: exp.price, offerPriceInr: exp.offerPrice });
 
   return (
     <motion.article
@@ -70,9 +71,13 @@ export default function ExperienceCard({ exp, index = 0 }) {
         >
           <Heart size={17} className={saved ? 'fill-mountain-600 text-mountain-600' : ''} aria-hidden />
         </button>
-        {exp.rating != null && (
-          <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[12px] font-bold text-charcoal">
+        {exp.rating != null && exp.reviewCount > 0 && (
+          <span
+            className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[12px] font-bold text-charcoal"
+            aria-label={`Rated ${exp.rating.toFixed(1)} out of 5 from ${exp.reviewCount} verified review${exp.reviewCount === 1 ? '' : 's'}`}
+          >
             <Star size={12} className="fill-[#E2A62A] text-[#E2A62A]" aria-hidden /> {exp.rating.toFixed(1)}
+            <span className="font-semibold text-muted" aria-hidden>({exp.reviewCount})</span>
           </span>
         )}
       </div>
@@ -103,12 +108,12 @@ export default function ExperienceCard({ exp, index = 0 }) {
 
         <div className="mt-auto pt-4 flex items-end justify-between gap-3">
           <div>
-            {exp.price != null ? (
+            {priceView.hasPrice ? (
               <>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted whitespace-nowrap">Starts from</div>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-[19px] font-extrabold text-forest-900">{formatINR(exp.offerPrice ?? exp.price)}</span>
-                  {exp.offerPrice != null && <span className="text-[12.5px] text-muted line-through">{formatINR(exp.price)}</span>}
+                  <span className="text-[19px] font-extrabold text-forest-900">{formatPaise(priceView.sellingPaise)}</span>
+                  {priceView.hasDiscount && <span className="text-[12.5px] text-muted line-through">{formatPaise(priceView.originalPaise)}</span>}
                 </div>
                 <div className="text-[11px] text-muted">per person</div>
               </>

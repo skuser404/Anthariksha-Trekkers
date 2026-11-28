@@ -1,27 +1,48 @@
-import { Component, useEffect, useState } from 'react';
+import { Component, useCallback, useEffect, useRef, useState } from 'react';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
 import AdminLogin from './Login.jsx';
 import AdminDashboard from './Dashboard.jsx';
 import MfaEnroll from './MfaEnroll.jsx';
 import MfaChallenge from './MfaChallenge.jsx';
+import AdminSetup, { consumeAuthLinkFromUrl } from './AdminSetup.jsx';
+import { evaluateAdminAccess, evaluateMfaStep } from './adminAccess.js';
+import { SIGNOUT_REASON_KEY } from './adminSessionContext.jsx';
+import { endMyAdminSession, getMyAdminAccess, touchAdminSession, redeemRecoveryCode } from '../lib/adminIam.js';
 
-const SESSION_IDLE_MINUTES = 30;
-// Flip to true to require Google Authenticator on every sign-in.
-const MFA_REQUIRED = false;
+const ROLE_QUERY_TIMEOUT_MS = 8000;
+const SESSION_END_MESSAGES = {
+  expired_idle: 'Your previous admin session expired after inactivity. Please sign in again.',
+  expired_max_lifetime: 'Your admin session reached its maximum length. Please sign in again.',
+  revoked: 'This admin session was revoked. Please sign in again.'
+};
 
+function withTimeout(promise, ms, label) {
+  return Promise.race([
+    promise,
+    new Promise((_, rej) => setTimeout(() => rej(new Error(`${label} timed out — check your connection to Supabase.`)), ms))
+  ]);
+}
+
+/**
+ * Admin gate, in order (each step fails closed):
+ *   auth link in URL → session → access (assignment + profile) → onboarding
+ *   (password setup) → MFA (enroll / AAL2 challenge) → server admin session
+ *   registered (touch_admin_session) → dashboard.
+ * The database enforces the same rules on every query (migration 15).
+ */
 export default function AdminRouter() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [aal, setAal] = useState(null); // { currentLevel, nextLevel }
-  const [verifiedFactor, setVerifiedFactor] = useState(null);
+  const [access, setAccess] = useState({ ok: false, reason: null });
+  const [assignment, setAssignment] = useState(null);
+  const [mfa, setMfa] = useState({ aal: null, verifiedFactor: null, error: null });
   const [backendDown, setBackendDown] = useState(false);
-  const [adminErr, setAdminErr] = useState(null);
   const [rechecking, setRechecking] = useState(false);
+  const [linkMessage, setLinkMessage] = useState(null);
+  const [adminSession, setAdminSession] = useState({ state: 'idle', info: null, access: null, error: null });
+  const bootSeq = useRef(0);
+  const lastUserRef = useRef(undefined);
 
-  // === backend reachability probe ===
-  // A deleted/paused Supabase project fails DNS — every auth call then
-  // dies with a cryptic "Failed to fetch". Detect it up front instead.
   useEffect(() => {
     if (!supabaseEnabled) return;
     let cancelled = false;
@@ -31,244 +52,240 @@ export default function AdminRouter() {
     return () => { cancelled = true; };
   }, []);
 
-  // === auth bootstrap ===
+  const refreshAccess = useCallback(async (userId) => {
+    try {
+      const [profileRes, assignRes] = await withTimeout(
+        Promise.all([
+          supabase.from('profiles').select('role, account_status').eq('id', userId).maybeSingle(),
+          supabase.from('admin_role_assignments')
+            .select('role_key, is_active, require_mfa, onboarding_status, is_primary')
+            .eq('user_id', userId).maybeSingle()
+        ]),
+        ROLE_QUERY_TIMEOUT_MS,
+        'Role check'
+      );
+      const decision = evaluateAdminAccess({
+        profile: profileRes.data,
+        profileError: profileRes.error,
+        assignment: assignRes.data,
+        assignmentError: assignRes.error
+      });
+      setAccess(decision);
+      setAssignment(decision.ok || decision.onboarding ? assignRes.data : null);
+    } catch (e) {
+      setAccess({ ok: false, reason: String(e?.message || e) });
+      setAssignment(null);
+    }
+  }, []);
+
+  const refreshMfa = useCallback(async () => {
+    try {
+      const [{ data: aalData, error: aalErr }, { data: factors, error: fErr }] = await withTimeout(
+        Promise.all([supabase.auth.mfa.getAuthenticatorAssuranceLevel(), supabase.auth.mfa.listFactors()]),
+        ROLE_QUERY_TIMEOUT_MS,
+        'MFA status check'
+      );
+      if (aalErr || fErr) throw aalErr || fErr;
+      const verifiedFactor = factors?.totp?.find((f) => f.status === 'verified') || null;
+      setMfa({ aal: aalData, verifiedFactor, error: null });
+    } catch (e) {
+      setMfa({ aal: null, verifiedFactor: null, error: String(e?.message || e) });
+    }
+  }, []);
+
+  // === auth bootstrap (consume invite / recovery / OAuth links first) ===
   useEffect(() => {
     if (!supabaseEnabled) { setLoading(false); return; }
-
     let cancelled = false;
-    // Safety net — loading must NEVER hang past 6s, no matter what fails.
-    const safety = setTimeout(() => {
-      if (cancelled) return;
-      console.warn('[admin] bootstrap timeout — forcing loading=false');
-      setLoading(false);
-    }, 6000);
 
     async function bootstrap(currentSession) {
+      const seq = ++bootSeq.current;
       if (cancelled) return;
       setSession(currentSession);
-
+      // Token refreshes keep the same user: keep the running admin session (no dashboard remount).
+      const nextUser = currentSession?.user?.id || null;
+      if (lastUserRef.current !== nextUser) {
+        setAdminSession({ state: 'idle', info: null, access: null, error: null });
+      }
+      lastUserRef.current = nextUser;
       if (!currentSession) {
-        setIsAdmin(false);
-        setAal(null);
-        setVerifiedFactor(null);
+        setAccess({ ok: false, reason: null });
+        setAssignment(null);
+        setMfa({ aal: null, verifiedFactor: null, error: null });
         setLoading(false);
         return;
       }
-
-      try {
-        await Promise.allSettled([
-          refreshAdmin(currentSession.user.id),
-          refreshMfa()
-        ]);
-      } catch (e) {
-        console.warn('[admin] bootstrap error', e);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+      await Promise.all([refreshAccess(currentSession.user.id), refreshMfa()]);
+      if (!cancelled && seq === bootSeq.current) setLoading(false);
     }
 
-    supabase.auth.getSession()
-      .then(({ data }) => bootstrap(data.session))
-      .catch((e) => {
-        console.warn('[admin] getSession failed', e);
+    let sub = null;
+    (async () => {
+      const link = await consumeAuthLinkFromUrl();
+      if (cancelled) return;
+      if (link.error) setLinkMessage(`This link could not be used: ${link.error}. Links are single-use and expire — ask for a new one.`);
+      try {
+        const { data } = await supabase.auth.getSession();
+        await bootstrap(data.session);
+      } catch {
         if (!cancelled) setLoading(false);
+      }
+      const res = supabase.auth.onAuthStateChange((_event, s) => {
+        setTimeout(() => bootstrap(s), 0); // never await Supabase calls inside the callback
       });
-
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => bootstrap(s));
+      sub = res.data.subscription;
+    })();
 
     return () => {
       cancelled = true;
-      clearTimeout(safety);
-      sub.subscription.unsubscribe();
+      sub?.unsubscribe();
     };
-  }, []);
+  }, [refreshAccess, refreshMfa]);
 
-  async function refreshAdmin(userId) {
-    // Attempt 1: normal client query, but never let it hang (a stuck
-    // supabase-js auth lock would otherwise freeze bootstrap forever).
-    try {
-      const q = supabase.from('profiles').select('role').eq('id', userId).maybeSingle();
-      const { data, error } = await Promise.race([
-        q,
-        new Promise((_, rej) => setTimeout(() => rej(new Error('role query timed out')), 5000))
-      ]);
-      if (error) throw error;
-      if (data) {
-        setIsAdmin(data.role === 'admin');
-        setAdminErr(data.role === 'admin' ? null : `profile role is '${data.role}'`);
-        return;
-      }
-      throw new Error('no profile row visible');
-    } catch (e) {
-      console.warn('[admin] role query failed, trying raw fetch:', e?.message || e);
-    }
+  const step = access.ok ? evaluateMfaStep({ assignment, verifiedFactor: mfa.verifiedFactor, aal: mfa.aal }) : null;
 
-    // Attempt 2: raw REST call — bypasses the supabase-js client entirely.
-    // Token is read straight from storage so a wedged client can't block us.
-    try {
-      let token = null;
-      try {
-        const raw = JSON.parse(localStorage.getItem('anth-auth') || 'null');
-        token = raw?.access_token || raw?.currentSession?.access_token || null;
-      } catch {}
-      if (!token) throw new Error('no stored session token');
-
-      const ctrl = new AbortController();
-      const kill = setTimeout(() => ctrl.abort(), 6000);
-      const res = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/profiles?select=role&id=eq.${userId}`,
-        {
-          headers: {
-            apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
-            Authorization: `Bearer ${token}`
-          },
-          signal: ctrl.signal
-        }
-      );
-      clearTimeout(kill);
-      const rows = await res.json().catch(() => null);
-      if (res.ok && Array.isArray(rows) && rows[0]) {
-        setIsAdmin(rows[0].role === 'admin');
-        setAdminErr(rows[0].role === 'admin' ? null : `profile role is '${rows[0].role}'`);
-        return;
-      }
-      setIsAdmin(false);
-      setAdminErr(`role check HTTP ${res.status} — ${JSON.stringify(rows).slice(0, 180)}`);
-    } catch (e) {
-      console.warn('[admin] raw role fetch failed', e);
-      setIsAdmin(false);
-      setAdminErr(
-        e?.name === 'AbortError'
-          ? 'role check timed out — network to Supabase may be blocked in this browser'
-          : String(e?.message || e)
-      );
-    }
-  }
-
-  async function refreshMfa() {
-    try {
-      const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-      setAal(aalData);
-      const { data: factors } = await supabase.auth.mfa.listFactors();
-      const v = factors?.totp?.find((f) => f.status === 'verified') || null;
-      setVerifiedFactor(v);
-    } catch (e) {
-      console.warn('[admin] refreshMfa failed', e);
-      setAal(null);
-      setVerifiedFactor(null);
-    }
-  }
-
-  // === idle session timeout ===
+  // === register the server-side admin session once MFA is satisfied ===
   useEffect(() => {
-    if (!session) return;
-    let lastActivity = Date.now();
-    const reset = () => { lastActivity = Date.now(); };
-    const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'];
-    events.forEach((e) => window.addEventListener(e, reset, { passive: true }));
-    const interval = setInterval(() => {
-      const idle = (Date.now() - lastActivity) / 60000;
-      if (idle > SESSION_IDLE_MINUTES) supabase?.auth.signOut();
-    }, 30_000);
-    return () => {
-      events.forEach((e) => window.removeEventListener(e, reset));
-      clearInterval(interval);
-    };
-  }, [session]);
+    if (!session || !access.ok || mfa.error || step !== 'none' || adminSession.state !== 'idle') return;
+    let cancelled = false;
+    setAdminSession({ state: 'starting', info: null, access: null, error: null });
+    (async () => {
+      try {
+        const me = await getMyAdminAccess();
+        const info = await touchAdminSession(navigator.userAgent);
+        if (cancelled) return;
+        if (!info?.ok) {
+          try { sessionStorage.setItem(SIGNOUT_REASON_KEY, SESSION_END_MESSAGES[info?.reason] || SESSION_END_MESSAGES.revoked); } catch { /* ignore */ }
+          await supabase.auth.signOut();
+          return;
+        }
+        setAdminSession({ state: 'ok', info, access: me, error: null });
+      } catch (err) {
+        if (!cancelled) setAdminSession({ state: 'error', info: null, access: null, error: err?.message || 'Could not start the admin session.' });
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [session, access.ok, mfa.error, step, adminSession.state]);
+
+  async function hardSignOut() {
+    try { await endMyAdminSession(); } catch { /* best effort */ }
+    try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* clear below */ }
+    try {
+      Object.keys(localStorage).forEach((k) => {
+        if (k.startsWith('sb-') || k === 'anth-auth') localStorage.removeItem(k);
+      });
+    } catch { /* storage unavailable */ }
+    window.location.replace('/control-room');
+  }
+
+  async function onRecoveryCode(code) {
+    await redeemRecoveryCode(code); // throws the server's message on failure
+    await supabase.auth.refreshSession();
+    await refreshMfa(); // no verified factor now → mandatory re-enrollment
+  }
 
   if (!supabaseEnabled) {
     return (
-      <SetupGate>
-        Supabase isn't configured yet. Create a project, run <code>supabase/schema.sql</code>, then set
-        <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> in <code>.env</code>.
+      <SetupGate title="Setup required">
+        Supabase isn't configured. Set <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> for this
+        environment and rebuild.
       </SetupGate>
     );
   }
 
   if (backendDown) {
     return (
-      <SetupGate>
-        The backend can't be reached — the Supabase project behind this site appears to be
-        paused or deleted. Restore it from the Supabase dashboard (or create a new project and
-        run <code>supabase/SETUP_ALL.sql</code>), update <code>VITE_SUPABASE_URL</code> /
-        <code>VITE_SUPABASE_ANON_KEY</code>, and redeploy.
-        <button
-          onClick={() => window.location.reload()}
-          className="mt-6 mx-auto block px-4 py-2 rounded-full bg-white text-ink text-sm"
-        >Retry</button>
+      <SetupGate title="Backend unreachable">
+        The Supabase project behind this site can't be reached (paused, deleted, or blocked by the network). Restore it
+        from the Supabase dashboard and retry.
+        <button onClick={() => window.location.reload()} className="mt-6 mx-auto block px-4 py-2 rounded-full bg-white text-ink text-sm">Retry</button>
       </SetupGate>
     );
   }
 
-  if (loading) return <FullScreen>Loading…</FullScreen>;
+  if (loading) return <FullScreen>Checking administrator access…</FullScreen>;
 
-  // 1. Not logged in
-  if (!session) return <AdminLogin />;
+  if (!session) return <AdminLogin linkMessage={linkMessage} />;
 
-  // 2. Logged in but not an admin → bail
-  if (!isAdmin) {
+  // Invited admins (onboarding) — and, on the setup URL only, a Dashboard-invited
+  // account with no role yet (primary bootstrap, step 18) — set their password here.
+  // This only changes the signed-in user's own password; it grants no access.
+  const onSetupPath = typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '').endsWith('/control-room/setup');
+  if (access.onboarding || (onSetupPath && !access.ok && !assignment)) {
     return (
-      <SetupGate>
-        Signed in, but the admin role check didn't pass for this account.
-        {adminErr && (
-          <div className="mt-4 text-xs text-ember/90 break-words">
-            Reason: {adminErr}
-          </div>
-        )}
+      <AdminSetup
+        user={session.user}
+        onSignOut={hardSignOut}
+        onCompleted={async () => { await Promise.all([refreshAccess(session.user.id), refreshMfa()]); }}
+      />
+    );
+  }
+
+  if (!access.ok) {
+    return (
+      <SetupGate title="Access denied">
+        This account can't open the control panel.
+        {access.reason && <div className="mt-4 text-xs text-ember/90 break-words" role="alert">Reason: {access.reason}</div>}
         <div className="mt-3 text-xs text-cream/50">
-          If the role was just granted in Supabase, hit Re-check. If this keeps failing with a
-          network/timeout reason, disable Brave Shields / ad-blockers for this site and retry.
+          Administrator access requires an invitation from a super administrator, a verified email, a password and an
+          authenticator app. If access was just granted, re-check.
         </div>
         <button
           onClick={async () => {
             setRechecking(true);
-            try { await refreshAdmin(session.user.id); } finally { setRechecking(false); }
+            try { await refreshAccess(session.user.id); } finally { setRechecking(false); }
           }}
           disabled={rechecking}
           className="mt-6 mr-3 px-4 py-2 rounded-full bg-ember text-cream text-sm disabled:opacity-50"
-        >{rechecking ? 'Checking…' : 'Re-check role'}</button>
-        <button
-          onClick={async () => {
-            try { await supabase.auth.signOut({ scope: 'local' }); } catch {}
-            try {
-              Object.keys(localStorage).forEach((k) => {
-                if (k.startsWith('sb-') || k === 'anth-auth') localStorage.removeItem(k);
-              });
-            } catch {}
-            window.location.replace(window.location.pathname);
-          }}
-          className="mt-6 px-4 py-2 rounded-full bg-white text-ink text-sm"
-        >Sign out</button>
+        >{rechecking ? 'Checking…' : 'Re-check access'}</button>
+        <button onClick={hardSignOut} className="mt-6 px-4 py-2 rounded-full bg-white text-ink text-sm">Sign out</button>
       </SetupGate>
     );
   }
 
-  // 3. No verified TOTP factor yet → force enrollment (skipped when MFA disabled)
-  if (MFA_REQUIRED && !verifiedFactor) {
+  if (mfa.error) {
     return (
-      <MfaEnroll
-        userEmail={session.user.email}
-        onSuccess={async () => { await refreshMfa(); }}
-        onCancel={() => supabase.auth.signOut()}
-      />
+      <SetupGate title="Verification unavailable">
+        Your two-factor status could not be confirmed, so the control panel stays locked.
+        <div className="mt-4 text-xs text-ember/90 break-words" role="alert">Reason: {mfa.error}</div>
+        <button onClick={refreshMfa} className="mt-6 mr-3 px-4 py-2 rounded-full bg-ember text-cream text-sm">Retry</button>
+        <button onClick={hardSignOut} className="mt-6 px-4 py-2 rounded-full bg-white text-ink text-sm">Sign out</button>
+      </SetupGate>
     );
   }
 
-  // 4. Factor exists but session hasn't been challenged this login → require OTP
-  if (MFA_REQUIRED && verifiedFactor && aal && aal.currentLevel === 'aal1' && aal.nextLevel === 'aal2') {
+  if (step === 'enroll') {
+    return <MfaEnroll userEmail={session.user.email} onSuccess={refreshMfa} onCancel={hardSignOut} />;
+  }
+
+  if (step === 'challenge') {
     return (
       <MfaChallenge
-        factor={verifiedFactor}
-        onSuccess={async () => { await refreshMfa(); }}
-        onCancel={() => supabase.auth.signOut()}
+        factor={mfa.verifiedFactor}
+        userId={session.user.id}
+        onSuccess={refreshMfa}
+        onCancel={hardSignOut}
+        onUseRecoveryCode={onRecoveryCode}
       />
     );
   }
 
-  // 5. Fully verified — show dashboard
+  if (adminSession.state === 'error') {
+    return (
+      <SetupGate title="Secure session unavailable">
+        The server did not start an admin session, so the control panel stays locked.
+        <div className="mt-4 text-xs text-ember/90 break-words" role="alert">Reason: {adminSession.error}</div>
+        <button onClick={() => setAdminSession({ state: 'idle', info: null, access: null, error: null })} className="mt-6 mr-3 px-4 py-2 rounded-full bg-ember text-cream text-sm">Retry</button>
+        <button onClick={hardSignOut} className="mt-6 px-4 py-2 rounded-full bg-white text-ink text-sm">Sign out</button>
+      </SetupGate>
+    );
+  }
+
+  if (adminSession.state !== 'ok') return <FullScreen>Starting secure admin session…</FullScreen>;
+
   return (
     <AdminErrorBoundary>
-      <AdminDashboard user={session.user} />
+      <AdminDashboard user={session.user} assignment={assignment} access={adminSession.access} sessionInfo={adminSession.info} />
     </AdminErrorBoundary>
   );
 }
@@ -293,13 +310,8 @@ class AdminErrorBoundary extends Component {
         <div className="max-w-xl text-center">
           <div className="eyebrow text-ember">Control Panel</div>
           <h1 className="serif text-4xl mt-3 mb-4">Something broke</h1>
-          <p className="text-cream/70 text-sm leading-relaxed break-words">
-            {String(this.state.error?.message || this.state.error)}
-          </p>
-          <button
-            onClick={() => window.location.reload()}
-            className="mt-8 px-5 py-2.5 rounded-full bg-cream text-ink text-sm font-medium"
-          >Reload panel</button>
+          <p className="text-cream/70 text-sm leading-relaxed break-words">{String(this.state.error?.message || this.state.error)}</p>
+          <button onClick={() => window.location.reload()} className="mt-8 px-5 py-2.5 rounded-full bg-cream text-ink text-sm font-medium">Reload panel</button>
         </div>
       </div>
     );
@@ -307,15 +319,15 @@ class AdminErrorBoundary extends Component {
 }
 
 function FullScreen({ children }) {
-  return <div className="min-h-screen grid place-items-center bg-base text-cream">{children}</div>;
+  return <div className="min-h-screen grid place-items-center bg-base text-cream" role="status">{children}</div>;
 }
 
-function SetupGate({ children }) {
+function SetupGate({ title, children }) {
   return (
     <div className="min-h-screen grid place-items-center bg-base text-cream px-6">
       <div className="max-w-xl text-center">
         <div className="eyebrow text-ember">Control Panel</div>
-        <h1 className="serif text-4xl mt-3 mb-6">Setup required</h1>
+        <h1 className="serif text-4xl mt-3 mb-6">{title}</h1>
         <div className="text-cream/80 text-sm leading-relaxed">{children}</div>
       </div>
     </div>

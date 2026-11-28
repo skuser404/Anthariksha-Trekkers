@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '../../lib/supabase.js';
+import { platformClient } from '../../services/platform/platformClient.js';
 import { useTable, EditorShell, LiveBadge, Field, TextInput, TextArea, Toggle, Button, toast } from './_shared.jsx';
 
 const KINDS = [
@@ -43,14 +43,17 @@ export default function TermsEditor() {
       is_published: !!draft.is_published,
       updated_at: new Date().toISOString()
     };
-    let error;
-    if (draft.id) ({ error } = await supabase.from('terms_documents').update(payload).eq('id', draft.id));
-    else ({ error } = await supabase.from('terms_documents').upsert(payload, { onConflict: 'kind' }));
-    setSaving(false);
-    if (error) return toast(error.message, 'error');
-    toast(`${payload.title} ${draft.is_published ? 'published' : 'saved as draft'}`);
-    setSelectedKind(null);
-    setDraft(null);
+    try {
+      if (draft.id) await platformClient.repository.update('terms_documents', draft.id, payload);
+      else await platformClient.repository.upsert('terms_documents', payload, { onConflict: 'kind' });
+      toast(`${payload.title} ${draft.is_published ? 'published' : 'saved as draft'}`);
+      setSelectedKind(null);
+      setDraft(null);
+    } catch (error) {
+      toast(error?.message || 'Save failed', 'error');
+    } finally {
+      setSaving(false);
+    }
   }
 
   if (!selectedKind) {

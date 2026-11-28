@@ -14,6 +14,8 @@
  * embedding (the `uc?id=` endpoint is increasingly rate-limited by Google).
  */
 
+import { safeImageUrl } from './imageValidation.js';
+
 const FILE_ID_RX = /(?:\/file\/d\/|[?&](?:id|file)=)([a-zA-Z0-9_-]{20,})/;
 
 export function extractDriveId(url) {
@@ -33,8 +35,11 @@ export function extractDriveId(url) {
 export function toDriveImageURL(url, width = 2000) {
   if (!url) return '';
   const id = extractDriveId(url);
-  if (!id) return url; // Pass through non-Drive URLs unchanged (Supabase, local /images, etc.)
-  return `https://drive.google.com/thumbnail?id=${id}&sz=w${width}`;
+  // Non-Drive URLs (Supabase, local /images, https CDNs) pass through only when
+  // their scheme is safe for <img src>; javascript:, svg data URIs etc. become ''.
+  if (!id) return safeImageUrl(String(url)) || '';
+  const w = Math.max(100, Math.min(4000, Number(width) || 2000));
+  return `https://drive.google.com/thumbnail?id=${id}&sz=w${w}`;
 }
 
 /** Shorter direct image URL — used inside the trek card on mobile */

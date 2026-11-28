@@ -5,6 +5,7 @@ import { ShieldCheck, Users, Bus, ArrowRight, Compass } from 'lucide-react';
 import AdventureSearchPanel from '../search/AdventureSearchPanel.jsx';
 import { Container } from '../../../design/primitives.jsx';
 import { CloudMistLayer, SunriseAtmosphere, EASE_EDITORIAL } from '../../../design/motion.jsx';
+import { useSiteSettings } from '../../../lib/cms.js';
 
 const HERO = '/images/web/green-ridge-1600.webp';
 const HERO_SMALL = '/images/web/green-ridge-800.webp';
@@ -15,6 +16,7 @@ const HERO_SMALL = '/images/web/green-ridge-800.webp';
  * slow-drifting clouds, atmospheric mist, and natural sunrise warmth.
  */
 export default function HomeHero({ category, onCategoryChange }) {
+  const settings = useSiteSettings();
   const ref = useRef(null);
   const reduce = useReducedMotion();
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] });
@@ -51,15 +53,21 @@ export default function HomeHero({ category, onCategoryChange }) {
             className="max-w-2xl"
           >
             <p className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-forest-950/45 px-3.5 py-1.5 text-[12px] font-semibold tracking-[0.06em] text-white">
-              <span className="h-1.5 w-1.5 rounded-full bg-sand-100" aria-hidden /> Weekend adventures from Bangalore
+              <span className="h-1.5 w-1.5 rounded-full bg-sand-100" aria-hidden /> {settings.hero_eyebrow}
             </p>
             <h1 id="hero-title" className="serif mt-5 text-[40px] sm:text-[58px] lg:text-[74px] leading-[0.98] tracking-[-0.03em] font-medium drop-shadow-[0_4px_24px_rgba(0,0,0,0.35)]">
-              Born to Trek.
-              <br />
-              <em className="italic font-light text-sand-100">Built to Explore.</em>
+              {settings.hero_headline === 'Born to Trek. Built to Explore.' ? (
+                <>
+                  Born to Trek.
+                  <br />
+                  <em className="italic font-light text-sand-100">Built to Explore.</em>
+                </>
+              ) : (
+                settings.hero_headline
+              )}
             </h1>
             <p className="mt-5 max-w-xl text-[15.5px] sm:text-[17.5px] leading-relaxed text-white/95">
-              Guided treks, village homestays and outdoor adventures across the Western Ghats and beyond — pick a category, choose where, and we take it from there.
+              {settings.hero_subline}
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Link to="/experiences" className="group btn btn-on-dark btn-lg shadow-lift">

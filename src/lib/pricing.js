@@ -25,6 +25,72 @@ export function formatPaise(paise) {
   }).format(rupees);
 }
 
+/**
+ * Single authoritative display-pricing calculator (integer paise).
+ * Consumed by ExperienceCard, TrekModal, PricingPage, and BookingModal so
+ * discounts, percentages, taxes, and additional fees never drift across UI views.
+ */
+export function computeDisplayPricing({
+  priceInr = null,
+  offerPriceInr = null,
+  pricingTier = null
+} = {}) {
+  const originalPaise =
+    pricingTier?.original_price_paise != null
+      ? Number(pricingTier.original_price_paise)
+      : inrToPaise(priceInr);
+
+  if (originalPaise == null) {
+    return {
+      hasPrice: false,
+      originalPaise: null,
+      sellingPaise: null,
+      discountPaise: 0,
+      discountPercent: 0,
+      hasDiscount: false,
+      additionalChargesPaise: Number(pricingTier?.additional_charges_paise || 0),
+      taxRateBps: Number(pricingTier?.tax_rate_bps || 0),
+      weekendPaise: pricingTier?.weekend_price_paise != null ? Number(pricingTier.weekend_price_paise) : null,
+      seasonalPaise: pricingTier?.seasonal_price_paise != null ? Number(pricingTier.seasonal_price_paise) : null,
+      groupPaise: pricingTier?.group_price_paise != null ? Number(pricingTier.group_price_paise) : null,
+      minGroupSize: pricingTier?.min_group_size || null,
+      availabilityStatus: pricingTier?.availability_status || 'available',
+      couponCompatible: pricingTier ? Boolean(pricingTier.coupon_compatible) : true
+    };
+  }
+
+  let sellingPaise =
+    pricingTier?.selling_price_paise != null
+      ? Number(pricingTier.selling_price_paise)
+      : offerPriceInr != null && inrToPaise(offerPriceInr) < originalPaise
+        ? inrToPaise(offerPriceInr)
+        : originalPaise;
+
+  sellingPaise = Math.max(0, Math.min(sellingPaise, originalPaise));
+  const discountPaise = Math.max(0, originalPaise - sellingPaise);
+  const discountPercent =
+    originalPaise > 0 && discountPaise > 0
+      ? Math.round((discountPaise * 100) / originalPaise)
+      : 0;
+
+  return {
+    hasPrice: true,
+    originalPaise,
+    sellingPaise,
+    discountPaise,
+    discountPercent,
+    hasDiscount: discountPaise > 0,
+    additionalChargesPaise: Number(pricingTier?.additional_charges_paise || 0),
+    taxRateBps: Number(pricingTier?.tax_rate_bps || 0),
+    weekendPaise: pricingTier?.weekend_price_paise != null ? Number(pricingTier.weekend_price_paise) : null,
+    seasonalPaise: pricingTier?.seasonal_price_paise != null ? Number(pricingTier.seasonal_price_paise) : null,
+    groupPaise: pricingTier?.group_price_paise != null ? Number(pricingTier.group_price_paise) : null,
+    minGroupSize: pricingTier?.min_group_size || null,
+    availabilityStatus: pricingTier?.availability_status || 'available',
+    couponCompatible: pricingTier ? Boolean(pricingTier.coupon_compatible) : true
+  };
+}
+
 function isRpcMissingError(err) {
   if (!err) return false;
   const msg = String(err.message || '');

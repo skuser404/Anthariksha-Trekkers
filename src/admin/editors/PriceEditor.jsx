@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { supabase } from '../../lib/supabase.js';
+import { platformClient } from '../../services/platform/platformClient.js';
 import { formatINR } from '../../lib/treks.js';
 import { useTable, EditorShell, LiveBadge, Button, TextInput, Select, Toggle, toast } from './_shared.jsx';
 
@@ -47,18 +47,14 @@ export default function PriceEditor() {
     }, 10000);
 
     try {
-      const { error } = await supabase
-        .from('treks')
-        .update({
-          price: draft.price === '' ? null : Number(draft.price),
-          offer_price: draft.offer_price === '' ? null : Number(draft.offer_price),
-          difficulty: draft.difficulty || null,
-          badge: draft.badge || null,
-          is_active: !!draft.is_active,
-          is_open: !!draft.is_open
-        })
-        .eq('id', editingId);
-      if (error) { toast(error.message, 'error'); return; }
+      await platformClient.repository.update('treks', editingId, {
+        price: draft.price === '' ? null : Number(draft.price),
+        offer_price: draft.offer_price === '' ? null : Number(draft.offer_price),
+        difficulty: draft.difficulty || null,
+        badge: draft.badge || null,
+        is_active: !!draft.is_active,
+        is_open: !!draft.is_open
+      });
       toast('Price updated · live on site');
       setEditingId(null);
     } catch (e) {
@@ -72,9 +68,12 @@ export default function PriceEditor() {
 
   async function toggleOpen(t) {
     const next = !(t.is_open !== false);
-    const { error } = await supabase.from('treks').update({ is_open: next }).eq('id', t.id);
-    if (error) return toast(error.message, 'error');
-    toast(`${t.name} → ${next ? 'Open' : 'Closed'}`);
+    try {
+      await platformClient.repository.update('treks', t.id, { is_open: next });
+      toast(`${t.name} → ${next ? 'Open' : 'Closed'}`);
+    } catch (e) {
+      toast(e?.message || 'Update failed', 'error');
+    }
   }
 
   return (
