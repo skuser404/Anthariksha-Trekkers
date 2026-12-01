@@ -4,7 +4,7 @@ import { MotionConfig, motion } from 'framer-motion';
 import { Loader2, AlertTriangle, Phone, MessageCircle, RefreshCw } from 'lucide-react';
 
 import AnnouncementBanner from '../components/AnnouncementBanner.jsx';
-import WhatsAppFloat from '../components/WhatsAppFloat.jsx';
+import ContactUsFloat from '../components/ContactUsFloat.jsx';
 import BookingModal from '../components/BookingModal.jsx';
 import CookieConsent from '../components/CookieConsent.jsx';
 import MainHeader from '../modules/design_team/header/MainHeader.jsx';
@@ -121,7 +121,7 @@ function PublicLayout() {
         </PublicErrorBoundary>
       </main>
       <MainFooter />
-      <WhatsAppFloat />
+      <ContactUsFloat />
       <BookingModal />
       <CookieConsent />
     </div>
@@ -159,7 +159,8 @@ export default function AppRouter() {
                 <Route path="account/privacy" element={<ProtectedCustomerRoute><PrivacyDashboardPage /></ProtectedCustomerRoute>} />
                 <Route path="privacy-policy" element={<PrivacyPolicyPage />} />
                 <Route path="terms-and-conditions" element={<TermsConditionsPage />} />
-                <Route path="refund-policy" element={<RefundPolicyPage />} />
+                <Route path="cancellation-refund-policy" element={<RefundPolicyPage />} />
+                <Route path="refund-policy" element={<Navigate to="/cancellation-refund-policy" replace />} />
                 <Route path="cookie-policy" element={<CookiePolicyPage />} />
                 <Route path="data-protection" element={<DataProtectionPage />} />
                 <Route path="subprocessors" element={<SubprocessorsPage />} />

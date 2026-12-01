@@ -1,18 +1,19 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { MapPin, Phone, MessageCircle, CheckCircle2, ExternalLink, AlertCircle, ShieldCheck } from 'lucide-react';
 import { FormField, FormInput, FormTextarea } from '../design/forms.jsx';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
 import { openCookieSettings, useCookieConsent } from '../lib/consent.js';
-import { useSiteSettings } from '../lib/cms.js';
+import { useContactChannels, useSiteSettings } from '../lib/cms.js';
 
 const EMPTY = { full_name: '', phone: '', email: '', subject: '', message: '' };
 
 export default function ContactSection() {
   const settings = useSiteSettings();
   const MAPS_QUERY = encodeURIComponent(settings.maps_query || 'Anthariksha Trekkers, Bangalore, Karnataka');
-  const telHref = settings.support_phone ? `tel:${settings.support_phone.replace(/\s+/g, '')}` : 'tel:+919902704361';
-  const waHref = settings.whatsapp_phone ? `https://wa.me/${settings.whatsapp_phone.replace(/\D/g, '')}` : 'https://wa.me/919902704361';
+  const { phoneHref: telHref, whatsappHref: waHref, phoneDisplay } = useContactChannels();
+  const reachUs = phoneDisplay ? ` on ${phoneDisplay}` : '';
   const { consent, hasFunctional, saveCustom } = useCookieConsent();
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -28,7 +29,7 @@ export default function ContactSection() {
     setErr(null);
     // Only show "sent" when the message was actually stored.
     if (!supabaseEnabled) {
-      return setErr('Online messages are unavailable right now. Please call or WhatsApp us on +91 99027 04361.');
+      return setErr(`Online messages are unavailable right now. Please call or WhatsApp us${reachUs}.`);
     }
     setBusy(true);
     const { error } = await supabase.from('contact_messages').insert({
@@ -41,7 +42,7 @@ export default function ContactSection() {
     setBusy(false);
     if (error) {
       console.warn('[contact] save failed:', error.message);
-      return setErr('We could not send your message. Please try again, or call / WhatsApp +91 99027 04361.');
+      return setErr(`We could not send your message. Please try again, or call / WhatsApp us${reachUs}.`);
     }
     setDone(true);
   }
@@ -109,6 +110,10 @@ export default function ContactSection() {
                 <button type="submit" disabled={busy} aria-busy={busy || undefined} className="btn btn-primary btn-lg mt-6 w-full sm:w-auto sm:min-w-[200px]">
                   {busy ? 'Sending…' : 'Send message'}
                 </button>
+                <p className="mt-3 text-[12.5px] text-muted">
+                  We use your details only to reply to your message. See our{' '}
+                  <Link to="/privacy-policy" className="font-semibold text-sky-700 hover:underline">Privacy Policy</Link>.
+                </p>
               </form>
             )}
           </div>

@@ -6,6 +6,7 @@ import DriveImage from '../../../components/DriveImage.jsx';
 import ExperienceCard from '../cards/ExperienceCard.jsx';
 import { useCatalog } from '../../../lib/catalog.js';
 import { useWishlist } from '../../../lib/wishlist.js';
+import { passwordProblems } from '../../../admin/iamPolicy.js';
 import { useSession, useAuthProviders, signIn, signInWithGoogle, signUp, signOut, resetPassword, updatePassword, displayName } from '../../../lib/auth.js';
 import { supabase, supabaseEnabled } from '../../../lib/supabase.js';
 import { queueRegistrationConsent } from '../../../lib/privacy.js';
@@ -49,6 +50,8 @@ export function WishlistPage() {
 
 // ── Login / Register / Password Recovery ──────────────────────────────────
 const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+// Auth codes already exchanged in this page load (see the link effect below).
+const consumedAuthCodes = new Set();
 
 export function LoginPage({ initialMode = 'signin' }) {
   const { user, ready, recoveryMode, clearRecovery } = useSession();
@@ -57,7 +60,10 @@ export function LoginPage({ initialMode = 'signin' }) {
   const location = useLocation();
   const nextQuery = new URLSearchParams(location.search).get('next');
   const rawFrom = nextQuery || location.state?.from;
-  const from = rawFrom && rawFrom.startsWith('/') && rawFrom !== '/login' && rawFrom !== '/register' ? rawFrom : '/';
+  const from = rawFrom && rawFrom.startsWith('/') && !rawFrom.startsWith('//') && rawFrom !== '/login' && rawFrom !== '/register' ? rawFrom : '/';
+  // Administrator reset links (sent from /control-room) return there afterwards
+  // and must meet the administrator password policy.
+  const adminReturn = from === '/control-room' || from.startsWith('/control-room/');
   const [mode, setMode] = useState(initialMode);
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [ageStatus, setAgeStatus] = useState(''); // '' | 'adult' | 'minor'
@@ -94,16 +100,42 @@ export function LoginPage({ initialMode = 'signin' }) {
   // E-mail confirmation, Google OAuth & password recovery links return here with ?code= (PKCE flow)
   useEffect(() => {
     const sp = new URLSearchParams(location.search);
+    const hp = new URLSearchParams((location.hash || '').replace(/^#/, ''));
     const code = sp.get('code');
-    const oauthErr = sp.get('error_description') || sp.get('error');
+    const errCode = sp.get('error_code') || hp.get('error_code');
+    const oauthErr = sp.get('error_description') || hp.get('error_description') || sp.get('error') || hp.get('error');
     if (oauthErr) {
-      setStatus({ busy: false, message: null, error: oauthErr });
+      // Supabase reports expired / reused links as otp_expired; never echo tokens.
+      setStatus({
+        busy: false,
+        message: null,
+        error: errCode === 'otp_expired'
+          ? 'That link has expired or was already used. Request a new one below.'
+          : String(oauthErr).replace(/\+/g, ' ')
+      });
+      if (errCode === 'otp_expired' && sp.get('mode') === 'recovery') setMode('forgot');
+      if (location.hash) window.history.replaceState(null, '', location.pathname + location.search.replace(/([?&])(error|error_code|error_description)=[^&]*/g, '$1').replace(/[?&]+$/, ''));
       return;
     }
     if (!code || !supabaseEnabled || !supabase) return;
+    // A code is single-use. React (StrictMode, re-renders) can run this effect
+    // twice; the second exchange would fail and wrongly report "link expired"
+    // after a successful sign-in, reset or confirmation. Exchange each code once
+    // and take it out of the address bar so a refresh does not reuse it.
+    if (consumedAuthCodes.has(code)) return;
+    consumedAuthCodes.add(code);
+    const clean = new URLSearchParams(location.search);
+    clean.delete('code');
+    const qs = clean.toString();
+    window.history.replaceState(window.history.state, '', location.pathname + (qs ? `?${qs}` : ''));
     supabase.auth.exchangeCodeForSession(code).then(({ error }) => {
       if (error) {
-        setStatus({ busy: false, message: null, error: 'That verification link has expired. Please try again.' });
+        setStatus({
+          busy: false,
+          message: null,
+          error: 'That link has expired, was already used, or was opened in a different browser from the one that asked for it. Request a new link from this browser.'
+        });
+        if (sp.get('mode') === 'recovery') setMode('forgot');
       } else if (sp.get('mode') !== 'recovery') {
         navigate(from, { replace: true });
       }
@@ -115,7 +147,10 @@ export function LoginPage({ initialMode = 'signin' }) {
   function check() {
     const e = {};
     if (recoveryMode) {
-      if (form.password.length < 8) e.password = 'Use at least 8 characters.';
+      if (adminReturn) {
+        const problems = passwordProblems(form.password, { email: user?.email });
+        if (problems.length) e.password = `Administrator passwords need ${problems.join(', ')}.`;
+      } else if (form.password.length < 8) e.password = 'Use at least 8 characters.';
       setErrors(e);
       return !Object.keys(e).length;
     }
@@ -142,6 +177,12 @@ export function LoginPage({ initialMode = 'signin' }) {
         await updatePassword(form.password);
         clearRecovery();
         setForm({ name: '', email: '', password: '' });
+        if (adminReturn) {
+          setStatus({ busy: false, error: null, message: 'Your password has been updated. Returning to the Control Room…' });
+          // The Control Room is a separate app shell: a full navigation loads it.
+          window.setTimeout(() => window.location.assign('/control-room'), 1200);
+          return;
+        }
         setStatus({ busy: false, error: null, message: 'Your password has been updated. You are signed in.' });
         return;
       }
@@ -271,7 +312,11 @@ export function LoginPage({ initialMode = 'signin' }) {
                 <div className="flex items-center justify-center gap-2 py-10 text-muted"><Loader2 className="animate-spin" size={18} aria-hidden /> Checking your session…</div>
               ) : recoveryMode ? (
                 <form onSubmit={submit} noValidate className="space-y-3.5">
-                  <p className="text-[13.5px] text-muted">Choose a new password of at least 8 characters.</p>
+                  <p className="text-[13.5px] text-muted">
+                    {adminReturn
+                      ? 'Choose a new administrator password: at least 12 characters with upper- and lower-case letters, a digit and a symbol.'
+                      : 'Choose a new password of at least 8 characters.'}
+                  </p>
                   <Field id="acc-new-pass" label="New password" error={errors.password}>
                     <div className="relative">
                       <input id="acc-new-pass" type={show ? 'text' : 'password'} value={form.password} onChange={set('password')} autoComplete="new-password" aria-invalid={!!errors.password} className={`${input(errors.password)} pr-11`} />

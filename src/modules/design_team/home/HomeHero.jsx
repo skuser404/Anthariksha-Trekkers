@@ -6,6 +6,7 @@ import AdventureSearchPanel from '../search/AdventureSearchPanel.jsx';
 import { Container } from '../../../design/primitives.jsx';
 import { CloudMistLayer, SunriseAtmosphere, EASE_EDITORIAL } from '../../../design/motion.jsx';
 import { useSiteSettings } from '../../../lib/cms.js';
+import { useSiteTheme } from '../../../lib/theme.js';
 
 const HERO = '/images/web/green-ridge-1600.webp';
 const HERO_SMALL = '/images/web/green-ridge-800.webp';
@@ -17,6 +18,8 @@ const HERO_SMALL = '/images/web/green-ridge-800.webp';
  */
 export default function HomeHero({ category, onCategoryChange }) {
   const settings = useSiteSettings();
+  // Theme Studio may override the hero photo for a festival (validated https URL from controlled storage).
+  const heroOverride = useSiteTheme().currentTheme?.heroImage || null;
   const ref = useRef(null);
   const reduce = useReducedMotion();
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] });
@@ -28,8 +31,8 @@ export default function HomeHero({ category, onCategoryChange }) {
         {/* Parallax + slow atmospheric zoom layer */}
         <motion.div style={{ y }} className="absolute inset-0 -z-20 h-[116%] w-full will-change-transform">
           <img
-            src={HERO}
-            srcSet={`${HERO_SMALL} 800w, ${HERO} 1600w`}
+            src={heroOverride || HERO}
+            srcSet={heroOverride ? undefined : `${HERO_SMALL} 800w, ${HERO} 1600w`}
             sizes="100vw"
             alt="Western Ghats emerald mountain ridgeline rising above swirling morning clouds"
             fetchPriority="high"

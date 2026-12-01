@@ -138,6 +138,25 @@ create trigger trg_profiles_guard
   before insert or update on public.profiles
   for each row execute procedure public.fn_profiles_guard();
 
+-- Ensure public.is_admin() also rejects suspended admin accounts once account_status exists
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid()
+      and role = 'admin'
+      and coalesce(account_status, 'active') = 'active'
+  );
+$$;
+
+revoke all on function public.is_admin() from public;
+grant execute on function public.is_admin() to anon, authenticated;
+
 -- Backfill non-sensitive metadata on any existing profile row only where null
 update public.profiles p
 set
@@ -534,14 +553,18 @@ declare
 begin
   v_user_id := auth.uid();
 
-  -- Idempotency check (prevents duplicate submissions on double clicks/retries)
+  -- Idempotency check scoped strictly to the calling user identity
   if p_client_request_id is not null then
-    select id, booking_ref, trek_id, status, payment_status, subtotal_paise, coupon_code, discount_paise, final_amount_paise
+    select id, user_id, booking_ref, trek_id, status, payment_status, subtotal_paise, coupon_code, discount_paise, final_amount_paise
     into v_existing
     from public.bookings
     where client_request_id = p_client_request_id;
 
     if found then
+      if v_existing.user_id is distinct from v_user_id then
+        raise exception 'Permission denied: client_request_id belongs to another session'
+          using errcode = '42501';
+      end if;
       return jsonb_build_object(
         'ok', true,
         'idempotent', true,

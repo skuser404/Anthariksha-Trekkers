@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useState } from 'react';
 import Lenis from '@studio-freight/lenis';
 
 import AppRouter from './app/AppRouter.jsx';
@@ -8,6 +8,46 @@ import AppRouter from './app/AppRouter.jsx';
 const AdminRouter = lazy(() => import('./admin/AdminRouter.jsx'));
 
 const ADMIN_PATHS = ['/antariksha-control-panel', '/control-room'];
+
+// If the admin code cannot be downloaded (dev server restarted, deploy replaced
+// the files, network drop), show a message and a reload button instead of an
+// empty page. Inline styles: the stylesheet may have failed to load too.
+class AdminLoadBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error) {
+    console.error('[control-room] failed to load:', error?.message || error);
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div role="alert" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#0e120f', color: '#f3efe6', fontFamily: 'system-ui, sans-serif', padding: 24, textAlign: 'center' }}>
+        <div style={{ maxWidth: 420 }}>
+          <h1 style={{ fontSize: 22, margin: '0 0 8px' }}>The Control Room could not load</h1>
+          <p style={{ opacity: 0.7, fontSize: 14, margin: '0 0 20px' }}>
+            The page files did not download. Check that the site (or your local dev server) is running, then reload.
+          </p>
+          <button type="button" onClick={() => window.location.reload()} style={{ padding: '10px 20px', borderRadius: 999, border: 0, background: '#f3efe6', color: '#0e120f', fontSize: 14, cursor: 'pointer' }}>
+            Reload
+          </button>
+        </div>
+      </div>
+    );
+  }
+}
+
+function AdminLoading() {
+  return (
+    <div role="status" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#0e120f', color: 'rgba(243,239,230,0.7)', fontFamily: 'system-ui, sans-serif', fontSize: 14 }}>
+      Loading the Control Room…
+    </div>
+  );
+}
 
 function useIsAdminRoute() {
   const matches = () =>
@@ -64,9 +104,11 @@ export default function App() {
 
   if (isAdmin) {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-base" />}>
-        <AdminRouter />
-      </Suspense>
+      <AdminLoadBoundary>
+        <Suspense fallback={<AdminLoading />}>
+          <AdminRouter />
+        </Suspense>
+      </AdminLoadBoundary>
     );
   }
 

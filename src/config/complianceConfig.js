@@ -7,13 +7,18 @@
  */
 
 export const POLICY_VERSIONS = {
-  terms: '2026-11-26.v1',
-  privacy: '2026-11-26.v1',
-  refund: '2026-11-26.v1',
-  cookies: '2026-11-26.v1',
+  // v2 = full rewrite (30 Nov 2026). DRAFT until the owner and an Indian lawyer approve it.
+  terms: '2026-11-30.v2',
+  privacy: '2026-11-30.v2',
+  refund: '2026-11-30.v2',
+  cookies: '2026-11-30.v2',
   dataProtection: '2026-11-26.v1',
   subprocessors: '2026-11-26.v1',
-  lastUpdatedDisplay: '26 November 2026'
+  lastUpdatedDisplay: '30 November 2026',
+  // Set the real date only when the owner publishes the approved documents.
+  effectiveDateDisplay: '[PENDING — date of publication after owner and legal approval]',
+  // Flip to true only after owner + legal sign-off; the draft notice disappears then.
+  approvedForPublication: false
 };
 
 export const BUSINESS_IDENTITY = {
@@ -27,7 +32,9 @@ export const BUSINESS_IDENTITY = {
   supportPhone: '+91 99027 04361',
   supportPhoneHref: 'tel:+919902704361',
   whatsappUrl: 'https://wa.me/919902704361',
-  privacyEmail: '[PENDING BUSINESS CONFIRMATION — privacy@domain]',
+  // Official support / privacy mailbox. Never use a personal address here: the repository is public.
+  supportEmail: '[PENDING BUSINESS CONFIRMATION — official support email]',
+  privacyEmail: '[PENDING BUSINESS CONFIRMATION — official support email]',
   grievanceOfficerName: '[PENDING BUSINESS CONFIRMATION — Grievance Officer Name]',
   grievanceOfficerContact: '+91 99027 04361 / [PENDING BUSINESS CONFIRMATION — grievance email]',
   websiteUrl: 'https://anthariksha-trekkers.vercel.app',
@@ -37,7 +44,7 @@ export const BUSINESS_IDENTITY = {
 export const LEGAL_DOCUMENTS = [
   { key: 'privacy', path: '/privacy-policy', title: 'Privacy Policy', version: POLICY_VERSIONS.privacy },
   { key: 'terms', path: '/terms-and-conditions', title: 'Terms & Conditions', version: POLICY_VERSIONS.terms },
-  { key: 'refund', path: '/refund-policy', title: 'Refund & Cancellation Policy', version: POLICY_VERSIONS.refund },
+  { key: 'refund', path: '/cancellation-refund-policy', title: 'Cancellation & Refund Policy', version: POLICY_VERSIONS.refund },
   { key: 'cookies', path: '/cookie-policy', title: 'Cookie Policy', version: POLICY_VERSIONS.cookies },
   { key: 'data_protection', path: '/data-protection', title: 'Data Protection & Retention', version: POLICY_VERSIONS.dataProtection },
   { key: 'subprocessors', path: '/subprocessors', title: 'Subprocessor Register', version: POLICY_VERSIONS.subprocessors }
@@ -122,6 +129,17 @@ export const SDK_AUDIT_INVENTORY = [
     category: 'Functional Preferences',
     loadsBeforeConsent: false,
     action: 'Gated behind Functional consent in ContactSection.jsx'
+  },
+  {
+    name: 'Google Fonts (fonts.googleapis.com / fonts.gstatic.com)',
+    purpose: 'Website typefaces (Fraunces, Manrope)',
+    personalData: true,
+    storageUsed: 'None set by this website',
+    destination: 'fonts.googleapis.com, fonts.gstatic.com',
+    consentRequired: false,
+    category: 'Strictly Necessary (content delivery)',
+    loadsBeforeConsent: true,
+    action: 'Loads on every page; Google receives the IP address and browser details. Self-hosting the fonts would remove this request (owner decision).'
   },
   {
     name: 'Google Analytics / Meta Pixel / Error Trackers',

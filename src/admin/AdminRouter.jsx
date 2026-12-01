@@ -5,16 +5,26 @@ import AdminDashboard from './Dashboard.jsx';
 import MfaEnroll from './MfaEnroll.jsx';
 import MfaChallenge from './MfaChallenge.jsx';
 import AdminSetup, { consumeAuthLinkFromUrl } from './AdminSetup.jsx';
-import { evaluateAdminAccess, evaluateMfaStep } from './adminAccess.js';
+import { evaluateAdminAccess, evaluateMfaStep, sessionStartError } from './adminAccess.js';
 import { SIGNOUT_REASON_KEY } from './adminSessionContext.jsx';
 import { endMyAdminSession, getMyAdminAccess, touchAdminSession, redeemRecoveryCode } from '../lib/adminIam.js';
 
 const ROLE_QUERY_TIMEOUT_MS = 8000;
+const SESSION_START_TIMEOUT_MS = 15000;
 const SESSION_END_MESSAGES = {
   expired_idle: 'Your previous admin session expired after inactivity. Please sign in again.',
   expired_max_lifetime: 'Your admin session reached its maximum length. Please sign in again.',
   revoked: 'This admin session was revoked. Please sign in again.'
 };
+
+/** Public project ref from the client URL (not a secret; it is in every API request). */
+function connectedProjectRef() {
+  try {
+    return new URL(import.meta.env.VITE_SUPABASE_URL).hostname.split('.')[0];
+  } catch {
+    return null;
+  }
+}
 
 function withTimeout(promise, ms, label) {
   return Promise.race([
@@ -42,6 +52,7 @@ export default function AdminRouter() {
   const [adminSession, setAdminSession] = useState({ state: 'idle', info: null, access: null, error: null });
   const bootSeq = useRef(0);
   const lastUserRef = useRef(undefined);
+  const sessionAttempt = useRef(0);
 
   useEffect(() => {
     if (!supabaseEnabled) return;
@@ -71,7 +82,7 @@ export default function AdminRouter() {
         assignmentError: assignRes.error
       });
       setAccess(decision);
-      setAssignment(decision.ok || decision.onboarding ? assignRes.data : null);
+      setAssignment(decision.ok || decision.onboarding || decision.passwordChange ? assignRes.data : null);
     } catch (e) {
       setAccess({ ok: false, reason: String(e?.message || e) });
       setAssignment(null);
@@ -105,6 +116,7 @@ export default function AdminRouter() {
       // Token refreshes keep the same user: keep the running admin session (no dashboard remount).
       const nextUser = currentSession?.user?.id || null;
       if (lastUserRef.current !== nextUser) {
+        sessionAttempt.current += 1; // drop any in-flight start for the previous user
         setAdminSession({ state: 'idle', info: null, access: null, error: null });
       }
       lastUserRef.current = nextUser;
@@ -145,26 +157,35 @@ export default function AdminRouter() {
   const step = access.ok ? evaluateMfaStep({ assignment, verifiedFactor: mfa.verifiedFactor, aal: mfa.aal }) : null;
 
   // === register the server-side admin session once MFA is satisfied ===
+  // An attempt counter (not effect cleanup) discards stale results. This effect
+  // depends on adminSession.state and sets it to 'starting' itself, so a cleanup
+  // flag would cancel its own request and leave "Starting secure admin session…"
+  // on screen forever. That was the root cause of the stuck screen.
+  useEffect(() => () => { sessionAttempt.current += 1; }, []);
   useEffect(() => {
     if (!session || !access.ok || mfa.error || step !== 'none' || adminSession.state !== 'idle') return;
-    let cancelled = false;
+    const attempt = ++sessionAttempt.current;
+    const stale = () => attempt !== sessionAttempt.current;
     setAdminSession({ state: 'starting', info: null, access: null, error: null });
     (async () => {
       try {
-        const me = await getMyAdminAccess();
-        const info = await touchAdminSession(navigator.userAgent);
-        if (cancelled) return;
+        const me = await withTimeout(getMyAdminAccess(), SESSION_START_TIMEOUT_MS, 'Loading your administrator access');
+        const info = await withTimeout(touchAdminSession(navigator.userAgent), SESSION_START_TIMEOUT_MS, 'Starting the admin session');
+        if (stale()) return;
         if (!info?.ok) {
           try { sessionStorage.setItem(SIGNOUT_REASON_KEY, SESSION_END_MESSAGES[info?.reason] || SESSION_END_MESSAGES.revoked); } catch { /* ignore */ }
           await supabase.auth.signOut();
           return;
         }
         setAdminSession({ state: 'ok', info, access: me, error: null });
+        // Onboarding finished on the setup URL: land on the Control Room without a manual step.
+        if (/\/control-room\/setup\/?$/.test(window.location.pathname)) {
+          window.history.replaceState(null, '', '/control-room');
+        }
       } catch (err) {
-        if (!cancelled) setAdminSession({ state: 'error', info: null, access: null, error: err?.message || 'Could not start the admin session.' });
+        if (!stale()) setAdminSession({ state: 'error', info: null, access: null, error: sessionStartError(err) });
       }
     })();
-    return () => { cancelled = true; };
   }, [session, access.ok, mfa.error, step, adminSession.state]);
 
   async function hardSignOut() {
@@ -211,9 +232,10 @@ export default function AdminRouter() {
   // account with no role yet (primary bootstrap, step 18) — set their password here.
   // This only changes the signed-in user's own password; it grants no access.
   const onSetupPath = typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '').endsWith('/control-room/setup');
-  if (access.onboarding || (onSetupPath && !access.ok && !assignment)) {
+  if (access.onboarding || access.passwordChange || (onSetupPath && !access.ok && !assignment)) {
     return (
       <AdminSetup
+        mode={access.passwordChange ? 'change' : 'setup'}
         user={session.user}
         onSignOut={hardSignOut}
         onCompleted={async () => { await Promise.all([refreshAccess(session.user.id), refreshMfa()]); }}
@@ -226,6 +248,13 @@ export default function AdminRouter() {
       <SetupGate title="Access denied">
         This account can't open the control panel.
         {access.reason && <div className="mt-4 text-xs text-ember/90 break-words" role="alert">Reason: {access.reason}</div>}
+        {access.schemaMissing && (
+          <div className="mt-3 text-xs text-cream/60 break-words">
+            This site is connected to Supabase project <code>{connectedProjectRef() || 'unknown'}</code>
+            {import.meta.env.VITE_APP_ENV ? ` (${import.meta.env.VITE_APP_ENV})` : ''}. The admin IAM migrations must be
+            applied to that project before anyone can sign in here.
+          </div>
+        )}
         <div className="mt-3 text-xs text-cream/50">
           Administrator access requires an invitation from a super administrator, a verified email, a password and an
           authenticator app. If access was just granted, re-check.

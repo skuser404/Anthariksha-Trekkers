@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --mode staging",
     "dev:staging": "vite --mode staging",
     "build": "vite build",
     "build:staging": "vite build --mode staging",
@@ -13,7 +13,8 @@
     "test:p0": "node scripts/test_p0_remediation.mjs",
     "test:iam": "node scripts/test_iam.mjs",
     "scan:secrets": "node scripts/scan_secrets.mjs",
-    "validate:sql": "node scripts/validate_sql.mjs"
+    "validate:sql": "node scripts/validate_sql.mjs",
+    "test:site": "node scripts/test_site.mjs"
   },
   "dependencies": {
     "@studio-freight/lenis": "^1.0.42",

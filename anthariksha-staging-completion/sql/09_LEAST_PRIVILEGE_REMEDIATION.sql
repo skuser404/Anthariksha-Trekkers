@@ -1,0 +1,21 @@
+-- ============================================================================
+-- CLASSIFICATION : REMEDIATION — changes security permissions; manual approval required
+-- SCRIPT         : 09_LEAST_PRIVILEGE_REMEDIATION.sql
+-- TARGET         : Anthariksha Trekkers STAGING ONLY (uygidabjpzbcmmgwnrku)
+-- DEPENDS ON     : Stage 1–6 COMPLETE + 08_STAGING_SECURITY_AUDIT baseline saved!
+-- CANONICAL FILE : Mirrors supabase/remediation/20261127_staging_least_privilege_remediation.sql
+-- SAFETY         : Section 0 fails fast before any change if Stage 4-6 objects,
+--                  policies, body discriminators, or grantor rights are missing.
+--                  Section 6 asserts every postcondition inside BEGIN..COMMIT.
+-- ============================================================================
+-- DO NOT EXECUTE WITHOUT EXPLICIT APPROVAL AND SAVED PRE-CHANGE BASELINE (08).
+-- For full annotated source and rollback generator, see:
+--   supabase/remediation/20261127_staging_least_privilege_remediation.sql
+--   docs/enterprise/50_STAGING_PRIVILEGE_REMEDIATION_PLAN.md
+-- ============================================================================
+-- NOTE TO OPERATOR: Copy and execute the complete contents of:
+--   supabase/remediation/20261127_staging_least_privilege_remediation.sql
+-- directly in the Staging SQL Editor after Stages 4, 5, and 6 are verified.
+-- (Kept single-sourced at supabase/remediation/20261127_staging_least_privilege_remediation.sql
+--  to prevent divergence across duplicate remediation scripts.)
+select 'DO NOT RUN THIS STUB DIRECTLY — run supabase/remediation/20261127_staging_least_privilege_remediation.sql after capturing 08_STAGING_SECURITY_AUDIT.sql baseline and Stage 1-6 completion.' as operator_instruction;

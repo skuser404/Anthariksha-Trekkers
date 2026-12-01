@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { MessageCircle, Minus, Plus, Info, Tag, CheckCircle2, AlertCircle, Loader2, X } from 'lucide-react';
 import { formatINR } from '../lib/treks.js';
@@ -8,8 +9,12 @@ import { inrToPaise, formatPaise, validateCouponServer, submitBookingRequest } f
 import { TREK_LOCATIONS } from '../data/trekLocations.js';
 import Modal from '../design/Modal.jsx';
 import { FormField, FormInput, FormTextarea } from '../design/forms.jsx';
+import { useContactChannels } from '../lib/cms.js';
+import { POLICY_VERSIONS } from '../config/complianceConfig.js';
+import { recordLegalAcceptances } from '../lib/privacy.js';
+import { TrekGuidelinesSummary } from './TrekGuidelines.jsx';
 
-const WA_PHONE = '919902704361';
+// WhatsApp number comes from Website CMS → Site settings (useContactChannels).
 const OPEN_EVENT = 'anth:open-booking';
 const MIN_PEOPLE = 1;
 const MAX_PEOPLE = 60;
@@ -36,6 +41,7 @@ function makeRequestId() {
  */
 export default function BookingModal() {
   const { user } = useSession();
+  const { waNumber: WA_PHONE } = useContactChannels();
   const [trek, setTrek] = useState(null);
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState({});
@@ -44,6 +50,9 @@ export default function BookingModal() {
   const [couponInput, setCouponInput] = useState('');
   const [couponState, setCouponState] = useState({ busy: false, applied: null, message: null, error: null });
   const [submitBusy, setSubmitBusy] = useState(false);
+  // Booking-time acceptance of the Terms and the Cancellation & Refund Policy. Always starts unticked.
+  const [policyAccepted, setPolicyAccepted] = useState(false);
+  const policyRef = useRef(null);
 
   const nameRef = useRef(null);
   const phoneRef = useRef(null);
@@ -55,6 +64,7 @@ export default function BookingModal() {
       setCouponInput('');
       setCouponState({ busy: false, applied: null, message: null, error: null });
       setSubmitBusy(false);
+      setPolicyAccepted(false);
       setRequestId(makeRequestId());
       setTrek(e.detail || null);
 
@@ -150,6 +160,7 @@ export default function BookingModal() {
     if (form.name.trim().length < 2) next.name = 'Please enter your name.';
     if (form.phone.replace(/\D/g, '').length < 7) next.phone = 'Please enter a valid phone number.';
     if (form.date && form.date < today()) next.date = 'Pick today or a future date.';
+    if (!policyAccepted) next.policy = 'Please read and accept the Terms & Conditions and the Cancellation & Refund Policy.';
     return next;
   }
 
@@ -161,6 +172,7 @@ export default function BookingModal() {
     if (next.name) return nameRef.current?.focus();
     if (next.phone) return phoneRef.current?.focus();
     if (next.date) return;
+    if (next.policy) return policyRef.current?.focus();
 
     const name = form.name.trim();
     const phone = form.phone.trim();
@@ -186,6 +198,17 @@ export default function BookingModal() {
         console.warn('[booking] server save skipped or failed:', err?.message);
       });
 
+    // Signed-in customers: record which versions were accepted (user_legal_acceptances).
+    // Guests have no account to attach it to; the versions are included in the WhatsApp message instead.
+    if (user) {
+      recordLegalAcceptances(user, [
+        { document_type: 'terms', document_version: POLICY_VERSIONS.terms, source: 'booking' },
+        { document_type: 'refund', document_version: POLICY_VERSIONS.refund, source: 'booking' }
+      ]).catch((err) => {
+        console.warn('[booking] policy acceptance not recorded:', err?.message);
+      });
+    }
+
     const lines = [
       `Hey Anthariksha! I'd like to book the ${trek.name}.`,
       '',
@@ -196,6 +219,7 @@ export default function BookingModal() {
       `Pickup: ${form.pickup.trim() || 'To be decided'}`
     ];
     if (form.notes.trim()) lines.push(`Notes: ${form.notes.trim()}`);
+    lines.push(`Accepted: Terms ${POLICY_VERSIONS.terms}, Cancellation & Refund Policy ${POLICY_VERSIONS.refund}`);
     if (summary.hasPrice) {
       lines.push('', `Price per person: ${formatPaise(summary.unitPaise)}`);
       lines.push(`Subtotal (${people}): ${formatPaise(summary.subtotalPaise)}`);
@@ -206,7 +230,7 @@ export default function BookingModal() {
     }
 
     window.open(
-      `https://wa.me/${WA_PHONE}?text=${encodeURIComponent(lines.join('\n'))}`,
+      `https://wa.me/${WA_PHONE || ''}?text=${encodeURIComponent(lines.join('\n'))}`,
       '_blank',
       'noopener'
     );
@@ -415,11 +439,33 @@ export default function BookingModal() {
                       <span className="tabular-nums">{formatPaise(summary.finalPaise)}</span>
                     </div>
                   </div>
+
+                  <TrekGuidelinesSummary trekId={trek.id} trekName={trek.name} />
                 </div>
               )}
             </div>
 
             <footer className="sticky bottom-0 px-5 sm:px-7 pt-4 pb-5 border-t border-line bg-white">
+              <label className="mb-3 flex items-start gap-2.5 text-[13px] leading-snug text-charcoal cursor-pointer">
+                <input
+                  ref={policyRef}
+                  id="bk-policy-accept"
+                  type="checkbox"
+                  checked={policyAccepted}
+                  onChange={(e) => { setPolicyAccepted(e.target.checked); setErrors((er) => ({ ...er, policy: undefined })); }}
+                  aria-invalid={errors.policy ? 'true' : undefined}
+                  aria-describedby={errors.policy ? 'bk-policy-error' : undefined}
+                  className="mt-0.5 h-4 w-4 rounded border-line-field accent-forest-900 shrink-0"
+                />
+                <span>
+                  I have read and agree to the{' '}
+                  <Link to="/terms-and-conditions" target="_blank" rel="noopener" className="font-semibold text-sky-700 hover:underline">Terms &amp; Conditions</Link>{' '}
+                  and the{' '}
+                  <Link to="/cancellation-refund-policy" target="_blank" rel="noopener" className="font-semibold text-sky-700 hover:underline">Cancellation &amp; Refund Policy</Link>
+                  . <span className="text-error">*</span>
+                </span>
+              </label>
+              {errors.policy && <p id="bk-policy-error" role="alert" className="-mt-1 mb-3 text-[12.5px] font-semibold text-error">{errors.policy}</p>}
               <button type="submit" disabled={submitBusy} className="btn btn-primary btn-lg w-full">
                 <MessageCircle size={18} aria-hidden /> Continue on WhatsApp
               </button>

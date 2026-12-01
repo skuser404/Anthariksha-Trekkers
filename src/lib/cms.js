@@ -11,6 +11,7 @@
  */
 import { createContext, createElement, useContext, useEffect, useMemo, useState } from 'react';
 import { supabase, supabaseEnabled } from './supabase.js';
+import { contactChannels } from './contactChannels.js';
 
 export const DEFAULT_SITE_SETTINGS = {
   brand_name: 'Anthariksha Trekkers',
@@ -272,4 +273,16 @@ export function useCms() {
 
 export function useSiteSettings() {
   return useContext(CmsContext).settings;
+}
+
+/**
+ * The single source for public contact channels: Website CMS → Site settings,
+ * falling back to DEFAULT_SITE_SETTINGS. Components use this hook instead of
+ * hardcoding a number.
+ */
+export { contactChannels };
+
+export function useContactChannels() {
+  const settings = useSiteSettings();
+  return useMemo(() => contactChannels(settings || DEFAULT_SITE_SETTINGS), [settings]);
 }

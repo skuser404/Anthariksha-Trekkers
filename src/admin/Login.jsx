@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
-import { useAuthProviders } from '../lib/auth.js';
+import { resetPassword, useAuthProviders } from '../lib/auth.js';
 import { SIGNOUT_REASON_KEY } from './adminSessionContext.jsx';
 
+const RESET_KEY = 'anth-admin-reset-requested-at';
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_MINUTES = 10;
 const STORE_KEY = 'anth-admin-lockout';
@@ -36,6 +37,8 @@ export default function AdminLogin({ linkMessage = null }) {
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const [lockedUntil, setLockedUntil] = useState(0);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetNotice, setResetNotice] = useState(null);
 
   useEffect(() => {
     const { lockedUntil = 0 } = readLockout();
@@ -97,6 +100,32 @@ export default function AdminLogin({ linkMessage = null }) {
     }
   }
 
+  // Same response whether or not the address has an account (no enumeration).
+  async function onForgot() {
+    setErr(null);
+    setResetNotice(null);
+    const addr = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) {
+      setErr('Enter your email address above first, then choose "Forgot your password?".');
+      return;
+    }
+    let last = 0;
+    try { last = Number(sessionStorage.getItem(RESET_KEY) || 0); } catch { /* storage unavailable */ }
+    if (Date.now() - last < 60_000) {
+      setResetNotice('A reset link was requested a moment ago. Wait a minute before asking again.');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      await resetPassword(addr, '/control-room');
+    } catch {
+      /* deliberately ignored: the message below never reveals whether the account exists */
+    }
+    try { sessionStorage.setItem(RESET_KEY, String(Date.now())); } catch { /* storage unavailable */ }
+    setResetBusy(false);
+    setResetNotice('If that address belongs to an account, a password reset link is on its way. Set the new password from the link, then return here to sign in. Your authenticator is still required.');
+  }
+
   const isLocked = lockedUntil > Date.now();
 
   return (
@@ -156,9 +185,12 @@ export default function AdminLogin({ linkMessage = null }) {
           </button>
         )}
 
-        <p className="mt-6 text-xs text-cream/50">
-          Forgot your password? Reset it from the <a href="/login" className="underline hover:text-cream">account sign-in page</a>, then return here.
-        </p>
+        <div className="mt-6 text-xs text-cream/50">
+          <button type="button" onClick={onForgot} disabled={resetBusy || busy} className="underline hover:text-cream disabled:opacity-40">
+            {resetBusy ? 'Sending reset link…' : 'Forgot your password?'}
+          </button>
+          {resetNotice && <p role="status" className="mt-2 text-cream/70">{resetNotice}</p>}
+        </div>
         <p className="mt-4 text-xs text-cream/40">
           Admin sessions end after inactivity and at a maximum length set by the super administrator. Repeated failed attempts lock sign-in temporarily.
         </p>

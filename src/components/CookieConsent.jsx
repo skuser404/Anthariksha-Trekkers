@@ -63,8 +63,8 @@ export default function CookieConsent() {
                   <ShieldCheck size={14} aria-hidden /> Cookie &amp; Embed Preferences
                 </div>
                 <p className="text-[13.5px] sm:text-[14px] leading-relaxed text-sand-100">
-                  We use essential storage to run this website securely and optional technologies (such as interactive
-                  location maps) only with your consent. Read our{' '}
+                  We use essential browser storage to run this website securely. Optional features, such as the
+                  interactive map, load only if you allow them. We use no advertising or analytics trackers. Read our{' '}
                   <Link to="/cookie-policy" className="underline text-white font-semibold hover:text-sand-100">
                     Cookie Policy
                   </Link>{' '}
@@ -82,21 +82,21 @@ export default function CookieConsent() {
                   onClick={rejectOptional}
                   className="h-10 px-4 rounded-full border border-white/30 bg-white/10 text-[13px] font-bold text-white hover:bg-white/20 transition-colors"
                 >
-                  Reject Optional
+                  Reject non-essential
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowPrefs(true)}
                   className="h-10 px-4 rounded-full border border-white/25 text-[13px] font-semibold text-sand-100 hover:bg-white/10 transition-colors inline-flex items-center gap-1.5"
                 >
-                  <SlidersHorizontal size={14} aria-hidden /> Customize Preferences
+                  <SlidersHorizontal size={14} aria-hidden /> Customize
                 </button>
                 <button
                   type="button"
                   onClick={acceptAll}
                   className="h-10 px-5 rounded-full bg-sand-100 text-[13px] font-bold text-forest-950 hover:bg-white transition-colors"
                 >
-                  Accept All
+                  Accept all
                 </button>
               </div>
             </div>
@@ -118,8 +118,8 @@ export default function CookieConsent() {
                 Customize Cookie Preferences
               </h2>
               <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
-                Strictly Necessary storage stays enabled so sign-in and safety preferences keep working. Optional
-                categories remain off unless you turn them on.
+                Strictly Necessary storage stays on so sign-in and your choices keep working. Optional categories stay
+                off unless you turn them on, and you can change this at any time from Cookie Settings in the footer.
               </p>
 
               <form onSubmit={onSavePrefs} className="mt-5 space-y-3">
@@ -163,7 +163,7 @@ export default function CookieConsent() {
                     }}
                     className="btn btn-secondary"
                   >
-                    Reject Optional
+                    Reject non-essential
                   </button>
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -174,7 +174,7 @@ export default function CookieConsent() {
                       }}
                       className="btn btn-secondary"
                     >
-                      Accept All
+                      Accept all
                     </button>
                     <button type="submit" className="btn btn-primary">
                       <Check size={15} aria-hidden /> Save Preferences

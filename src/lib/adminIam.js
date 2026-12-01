@@ -54,6 +54,8 @@ export const touchAdminSession = (userAgent) =>
 export const endMyAdminSession = () => rpc('end_my_admin_session', {}, 'Could not end the admin session.');
 export const completeAdminOnboarding = () => rpc('complete_admin_onboarding', {}, 'Could not complete onboarding.');
 export const generateRecoveryCodes = () => rpc('generate_admin_recovery_codes', {}, 'Could not generate recovery codes.');
+/** { remaining, ever_generated } for the signed-in admin only (never codes or hashes). */
+export const getMyRecoveryCodeStatus = () => rpc('get_my_recovery_code_status', {}, 'Could not check your recovery codes.');
 
 // ── Members & invitations ────────────────────────────────────────────────────
 export const listMembers = () => rpc('admin_list_members', {}, 'Could not load members.');

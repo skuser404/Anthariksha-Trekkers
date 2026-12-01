@@ -27,6 +27,7 @@ import PrivacyComplianceView from './editors/PrivacyComplianceView.jsx';
 import ReviewModerationView from './editors/ReviewModerationView.jsx';
 import GroupPicturesManager from './editors/GroupPicturesManager.jsx';
 import IamCenter from './iam/IamCenter.jsx';
+import RecoveryCodesGate from './iam/RecoveryCodesGate.jsx';
 
 import { VisualPageBuilderView, UnifiedCmsManagerView, MediaLibraryView } from './modules/EnterpriseCmsViews.jsx';
 import ThemeStudioView from './modules/ThemeStudioView.jsx';
@@ -66,7 +67,7 @@ const NAV_GROUPS = [
       { id: 'itinerary',     cap: 'itineraries',  icon: Calendar,        title: 'Itinerary Editor',       desc: 'Edit day-by-day plans + highlights per trek.',        accent: 'from-ember/30 to-ember/5' },
       { id: 'images',        cap: 'media',        icon: ImageIcon,       title: 'Trek Image Manager',     desc: 'Swap card / hero photos via Drive or URLs.',          accent: 'from-amber-400/30 to-amber-400/5' },
       { id: 'categories',    cap: 'cms',          icon: Layers,          title: 'Search Categories',      desc: 'Tabs in the homepage search widget.',                 accent: 'from-teal-400/30 to-teal-400/5' },
-      { id: 'guidelines',    cap: 'cms',          icon: ShieldAlert,     title: 'Trek Guidelines',        desc: "Global Do's, Don'ts & mandatory lunchbox rule.",      accent: 'from-emerald-400/30 to-emerald-400/5' },
+      { id: 'guidelines',    cap: 'cms',          icon: ShieldAlert,     title: 'Trek Guidelines',        desc: "General + per-trek Do's & Don'ts, lunchbox rule.",    accent: 'from-emerald-400/30 to-emerald-400/5' },
       { id: 'social',        cap: 'settings',     icon: Share2,          title: 'Social Media Links',     desc: 'Instagram · WhatsApp · phone · Google Business.',     accent: 'from-sky-400/30 to-sky-400/5' }
     ]
   },
@@ -140,7 +141,9 @@ const VIEWS = {
 export default function AdminDashboard({ user, assignment, access, sessionInfo }) {
   return (
     <AdminControlProvider user={user} assignment={assignment} access={access} sessionInfo={sessionInfo}>
-      <DashboardShell user={user} />
+      <RecoveryCodesGate>
+        <DashboardShell user={user} />
+      </RecoveryCodesGate>
     </AdminControlProvider>
   );
 }

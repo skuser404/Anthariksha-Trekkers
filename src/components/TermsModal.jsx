@@ -4,10 +4,13 @@ import { X } from 'lucide-react';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
 import { Markdown } from '../lib/markdown.jsx';
 
+// Versioned policies live on their own pages (src/modules/legal). This modal
+// only points to them and never restates fees or terms, so there is one source.
+const VERSIONED_KINDS = new Set(['terms', 'cancellation', 'refund', 'privacy']);
 const FALLBACK = {
-  terms: { title: 'Terms & Conditions', body: '# Terms & Conditions\n\nBy booking a trek with Anthariksha Trekkers, you agree to our standard booking, safety, and conduct terms. Full document available on request.' },
-  cancellation: { title: 'Cancellation Policy', body: '# Cancellation Policy\n\n- 60+ days before: 10%\n- 30–60 days: 25%\n- 15–30 days: 50%\n- 7–15 days: 75%\n- 0–7 days: 100%\n\nWeather/force-majeure: alternate batches offered, no cash refund.' },
-  privacy: { title: 'Privacy Policy', body: '# Privacy Policy\n\nWe collect only the booking details you provide and store them securely. No data is sold or shared with third parties.' }
+  terms: { title: 'Terms & Conditions', body: '# Terms & Conditions\n\nThe full, current Terms & Conditions are at [/terms-and-conditions](/terms-and-conditions).' },
+  cancellation: { title: 'Cancellation & Refund Policy', body: '# Cancellation & Refund Policy\n\nThe full, current policy, including the cancellation fee structure, is at [/cancellation-refund-policy](/cancellation-refund-policy).' },
+  privacy: { title: 'Privacy Policy', body: '# Privacy Policy\n\nThe full, current Privacy Policy is at [/privacy-policy](/privacy-policy).' }
 };
 
 export default function TermsModal({ kind, onClose }) {
@@ -18,7 +21,7 @@ export default function TermsModal({ kind, onClose }) {
     let cancelled = false;
     setLoading(true);
     (async () => {
-      if (supabaseEnabled) {
+      if (supabaseEnabled && !VERSIONED_KINDS.has(kind)) {
         const { data, error } = await supabase
           .from('terms_documents')
           .select('title, body')

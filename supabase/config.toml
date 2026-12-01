@@ -1,0 +1,20 @@
+# Anthariksha Trekkers — Minimal Unlinked Supabase CLI Configuration
+# Intentionally NOT linked to any project ref; always pass `--project-ref <REF>`
+# explicitly for staging deployments and never link production accidentally.
+#
+# IMPORTANT BOOTSTRAP NOTE:
+# `supabase db push` reads ONLY `supabase/migrations/` (`stage3`..`stage6`).
+# Before running `supabase/migrations/` against a brand-new Staging project,
+# execute `supabase/SETUP_ALL.sql` followed by `supabase/UPGRADE_PLATFORM.sql`.
+
+project_id = "anthariksha-trekkers"
+
+[api]
+enabled = true
+schemas = ["public", "graphql_public"]
+
+[auth]
+enabled = true
+
+[functions.admin-secure-ops]
+verify_jwt = true

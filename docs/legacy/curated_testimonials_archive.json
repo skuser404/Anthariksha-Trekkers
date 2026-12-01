@@ -1,0 +1,90 @@
+{
+  "note": "Archived from src/components/Testimonials.jsx on 2026-11-28. These curated notes were rendered publicly as reviews without any recorded publication permission, so they are no longer shown. To republish one, add it in the admin Reviews module as an editorial testimonial, record the reviewer's written permission (decision 'record_offline_permission' with a reason), then approve it.",
+  "count": 12,
+  "items": [
+    {
+      "name": "Ananya R.",
+      "trek": "Kudremukh Trek",
+      "date": "Aug 2025",
+      "rating": 5,
+      "body": "Did Kudremukh with Anthariksha last weekend. Pickup was on time at Majestic, sleeper tempo was clean. The trek lead (Manoj) kept the group together on the shola climb and made sure everyone got to the summit. Breakfast at the Mulodi homestay was unreal."
+    },
+    {
+      "name": "Rohit K.",
+      "trek": "Netravati Peak Trek",
+      "date": "Oct 2025",
+      "rating": 5,
+      "body": "Netravati was wilder than I expected. The cliff-edge meadow camp at sunset and then waking up to fog rolling over the drop — surreal. Trek lead was super cautious near the edges. Honestly safer than treks I've done with bigger operators."
+    },
+    {
+      "name": "Priya S.",
+      "trek": "Bandaje Falls Trek",
+      "date": "Sep 2025",
+      "rating": 5,
+      "body": "I'd been wanting to do Bandaje for two years. Booked with Anthariksha because a friend insisted, and now I get why. Camp at the cliff was magical, dinner was hot, leads carried first aid. Booked Kumara Parvatha before I even left the return bus."
+    },
+    {
+      "name": "Karthik M.",
+      "trek": "Kumara Parvatha Trek",
+      "date": "Jul 2025",
+      "rating": 5,
+      "body": "KP is no joke. The Shesha Parvatha climb broke me, but the lead kept pacing the slow folks (me) and we all summited. Bhattara Mane food deserves its own review. 4 AM headlamp start was perfectly timed for sunrise."
+    },
+    {
+      "name": "Sneha V.",
+      "trek": "Skandagiri Sunrise Trek",
+      "date": "Dec 2025",
+      "rating": 5,
+      "body": "First night trek and I was nervous. Group was warm, the leads checked on everyone every 15 minutes on the climb up. Sunrise above the cloud sea is exactly what people say it is. Back in Bangalore by noon for biryani."
+    },
+    {
+      "name": "Aditya N.",
+      "trek": "Tadiandamol Trek",
+      "date": "Jan 2026",
+      "rating": 4,
+      "body": "Coorg's highest peak — done in a single day from Bangalore. Trek was steeper than I expected, lead let us pace it. Coffee at the estate on the way back was a nice touch. Only wish we had more time on the summit."
+    },
+    {
+      "name": "Meera P.",
+      "trek": "Kodachadri Trek",
+      "date": "Nov 2025",
+      "rating": 5,
+      "body": "Hidlumane waterfall is the highlight — we swam, ate packed lunch, climbed to Sarvajnapeetha and watched the sunset from the peak. Open jeep ride down was bumpy but fun. Anthariksha managed the rain well."
+    },
+    {
+      "name": "Vikram B.",
+      "trek": "Mullayanagiri Trek",
+      "date": "Feb 2026",
+      "rating": 5,
+      "body": "Picked Mullayanagiri for my first-ever trek. Easy enough for a beginner, scenic enough to make me want to do more. Sarpadhari ridge walk is the kind of thing you remember years later. Booked Ettina Bhuja for next month already."
+    },
+    {
+      "name": "Divya H.",
+      "trek": "Ettina Bhuja Trek",
+      "date": "Oct 2025",
+      "rating": 5,
+      "body": "Did Ettina Bhuja on a fog-heavy morning. Visibility was zero for half the climb and then we broke through the clouds at the summit. Lead read the weather perfectly and we got an hour clear on top. Returned the same night, slept in my own bed."
+    },
+    {
+      "name": "Rahul A.",
+      "trek": "Kunti Betta Night Trek",
+      "date": "Mar 2025",
+      "rating": 4,
+      "body": "Solid first night trek for the price. Lakeside camp was peaceful, stargazing was unexpectedly good. Climb is short but boulder-y — wear shoes with grip. Kayaking add-on in the morning made it a proper weekend."
+    },
+    {
+      "name": "Ishita T.",
+      "trek": "Gokarna Beach Trek",
+      "date": "Dec 2025",
+      "rating": 5,
+      "body": "Five beaches in two days. Walked Kudle → Om → Half-Moon → Paradise barefoot. The lead knew every shortcut between the cliffs. Beach shack dinner was the kind you don't want to leave. Different from a mountain trek, equally good."
+    },
+    {
+      "name": "Arjun D.",
+      "trek": "Dudhsagar Falls Trek",
+      "date": "Aug 2025",
+      "rating": 5,
+      "body": "Walked the railway track to Dudhsagar — train passed us twice which was insane. The falls up close are absurd, can't describe the scale. Swam in the plunge pool for an hour. Long day, but worth every kilometre."
+    }
+  ]
+}

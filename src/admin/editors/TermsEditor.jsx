@@ -63,6 +63,12 @@ export default function TermsEditor() {
         subtitle="Publish and edit your policy documents. Markdown supported in the body."
         action={<LiveBadge />}
       >
+        <p className="mb-5 rounded-xl border border-ember/30 bg-ember/10 px-4 py-3 text-sm text-cream/80">
+          The public Privacy Policy, Terms &amp; Conditions, Cancellation &amp; Refund Policy and Cookie Policy pages are
+          versioned documents maintained in code (src/modules/legal), so every recorded customer acceptance matches the
+          exact text shown. Text saved here for those kinds is not displayed on those pages. Safety Guidelines from this
+          editor are still shown in the footer popup.
+        </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {KINDS.map((k) => {
             const existing = rows.find((r) => r.kind === k.value);

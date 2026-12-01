@@ -121,9 +121,19 @@ export default function ExperienceCard({ exp, index = 0 }) {
               <div className="text-[13px] font-semibold text-muted">Price on request</div>
             )}
           </div>
-          <span className="relative z-10 shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 h-10 px-3.5 rounded-full bg-forest-900 text-white text-[13px] font-bold group-hover:bg-mountain-600 transition-colors duration-base" aria-hidden>
-            View Details <ArrowRight size={14} />
-          </span>
+          {/* A real link to the same href as the title/image. It sits above the
+              stretched-link overlay (z-10), so it must navigate itself — the old
+              aria-hidden <span> here swallowed clicks. Out of the tab order and the
+              accessibility tree because the title link already announces this card. */}
+          <Link
+            to={href}
+            tabIndex={-1}
+            aria-hidden="true"
+            data-testid={`view-details-${exp.slug}`}
+            className="relative z-10 shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 h-10 px-3.5 rounded-full bg-forest-900 text-white text-[13px] font-bold group-hover:bg-mountain-600 hover:bg-mountain-600 transition-colors duration-base"
+          >
+            View Details <ArrowRight size={14} aria-hidden />
+          </Link>
         </div>
       </div>
     </motion.article>

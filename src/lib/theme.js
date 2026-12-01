@@ -1,221 +1,233 @@
 /**
- * Theme Studio Runtime & Sanitizer (`src/lib/theme.js`).
+ * Theme Studio runtime for the PUBLIC site (`src/lib/theme.js`).
  *
- * - Provides 10 festival, seasonal, and occasion presets without modifying code deployments.
- * - Strictly sanitizes uploaded/edited CSS (`sanitizeThemeCss`) to block `<script>`,
- *   `javascript:`, `expression()`, `@import`, `behavior:`, and unsafe HTML.
- * - Applies active CSS custom properties + subtle optional occasion banner on the public site.
+ * - Loads the publicly visible `site_themes` rows (RLS exposes only the active
+ *   theme and scheduled themes inside their window) and resolves the ONE theme
+ *   that applies now (themeCore.resolveEffectiveTheme). Re-checks when the
+ *   current theme expires, every 5 minutes, and when the tab becomes visible,
+ *   so schedules start and expire on their own.
+ * - Applies the full set of CSS design tokens (themeCore.themeCssVariables) to
+ *   <html>, which tailwind.config.js and index.css read everywhere on the site.
+ * - Admin "Live Session Preview": the Theme Studio writes a preview into this
+ *   browser's localStorage; only that browser shows it, with a visible bar and
+ *   an Exit button. Nothing is published.
+ * - Optional CSS is re-sanitised before it is applied and injected only as text
+ *   into a <style> element (never as HTML).
+ * - No flash for returning visitors: the public rows are cached in localStorage
+ *   (`anth-theme-cache`, public data only) and applied before the first render.
  */
-import { createContext, createElement, useContext, useEffect, useState } from 'react';
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { supabase, supabaseEnabled } from './supabase.js';
+import {
+  BASE_VARIABLES,
+  DERIVED_VARIABLES,
+  DEFAULT_THEME,
+  PREVIEW_STORAGE_KEY,
+  THEME_CACHE_KEY,
+  readPreview,
+  readThemeCache,
+  resolveEffectiveTheme,
+  rowToTheme,
+  sanitizeThemeCss,
+  serializeThemeCache,
+  themeCssVariables
+} from './themeCore.js';
 
-export const THEME_PRESETS = [
-  {
-    slug: 'forest-standard',
-    name: 'Anthariksha Forest Standard',
-    occasion: 'default',
-    description: 'Default editorial Light Mist + Deep Forest Green visual identity.',
-    tokens: { primary: '#14251E', accent: '#2E6B4F', surface: '#F6F7F4', sand: '#F3EEE4' },
-    bannerMessage: ''
-  },
-  {
-    slug: 'diwali-festival',
-    name: 'Diwali Warmth & Lanterns',
-    occasion: 'diwali',
-    description: 'Warm festive marigold-ember accent over classic forest typography.',
-    tokens: { primary: '#1A241E', accent: '#C96A1E', surface: '#FDF8F1', sand: '#F7E7CE' },
-    bannerMessage: 'Festive Diwali departures & gift trek vouchers open'
-  },
-  {
-    slug: 'christmas-winter',
-    name: 'Christmas Pine & Mist',
-    occasion: 'christmas',
-    description: 'Deep evergreen pine accented with warm holly crimson.',
-    tokens: { primary: '#0F2A22', accent: '#A63A3A', surface: '#F4F8F5', sand: '#F4EFE6' },
-    bannerMessage: 'Christmas weekend summit batches open from Bangalore'
-  },
-  {
-    slug: 'new-year-dawn',
-    name: 'New Year Summit Dawn',
-    occasion: 'new_year',
-    description: 'Crisp ridge slate and champagne gold for year-end countdown climbs.',
-    tokens: { primary: '#13202A', accent: '#B8892E', surface: '#F5F7FA', sand: '#F2ECE1' },
-    bannerMessage: 'New Year sunrise ridge expeditions — reserve early'
-  },
-  {
-    slug: 'independence-day',
-    name: 'Independence Day Tricolour Accent',
-    occasion: 'independence_day',
-    description: 'Dignified saffron and deep India-green editorial highlights.',
-    tokens: { primary: '#123123', accent: '#D46B17', surface: '#F7F8F5', sand: '#F4EFE8' },
-    bannerMessage: 'Independence Day long-weekend trails across the Western Ghats'
-  },
-  {
-    slug: 'republic-day',
-    name: 'Republic Day Heritage',
-    occasion: 'republic_day',
-    description: 'Heritage forest & navy slate highlights for January long weekends.',
-    tokens: { primary: '#13273A', accent: '#D46B17', surface: '#F6F7F9', sand: '#EFECE6' },
-    bannerMessage: 'Republic Day long-weekend guided departures open'
-  },
-  {
-    slug: 'monsoon-treks',
-    name: 'Monsoon Shola & Waterfalls',
-    occasion: 'monsoon',
-    description: 'Saturated emerald rainforest tones celebrating Kudremukh & Bandaje cascades.',
-    tokens: { primary: '#0E241C', accent: '#1F7A63', surface: '#EEF4F1', sand: '#E5EFEA' },
-    bannerMessage: 'Monsoon rain-veil season — mandatory raincoat & reusable lunchbox active'
-  },
-  {
-    slug: 'summer-meadows',
-    name: 'Summer Sunrise & Starlight',
-    occasion: 'summer',
-    description: 'Sunlit sandstone surface tuned for night & dawn climbs.',
-    tokens: { primary: '#1B2A22', accent: '#C67B28', surface: '#FAF8F3', sand: '#F3EAD8' },
-    bannerMessage: 'Summer sunrise & night-trek batches open weekly'
-  },
-  {
-    slug: 'winter-cloud-sea',
-    name: 'Winter Cloud Sea',
-    occasion: 'winter',
-    description: 'Cool alpine mist tones tailored for Skandagiri & Kodachadri cloud beds.',
-    tokens: { primary: '#14262E', accent: '#2D728F', surface: '#F3F7F8', sand: '#EAEFF2' },
-    bannerMessage: 'Winter cloud-inversion peak season across Karnataka'
-  },
-  {
-    slug: 'anniversary-special',
-    name: 'Anthariksha Anniversary Edition',
-    occasion: 'anniversary',
-    description: 'Celebratory antique gold accents honouring our founding trail collective.',
-    tokens: { primary: '#14251E', accent: '#A67C2E', surface: '#F9F7F1', sand: '#F2EBD9' },
-    bannerMessage: 'Celebrating another year of trails since 2024'
+export {
+  THEME_PRESETS,
+  sanitizeThemeCss,
+  validateThemeUploadFile,
+  PREVIEW_STORAGE_KEY,
+  PREVIEW_TTL_MS
+} from './themeCore.js';
+
+const PUBLIC_COLUMNS = 'slug, name, occasion, description, tokens, sanitized_css, hero_image_override, banner_message, starts_at, ends_at, status, is_active, updated_at';
+const RECHECK_MS = 5 * 60 * 1000;
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+const DEFAULT_RUNTIME = rowToTheme(null);
+
+const ThemeContext = createContext({
+  activeTheme: DEFAULT_RUNTIME,
+  previewTheme: null,
+  currentTheme: DEFAULT_RUNTIME,
+  setPreviewTheme: () => {},
+  exitPreview: () => {}
+});
+
+function readStoredPreview() {
+  try {
+    return readPreview(window.localStorage.getItem(PREVIEW_STORAGE_KEY));
+  } catch {
+    return null;
   }
-];
+}
 
-const UNSAFE_CSS_PATTERNS = [
-  /<script/i,
-  /javascript\s*:/i,
-  /expression\s*\(/i,
-  /behavior\s*:/i,
-  /@import/i,
-  /-moz-binding/i,
-  /vbscript\s*:/i
-];
+/** Writes or clears the admin preview for this browser. */
+export function storeThemePreview(theme, ttlMs) {
+  try {
+    if (!theme) window.localStorage.removeItem(PREVIEW_STORAGE_KEY);
+    else window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify({ theme, expiresAt: Date.now() + ttlMs }));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
-export function sanitizeThemeCss(rawCss = '') {
-  const clean = String(rawCss || '').trim();
-  if (!clean) return { valid: true, css: '', warnings: [] };
-  const warnings = [];
-  for (const rx of UNSAFE_CSS_PATTERNS) {
-    if (rx.test(clean)) {
-      warnings.push(`Blocked unsafe directive matching ${rx.source}`);
+function readCachedRows() {
+  try {
+    return readThemeCache(window.localStorage.getItem(THEME_CACHE_KEY));
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedRows(rows) {
+  try {
+    window.localStorage.setItem(THEME_CACHE_KEY, serializeThemeCache(rows));
+  } catch {
+    /* storage unavailable (private mode, quota) — the site still themes after the fetch */
+  }
+}
+
+function themeFor(rows, previewTheme) {
+  const { row } = resolveEffectiveTheme(rows, Date.now());
+  return previewTheme || rowToTheme(row, row?.status === 'scheduled' ? 'scheduled' : 'live');
+}
+
+/**
+ * Called from src/main.jsx before the first render (a module script, so no
+ * inline script and no CSP change). A returning visitor gets the last known
+ * public theme — re-validated and re-checked against its schedule window —
+ * before anything is painted. First-time visitors keep the default until the
+ * live rows arrive.
+ */
+export function bootstrapThemeFromCache() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  try {
+    applyThemeToDocument(themeFor(readCachedRows(), readStoredPreview()));
+  } catch {
+    /* never block the page; the provider applies the theme after loading */
+  }
+}
+
+async function fetchPublicThemeRows() {
+  // activated_at exists after staging step 20; fall back to the older column set before that.
+  let res = await supabase.from('site_themes').select(`${PUBLIC_COLUMNS}, activated_at`).limit(20);
+  if (res.error) res = await supabase.from('site_themes').select(PUBLIC_COLUMNS).limit(20);
+  if (res.error) throw res.error;
+  return res.data || [];
+}
+
+export function applyThemeToDocument(theme, root = document.documentElement) {
+  const { vars } = themeCssVariables(theme || DEFAULT_THEME);
+  for (const name of [...BASE_VARIABLES, ...DERIVED_VARIABLES]) {
+    if (vars[name]) root.style.setProperty(name, vars[name]);
+    else root.style.removeProperty(name);
+  }
+  root.dataset.anthTheme = theme?.slug || DEFAULT_THEME.slug;
+
+  let styleTag = document.getElementById('anth-theme-custom-css');
+  const check = sanitizeThemeCss(theme?.sanitizedCss || '');
+  if (check.valid && check.css) {
+    if (!styleTag) {
+      styleTag = document.createElement('style');
+      styleTag.id = 'anth-theme-custom-css';
+      document.head.appendChild(styleTag);
     }
+    styleTag.textContent = check.css;
+  } else if (styleTag) {
+    styleTag.remove();
   }
-  if (warnings.length) {
-    return { valid: false, css: '', warnings };
-  }
-  return { valid: true, css: clean.slice(0, 8000), warnings: [] };
 }
-
-export function validateThemeUploadFile(file) {
-  if (!file) return { ok: false, error: 'No file selected.' };
-  // SVG is deliberately NOT allowed: an SVG served from the storage origin can
-  // execute script when opened directly. Raster images are verified by magic
-  // bytes in platformClient.storage.uploadImage before upload.
-  const ALLOWED_TYPES = new Set([
-    'image/jpeg',
-    'image/png',
-    'image/webp',
-    'application/json',
-    'text/css',
-    'font/woff2'
-  ]);
-  const ext = String(file.name || '').split('.').pop()?.toLowerCase() || '';
-  if (['js', 'mjs', 'cjs', 'html', 'htm', 'xhtml', 'xml', 'svg', 'svgz', 'php', 'exe', 'bat', 'sh'].includes(ext)) {
-    return { ok: false, error: `.${ext} files are blocked in Theme Studio (scripts, markup and SVG can execute code).` };
-  }
-  if (!ALLOWED_TYPES.has(file.type) && !['json', 'css', 'webp', 'png', 'jpg', 'jpeg', 'woff2'].includes(ext)) {
-    return { ok: false, error: 'Unsupported theme asset format. Use WebP/PNG/JPEG, JSON tokens, CSS variables, or WOFF2 fonts.' };
-  }
-  if (file.size > 5 * 1024 * 1024) {
-    return { ok: false, error: 'Uploaded theme asset exceeds the 5 MB safety limit.' };
-  }
-  return { ok: true };
-}
-
-const ThemeContext = createContext({ activeTheme: THEME_PRESETS[0], previewTheme: null, setPreviewTheme: () => {} });
 
 export function ThemeProvider({ children }) {
-  const [activeTheme, setActiveTheme] = useState(THEME_PRESETS[0]);
-  const [previewTheme, setPreviewTheme] = useState(null);
+  // Start from the cached public rows so the first render matches the theme
+  // bootstrapThemeFromCache() already painted (no flip back to the default).
+  const [rows, setRows] = useState(() => (typeof window === 'undefined' ? [] : readCachedRows()));
+  const [clock, setClock] = useState(() => Date.now());
+  const [previewTheme, setPreviewState] = useState(() => (typeof window === 'undefined' ? null : readStoredPreview()));
 
+  // Load public theme rows; refresh periodically and when the tab is shown again.
   useEffect(() => {
-    if (!supabaseEnabled || !supabase) return;
+    if (!supabaseEnabled || !supabase) return undefined;
     let cancelled = false;
-    supabase
-      .from('site_themes')
-      .select('*')
-      .eq('is_active', true)
-      .eq('status', 'active')
-      .limit(1)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        if (cancelled || error || !data) return;
-        const now = Date.now();
-        if (data.starts_at && new Date(data.starts_at).getTime() > now) return;
-        if (data.ends_at && new Date(data.ends_at).getTime() < now) return;
-        setActiveTheme({
-          slug: data.slug,
-          name: data.name,
-          occasion: data.occasion,
-          tokens: data.tokens || THEME_PRESETS[0].tokens,
-          bannerMessage: data.banner_message || '',
-          sanitizedCss: data.sanitized_css || ''
-        });
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
+    const load = () => {
+      fetchPublicThemeRows()
+        .then((data) => {
+          writeCachedRows(data);
+          if (!cancelled) { setRows(data); setClock(Date.now()); }
+        })
+        .catch(() => { /* keep the last known theme (or the default) */ });
+    };
+    load();
+    const interval = window.setInterval(load, RECHECK_MS);
+    const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
-  const current = previewTheme || activeTheme;
+  const resolved = useMemo(() => resolveEffectiveTheme(rows, clock), [rows, clock]);
 
+  // Re-resolve exactly when the current theme expires (schedule end / expiry).
   useEffect(() => {
-    const root = document.documentElement;
-    const t = current?.tokens || {};
-    if (t.primary) {
-      root.style.setProperty('--anth-theme-primary', t.primary);
-      root.style.setProperty('--anth-forest-900', t.primary);
-    }
-    if (t.accent) {
-      root.style.setProperty('--anth-theme-accent', t.accent);
-      root.style.setProperty('--anth-mountain-600', t.accent);
-    }
-    if (t.surface) {
-      root.style.setProperty('--anth-theme-surface', t.surface);
-      root.style.setProperty('--anth-mist-50', t.surface);
-    }
-    if (t.sand) {
-      root.style.setProperty('--anth-theme-sand', t.sand);
-      root.style.setProperty('--anth-sand-100', t.sand);
-    }
+    if (!resolved.nextChangeAt) return undefined;
+    const delay = Math.min(MAX_TIMER_MS, Math.max(1000, resolved.nextChangeAt - Date.now() + 500));
+    const t = window.setTimeout(() => setClock(Date.now()), delay);
+    return () => window.clearTimeout(t);
+  }, [resolved.nextChangeAt]);
 
-    let styleTag = document.getElementById('anth-theme-custom-css');
-    if (current?.sanitizedCss) {
-      const check = sanitizeThemeCss(current.sanitizedCss);
-      if (check.valid && check.css) {
-        if (!styleTag) {
-          styleTag = document.createElement('style');
-          styleTag.id = 'anth-theme-custom-css';
-          document.head.appendChild(styleTag);
-        }
-        styleTag.textContent = check.css;
-      }
-    } else if (styleTag) {
-      styleTag.remove();
-    }
-  }, [current]);
+  // Follow preview changes made in the Theme Studio tab of this browser.
+  useEffect(() => {
+    const onStorage = (e) => { if (e.key === PREVIEW_STORAGE_KEY || e.key === null) setPreviewState(readStoredPreview()); };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
-  return createElement(ThemeContext.Provider, { value: { activeTheme, previewTheme, setPreviewTheme } }, children);
+  const activeTheme = useMemo(() => rowToTheme(resolved.row, resolved.row?.status === 'scheduled' ? 'scheduled' : 'live'), [resolved.row]);
+  const currentTheme = previewTheme || activeTheme;
+
+  useEffect(() => { applyThemeToDocument(currentTheme); }, [currentTheme]);
+
+  const setPreviewTheme = useCallback((theme) => setPreviewState(theme ? rowToTheme(theme, 'preview') : null), []);
+  const exitPreview = useCallback(() => {
+    storeThemePreview(null);
+    setPreviewState(null);
+  }, []);
+
+  const value = useMemo(
+    () => ({ activeTheme, previewTheme, currentTheme, setPreviewTheme, exitPreview }),
+    [activeTheme, previewTheme, currentTheme, setPreviewTheme, exitPreview]
+  );
+
+  return createElement(
+    ThemeContext.Provider,
+    { value },
+    children,
+    previewTheme ? createElement(PreviewBar, { theme: previewTheme, onExit: exitPreview }) : null
+  );
+}
+
+function PreviewBar({ theme, onExit }) {
+  return createElement(
+    'div',
+    {
+      role: 'status',
+      'data-testid': 'theme-preview-bar',
+      className: 'fixed top-2 left-1/2 -translate-x-1/2 z-[120] max-w-[calc(100vw-24px)] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full bg-charcoal text-white text-[13px] px-4 py-2 shadow-lift'
+    },
+    createElement('span', null, 'Previewing theme: ', createElement('strong', null, theme.name)),
+    createElement('span', { className: 'text-white/70' }, 'Only this browser sees it — nothing is published.'),
+    createElement(
+      'button',
+      { type: 'button', onClick: onExit, className: 'underline underline-offset-4 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-white rounded' },
+      'Exit preview'
+    )
+  );
 }
 
 export function useSiteTheme() {

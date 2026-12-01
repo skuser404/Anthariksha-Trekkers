@@ -1,7 +1,12 @@
 /**
  * Reusable editorial legal document layout (Fraunces + Manrope, Forest Green / Mist-50 theme).
- * Provides structured TOC sidebar, version & last-updated metadata, print button,
- * `[PENDING BUSINESS CONFIRMATION]` status alert when placeholders remain, and cross-links.
+ * Provides structured TOC sidebar, version, effective and last-updated dates, print button,
+ * a draft notice until the owner approves publication, and cross-links.
+ *
+ * The page always renders the versioned document in code. Text published in
+ * Website CMS → terms_documents is NOT substituted here: acceptances are
+ * recorded against POLICY_VERSIONS, so the text shown must be the text of that
+ * version. (Staging still holds short seed rows from SETUP_ALL.sql.)
  */
 import { Link } from 'react-router-dom';
 import { Printer, ShieldCheck, AlertTriangle, ArrowRight } from 'lucide-react';
@@ -9,8 +14,6 @@ import { Container } from '../../design/primitives.jsx';
 import { LEGAL_DOCUMENTS, POLICY_VERSIONS, BUSINESS_IDENTITY } from '../../config/complianceConfig.js';
 import { openCookieSettings } from '../../lib/consent.js';
 import { usePageTitle } from '../../app/usePageTitle.js';
-import { useCms } from '../../lib/cms.js';
-import { Markdown } from '../../lib/markdown.jsx';
 
 export default function LegalDocumentLayout({
   docKey,
@@ -23,10 +26,7 @@ export default function LegalDocumentLayout({
   children
 }) {
   usePageTitle(title);
-  const { legalDocsByKind } = useCms();
-  const cmsKind = docKey === 'refund' ? 'cancellation' : docKey;
-  const cmsDoc = cmsKind ? legalDocsByKind?.[cmsKind] : null;
-  const hasCmsOverride = Boolean(cmsDoc?.is_published && String(cmsDoc?.body || '').trim().length > 0);
+  const isDraft = !POLICY_VERSIONS.approvedForPublication;
 
   return (
     <>
@@ -44,10 +44,13 @@ export default function LegalDocumentLayout({
             )}
             <div className="mt-5 flex flex-wrap items-center gap-2.5 text-[12.5px]">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 font-semibold text-sand-100">
-                <ShieldCheck size={14} aria-hidden /> Version {version || '2026-11-26.v1'}
+                <ShieldCheck size={14} aria-hidden /> Version {version}
               </span>
               <span className="rounded-full bg-white/10 px-3 py-1 font-medium text-white/85">
-                Effective {POLICY_VERSIONS.lastUpdatedDisplay}
+                Effective date: {POLICY_VERSIONS.effectiveDateDisplay}
+              </span>
+              <span className="rounded-full bg-white/10 px-3 py-1 font-medium text-white/85">
+                Last updated: {POLICY_VERSIONS.lastUpdatedDisplay}
               </span>
               <button
                 type="button"
@@ -63,15 +66,15 @@ export default function LegalDocumentLayout({
 
       <section className="bg-mist-50 py-10 sm:py-14">
         <Container>
-          {hasBusinessPlaceholders && (
-            <div className="mb-8 flex items-start gap-3 rounded-card border border-amber-300 bg-amber-50 px-5 py-4 text-[13.5px] text-amber-950">
+          {(isDraft || hasBusinessPlaceholders) && (
+            <div role="note" className="mb-8 flex items-start gap-3 rounded-card border border-amber-300 bg-amber-50 px-5 py-4 text-[13.5px] text-amber-950">
               <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-700" aria-hidden />
               <div>
-                <p className="font-bold">Draft Compliance Document — Pending Owner &amp; Legal Sign-Off</p>
+                <p className="font-bold">Draft for owner and legal review</p>
                 <p className="mt-0.5 leading-relaxed text-amber-900">
-                  Fields marked <code>[PENDING BUSINESS CONFIRMATION]</code> (legal registration, street address,
-                  GSTIN, and designated Grievance Officer email) must be confirmed by the Anthariksha Trekkers team and
-                  reviewed by qualified legal counsel before treating this document as final statutory notice.
+                  This document has not yet been approved for publication. Items in square brackets, such as{' '}
+                  <code>[PENDING BUSINESS CONFIRMATION]</code> and <code>[CONFIGURABLE FEE]</code>, must be completed by
+                  Anthariksha Trekkers and the whole document reviewed by a qualified Indian lawyer before it is relied on.
                 </p>
               </div>
             </div>
@@ -79,7 +82,7 @@ export default function LegalDocumentLayout({
 
           <div className="grid gap-8 lg:grid-cols-12 items-start">
             {/* Sidebar TOC & quick legal navigation */}
-            <aside className="lg:col-span-4 space-y-5 lg:sticky lg:top-24 print:hidden">
+            <aside className="min-w-0 lg:col-span-4 space-y-5 lg:sticky lg:top-24 print:hidden">
               {sections.length > 0 && (
                 <nav aria-label="On this page" className="surface-card p-5">
                   <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-mountain-600">Contents</p>
@@ -140,24 +143,8 @@ export default function LegalDocumentLayout({
             </aside>
 
             {/* Main document body */}
-            <article className="lg:col-span-8 surface-card p-6 sm:p-8 lg:p-10 space-y-8 text-[15px] leading-relaxed text-charcoal">
-              {hasCmsOverride ? (
-                <div className="space-y-6">
-                  <div className="rounded-xl border border-mountain-600/25 bg-mist-50 px-4 py-3 text-[13px] text-forest-900 flex flex-wrap items-center justify-between gap-2">
-                    <span>
-                      <strong>Published Policy Document:</strong> {cmsDoc.title || title}
-                    </span>
-                    {cmsDoc.updated_at && (
-                      <span className="text-[12px] text-muted">
-                        Updated {new Date(cmsDoc.updated_at).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' })}
-                      </span>
-                    )}
-                  </div>
-                  <Markdown>{cmsDoc.body}</Markdown>
-                </div>
-              ) : (
-                children
-              )}
+            <article className="min-w-0 lg:col-span-8 surface-card p-6 sm:p-8 lg:p-10 space-y-8 text-[15px] leading-relaxed text-charcoal">
+              {children}
 
               <footer className="pt-6 border-t border-line text-[13px] text-muted space-y-1.5">
                 <p>
@@ -165,8 +152,15 @@ export default function LegalDocumentLayout({
                   {BUSINESS_IDENTITY.legalEntityName}
                 </p>
                 <p>
-                  <strong className="text-forest-900">Contact / Grievance:</strong>{' '}
+                  <strong className="text-forest-900">Contact:</strong> {BUSINESS_IDENTITY.supportEmail} ·{' '}
+                  <a href={BUSINESS_IDENTITY.supportPhoneHref} className="hover:underline">{BUSINESS_IDENTITY.supportPhone}</a>
+                </p>
+                <p>
+                  <strong className="text-forest-900">Grievance Officer:</strong>{' '}
                   {BUSINESS_IDENTITY.grievanceOfficerName} · {BUSINESS_IDENTITY.grievanceOfficerContact}
+                </p>
+                <p>
+                  <strong className="text-forest-900">Document:</strong> {title} · version {version}
                 </p>
               </footer>
             </article>

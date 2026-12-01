@@ -1,14 +1,30 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { validateViteEnvironment } from './scripts/envGuard.mjs';
+import { assertDevPortFree } from './scripts/devPortGuard.mjs';
+import { devOriginPlugin, canonicalLocalOrigin } from './scripts/devOrigin.mjs';
 
-export default defineConfig(({ command, mode }) => {
+// One fixed local port. Supabase Auth redirect URLs (invites, password reset,
+// Google sign-in) are allow-listed for http://localhost:5173, so the dev server
+// must never drift to 5174, 5175… — it stops with a clear message instead.
+const DEV_PORT = 5173;
+const PREVIEW_PORT = 4173;
+
+export default defineConfig(async ({ command, mode, isPreview }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   validateViteEnvironment({ mode, command, env });
+  if (command === 'serve' && !isPreview) await assertDevPortFree(DEV_PORT);
 
   return {
-    plugins: [react()],
-    server: { port: 5173, open: true },
+    plugins: [react(), devOriginPlugin(DEV_PORT)],
+    // React Router routes (/control-room, /experiences/:slug, /login?mode=recovery…)
+    // are served index.html on direct load and refresh (Vite's default 'spa' app type).
+    appType: 'spa',
+    // Bind to the IPv4 loopback only: reachable from Chrome and every local tool,
+    // not from the network. "localhost" in the browser reaches it as well; the
+    // plugin above redirects any other host name to http://localhost:5173.
+    server: { host: '127.0.0.1', port: DEV_PORT, strictPort: true, open: canonicalLocalOrigin(DEV_PORT) + '/' },
+    preview: { host: '127.0.0.1', port: PREVIEW_PORT, strictPort: true },
     build: {
       sourcemap: false,
       minify: 'esbuild',

@@ -70,25 +70,25 @@ export const COOKIE_CATEGORIES = [
     key: 'necessary',
     label: 'Strictly Necessary',
     required: true,
-    description: 'Essential for authentication sessions (anth-auth), wishlist, banner dismissal, and saving your privacy choices.'
+    description: 'Needed for the site to work: keeping you signed in (anth-auth), secure sign-in links, your wishlist, and remembering your privacy choices. These cannot be switched off.'
   },
   {
     key: 'functional',
     label: 'Functional Preferences',
     required: false,
-    description: 'Enables interactive third-party embeds such as Google Maps on the Contact page.'
+    description: 'Allows third-party embeds, currently only the Google map on the Contact page. When it is on, Google receives your IP address and may set its own cookies.'
   },
   {
     key: 'analytics',
     label: 'Analytics',
     required: false,
-    description: 'Helps understand aggregated page performance and trail discovery trends. Currently no analytics SDK is loaded.'
+    description: 'Would allow anonymous usage statistics. No analytics tool is installed, so this switch currently has no effect; any future tool will load only when it is on.'
   },
   {
     key: 'marketing',
     label: 'Marketing',
     required: false,
-    description: 'Controls promotional campaign measurement or ad pixels. Currently no advertising tracker is active on this site.'
+    description: 'Would allow advertising or campaign measurement. No marketing tracker is installed, so this switch currently has no effect.'
   }
 ];
 

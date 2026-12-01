@@ -122,10 +122,12 @@ export async function signUp(email, password, fullName) {
   return data; // data.session is null when e-mail confirmation is required
 }
 
-export async function resetPassword(email) {
+export async function resetPassword(email, returnPath = null) {
   if (!supabaseEnabled) throw new Error('Accounts are not available on this deployment yet.');
+  // Only same-site paths; the admin form passes '/control-room'.
+  const next = returnPath && /^\/(?!\/)/.test(returnPath) ? `&next=${encodeURIComponent(returnPath)}` : '';
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${window.location.origin}/login?mode=recovery`
+    redirectTo: `${window.location.origin}/login?mode=recovery${next}`
   });
   if (error) throw error;
 }

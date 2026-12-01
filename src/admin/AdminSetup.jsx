@@ -61,8 +61,15 @@ const REASONS = {
  * First-time administrator setup: verified email (via the link) → new strong
  * password (Supabase Auth) → server completes onboarding (invitation must be
  * pending, unexpired, email-matched). MFA enrollment follows in AdminRouter.
+ *
+ * mode="change": the account signed in with a temporary password (step 16
+ * bootstrap marked it 'password_change_required'). The current password is
+ * re-checked by Supabase Auth, a different strong password is set, and the
+ * database trigger (not this screen) unlocks the account.
  */
-export default function AdminSetup({ user, onCompleted, onSignOut }) {
+export default function AdminSetup({ user, onCompleted, onSignOut, mode = 'setup' }) {
+  const changeMode = mode === 'change';
+  const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
@@ -73,7 +80,7 @@ export default function AdminSetup({ user, onCompleted, onSignOut }) {
   const problems = useMemo(() => passwordProblems(password, { email: user?.email }), [password, user?.email]);
   const mismatch = confirm.length > 0 && confirm !== password;
 
-  useEffect(() => () => { setPassword(''); setConfirm(''); }, []);
+  useEffect(() => () => { setCurrent(''); setPassword(''); setConfirm(''); }, []);
 
   async function submit(e) {
     e.preventDefault();
@@ -82,12 +89,25 @@ export default function AdminSetup({ user, onCompleted, onSignOut }) {
     setNotice(null);
     if (problems.length) return setError(`Password needs ${problems.join(', ')}.`);
     if (password !== confirm) return setError('The two passwords do not match.');
+    if (changeMode && !current) return setError('Enter your current temporary password.');
+    if (changeMode && current === password) return setError('Choose a password different from the temporary one.');
     setBusy(true);
     try {
+      if (changeMode) {
+        // Re-verify the current password with Supabase Auth (no custom check).
+        const { error: curErr } = await supabase.auth.signInWithPassword({ email: user?.email, password: current });
+        if (curErr) throw new Error('Your current password is not correct.');
+      }
       const { error: pwErr } = await supabase.auth.updateUser({ password });
       if (pwErr) throw new Error(pwErr.message);
+      setCurrent('');
       setPassword('');
       setConfirm('');
+      if (changeMode) {
+        setNotice('Password changed. Continuing to authenticator setup… If this page stays, sign out and sign in again with the new password.');
+        await onCompleted?.();
+        return;
+      }
       let res;
       try {
         res = await completeAdminOnboarding();
@@ -117,14 +137,16 @@ export default function AdminSetup({ user, onCompleted, onSignOut }) {
             <ShieldCheck size={20} strokeWidth={1.6} aria-hidden />
           </div>
           <div>
-            <div className="eyebrow text-ember">Administrator setup · step 1 of 2</div>
-            <h1 className="serif text-3xl mt-1">Create your password</h1>
+            <div className="eyebrow text-ember">Administrator setup · step 1 of 3</div>
+            <h1 className="serif text-3xl mt-1">{changeMode ? 'Change your temporary password' : 'Create your password'}</h1>
           </div>
         </div>
 
         <p className="text-sm text-cream/65 mb-6">
-          Signed in as <span className="text-cream break-all">{user?.email}</span> through your one-time invitation link.
-          Choose a new password; next you will set up an authenticator app.
+          Signed in as <span className="text-cream break-all">{user?.email}</span>
+          {changeMode
+            ? ' with a temporary password. The Control Room stays locked until you replace it; next you will set up an authenticator app.'
+            : ' through your one-time invitation link. Choose a new password; next you will set up an authenticator app.'}
         </p>
 
         {done && notice ? (
@@ -135,6 +157,18 @@ export default function AdminSetup({ user, onCompleted, onSignOut }) {
           </div>
         ) : (
           <form onSubmit={submit} noValidate className="space-y-5">
+            {changeMode && (
+              <label className="block">
+                <span className="eyebrow text-cream/60">Current (temporary) password</span>
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={current}
+                  onChange={(e) => setCurrent(e.target.value)}
+                  className="mt-2 w-full bg-transparent border-b border-cream/20 focus:border-ember outline-none py-2 text-cream"
+                />
+              </label>
+            )}
             <label className="block">
               <span className="eyebrow text-cream/60">New password</span>
               <div className="mt-2 flex items-center gap-3">
@@ -172,11 +206,14 @@ export default function AdminSetup({ user, onCompleted, onSignOut }) {
             {error && (
               <div role="alert" className="text-sm text-ember flex gap-2"><AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden /> {error}</div>
             )}
+            {notice && !done && (
+              <div role="status" className="text-sm text-emerald-200 flex gap-2"><CheckCircle2 size={15} className="mt-0.5 shrink-0" aria-hidden /> {notice}</div>
+            )}
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <button
                 type="submit"
-                disabled={busy || problems.length > 0 || !confirm || mismatch}
+                disabled={busy || problems.length > 0 || !confirm || mismatch || (changeMode && !current)}
                 className="flex-1 min-w-[180px] inline-flex justify-center items-center gap-2 px-6 py-3 rounded-full bg-cream text-ink font-medium disabled:opacity-40 hover:bg-ember hover:text-cream transition-colors"
               >
                 {busy && <Loader2 size={15} className="animate-spin" aria-hidden />} Save password & continue

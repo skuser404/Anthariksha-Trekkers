@@ -1,40 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Instagram, Youtube, Facebook, Linkedin, Phone, Mail, Globe, MessageCircle, MapPin, Twitter } from 'lucide-react';
-import { supabase, supabaseEnabled } from '../../../lib/supabase.js';
+import { Phone, MessageCircle } from 'lucide-react';
 import TermsModal from '../../../components/TermsModal.jsx';
 import { openCookieSettings } from '../../../lib/consent.js';
 import { useSiteSettings } from '../../../lib/cms.js';
+import { useSocialLinks } from '../../../lib/useSocialLinks.js';
+import { socialIcon } from '../../../lib/socialIcons.js';
 import BrandLogo from '../header/BrandLogo.jsx';
 import { NAV_LINKS, CONTACT } from '../header/navConfig.js';
 import { CATEGORIES } from '../search/categoryConfig.js';
 import { Container } from '../../../design/primitives.jsx';
 
-const ICONS = { instagram: Instagram, youtube: Youtube, whatsapp: MessageCircle, facebook: Facebook, linkedin: Linkedin, twitter: Twitter, phone: Phone, email: Mail, google: MapPin, website: Globe };
-
-// Same static fallback as the original footer; admin edits in `social_links` win.
-const STATIC_LINKS = [
-  { platform: 'instagram', label: 'Instagram', url: CONTACT.instagram, handle: '@anthariksha_trekkers' },
-  { platform: 'whatsapp', label: 'WhatsApp', url: CONTACT.whatsapp, handle: CONTACT.phoneDisplay },
-  { platform: 'phone', label: 'Phone', url: CONTACT.phoneHref, handle: CONTACT.phoneDisplay },
-  { platform: 'google', label: 'Google Business', url: 'https://share.google/ufuKbaOOrvE3GrxJg', handle: 'Anthariksha Trekkers' }
-];
-
-function useSocialLinks() {
-  const [links, setLinks] = useState(STATIC_LINKS);
-  useEffect(() => {
-    if (!supabaseEnabled) return;
-    let cancelled = false;
-    supabase
-      .from('social_links')
-      .select('platform, label, url, handle, is_active, display_order')
-      .eq('is_active', true)
-      .order('display_order', { ascending: true })
-      .then(({ data, error }) => { if (!cancelled && !error && data?.length) setLinks(data); });
-    return () => { cancelled = true; };
-  }, []);
-  return links;
-}
+// Social links come from one source of truth (lib/useSocialLinks.js → public.social_links).
 
 export default function MainFooter() {
   const links = useSocialLinks();
@@ -90,11 +67,11 @@ export default function MainFooter() {
             <div className={heading}>Get in touch</div>
             <ul className="space-y-2.5">
               {links.map((l) => {
-                const Icon = ICONS[l.platform] || Globe;
-                const external = l.url.startsWith('http');
+                const Icon = socialIcon(l.icon);
+                const external = l.external;
                 return (
                   <li key={l.platform + l.url}>
-                    <a href={l.url} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined} className={`${link} inline-flex items-center gap-2.5`}>
+                    <a href={l.url} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined} className={`${link} inline-flex items-center gap-2.5`} data-testid="footer-social-link">
                       <Icon size={16} className="text-mountain-100" aria-hidden /> {l.handle || l.label}
                     </a>
                   </li>
@@ -108,7 +85,7 @@ export default function MainFooter() {
           <nav aria-label="Legal and privacy policies" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-white/80">
             <Link to="/privacy-policy" className="hover:text-white underline-offset-4 hover:underline">Privacy Policy</Link>
             <Link to="/terms-and-conditions" className="hover:text-white underline-offset-4 hover:underline">Terms &amp; Conditions</Link>
-            <Link to="/refund-policy" className="hover:text-white underline-offset-4 hover:underline">Refund Policy</Link>
+            <Link to="/cancellation-refund-policy" className="hover:text-white underline-offset-4 hover:underline">Cancellation &amp; Refund Policy</Link>
             <Link to="/cookie-policy" className="hover:text-white underline-offset-4 hover:underline">Cookie Policy</Link>
             <Link to="/data-protection" className="hover:text-white underline-offset-4 hover:underline">Data Protection</Link>
             <Link to="/subprocessors" className="hover:text-white underline-offset-4 hover:underline">Subprocessors</Link>

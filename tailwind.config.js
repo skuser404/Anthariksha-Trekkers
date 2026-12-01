@@ -24,14 +24,17 @@ export default {
         ink: '#14191A',
         ember: { DEFAULT: '#D2772E', 600: '#A9561A', 50: '#FBF1E8' },
 
-        // ── Brand palette (backed by Theme Studio CSS vars with deterministic fallbacks)
-        forest: { 950: '#0C1813', 900: 'var(--anth-forest-900, #14251E)', 800: '#1C3329', 700: '#264536' },
+        // ── Brand palette — Theme Studio design tokens (src/lib/themeCore.js → themeCssVariables).
+        // Fallbacks equal the Forest Standard values. Shades written as rgb(var(--anth-c-*) / <alpha-value>)
+        // keep opacity modifiers (bg-forest-950/45) working; the four base vars stay plain var() so the
+        // default site renders exactly as before.
+        forest: { 950: 'rgb(var(--anth-c-forest-950, 12 24 19) / <alpha-value>)', 900: 'var(--anth-forest-900, #14251E)', 800: 'rgb(var(--anth-c-forest-800, 28 51 41) / <alpha-value>)', 700: 'rgb(var(--anth-c-forest-700, 38 69 54) / <alpha-value>)' },
         charcoal: '#18201D',
-        mountain: { 700: '#284A37', 600: 'var(--anth-mountain-600, #315B43)', 500: '#3D6E52', 100: '#E2EBE4', 50: '#EAF0E9' },
+        mountain: { 700: 'rgb(var(--anth-c-mountain-700, 40 74 55) / <alpha-value>)', 600: 'var(--anth-mountain-600, #315B43)', 500: 'rgb(var(--anth-c-mountain-500, 61 110 82) / <alpha-value>)', 100: 'rgb(var(--anth-c-mountain-100, 226 235 228) / <alpha-value>)', 50: 'rgb(var(--anth-c-mountain-50, 234 240 233) / <alpha-value>)' },
         sky: { 700: '#1A6F8E', 500: '#279CC5', 100: '#E1F1F7', 50: '#F0F8FB' },
-        sand: { 50: '#FAF6EE', 100: 'var(--anth-sand-100, #F1E9D8)', 200: '#E6DAC1' },
+        sand: { 50: 'rgb(var(--anth-c-sand-50, 250 246 238) / <alpha-value>)', 100: 'var(--anth-sand-100, #F1E9D8)', 200: 'rgb(var(--anth-c-sand-200, 230 218 193) / <alpha-value>)' },
         mist: { DEFAULT: '#E7E4DD', 50: 'var(--anth-mist-50, #F7F8F5)' },
-        surface: { green: '#EAF0E9', stone: '#E7E9E3' },
+        surface: { green: 'rgb(var(--anth-c-surface-green, 234 240 233) / <alpha-value>)', stone: '#E7E9E3' },
         line: { DEFAULT: '#DCE3DC', field: '#87938A' },
         muted: { DEFAULT: '#66736A', strong: '#56625A' },
         slate: { 500: '#5B6660', 300: '#A9B2AC', 200: '#D9DED9' },

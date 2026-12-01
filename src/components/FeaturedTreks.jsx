@@ -14,6 +14,7 @@ import TrekReviews from './reviews/TrekReviews.jsx';
 import GroupPicturesGallery from './GroupPicturesGallery.jsx';
 
 import { TREKS as treks } from '../data/trekCatalog.js';
+import { useContactChannels } from '../lib/cms.js';
 
 const lockBackgroundScroll = (locked) => {
   if (typeof window === 'undefined') return;
@@ -355,6 +356,7 @@ function Meta({ icon: Icon, label, value }) {
 }
 
 export function TrekModal({ trek, onClose }) {
+  const { phoneHref } = useContactChannels();
   const dialogRef = useRef(null);
   const closeBtnRef = useRef(null);
   const onCloseRef = useRef(onClose);
@@ -649,7 +651,7 @@ export function TrekModal({ trek, onClose }) {
           <TrekReviews trekId={trek.id} trekName={trek.name} />
           <GroupPicturesGallery trekId={trek.id} trekNames={{ [trek.id]: trek.name }} title={`Group pictures · ${trek.name}`} />
           <NearbyExplore trekId={trek.id} />
-          <TrekGuidelines />
+          <TrekGuidelines trekId={trek.id} trekName={trek.name} />
 
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -674,7 +676,7 @@ export function TrekModal({ trek, onClose }) {
                 Book Now <span className="arrow">→</span>
               </button>
               <a
-                href="tel:+919902704361"
+                href={phoneHref || "/contact"}
                 className="btn btn-secondary btn-lg"
               >
                 Call Team

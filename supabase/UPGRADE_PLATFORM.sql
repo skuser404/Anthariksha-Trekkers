@@ -25,9 +25,13 @@ drop policy if exists cats_public_read on public.trip_categories;
 create policy cats_public_read on public.trip_categories
   for select using (is_active = true);
 
-drop policy if exists cats_admin_all on public.trip_categories;
-create policy cats_admin_all on public.trip_categories
-  for all using (public.is_admin()) with check (public.is_admin());
+do $guard$
+begin
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists cats_admin_all on public.trip_categories';
+    execute 'create policy cats_admin_all on public.trip_categories for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 insert into public.trip_categories (cat_key, label, emoji, display_order)
 select v.* from (values
@@ -79,9 +83,13 @@ drop policy if exists plan_anon_insert on public.planning_requests;
 create policy plan_anon_insert on public.planning_requests
   for insert with check (true);
 
-drop policy if exists plan_admin_all on public.planning_requests;
-create policy plan_admin_all on public.planning_requests
-  for all using (public.is_admin()) with check (public.is_admin());
+do $guard$
+begin
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists plan_admin_all on public.planning_requests';
+    execute 'create policy plan_admin_all on public.planning_requests for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 create index if not exists plan_status_created_idx on public.planning_requests (status, created_at desc);
 
@@ -105,9 +113,13 @@ drop policy if exists contact_anon_insert on public.contact_messages;
 create policy contact_anon_insert on public.contact_messages
   for insert with check (true);
 
-drop policy if exists contact_admin_all on public.contact_messages;
-create policy contact_admin_all on public.contact_messages
-  for all using (public.is_admin()) with check (public.is_admin());
+do $guard$
+begin
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists contact_admin_all on public.contact_messages';
+    execute 'create policy contact_admin_all on public.contact_messages for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 create index if not exists contact_status_created_idx on public.contact_messages (status, created_at desc);
 

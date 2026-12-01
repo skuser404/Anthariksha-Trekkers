@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Sparkles, MessageCircle, CheckCircle2, AlertCircle, ClipboardList, MessagesSquare, BadgeCheck } from 'lucide-react';
 import { FormField, FormInput, FormSelect, FormTextarea, FieldGroup } from '../design/forms.jsx';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
 import { takePlannerPrefill } from '../lib/plannerHandoff.js';
+import { useContactChannels } from '../lib/cms.js';
 
-const WA_PHONE = '919902704361';
+// WhatsApp number comes from Website CMS → Site settings (useContactChannels).
 const EMPTY = {
   category: '', destination: '', start_date: '', end_date: '', people: '',
   budget: '', food_pref: '', stay_type: '', transport: '', activities: '',
@@ -13,6 +15,8 @@ const EMPTY = {
 };
 
 export default function PlanTrip() {
+  const { waNumber: WA_PHONE, phoneDisplay } = useContactChannels();
+  const waLabel = phoneDisplay ? ` (${phoneDisplay})` : '';
   const [form, setForm] = useState(EMPTY);
   const [flash, setFlash] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -77,13 +81,13 @@ export default function PlanTrip() {
     // Only confirm "received" when the request was actually stored.
     if (!supabaseEnabled) {
       setBusy(false);
-      return setErr('Online requests are unavailable right now. Please message us on WhatsApp (+91 99027 04361) and we will plan it with you.');
+      return setErr(`Online requests are unavailable right now. Please message us on WhatsApp${waLabel} and we will plan it with you.`);
     }
     const { error } = await supabase.from('planning_requests').insert(row);
     setBusy(false);
     if (error) {
       console.warn('[plan] save failed:', error.message);
-      return setErr('We could not save your request. Please try again, or message us on WhatsApp (+91 99027 04361).');
+      return setErr(`We could not save your request. Please try again, or message us on WhatsApp${waLabel}.`);
     }
     setDone(true);
   }
@@ -99,7 +103,7 @@ export default function PlanTrip() {
       form.people && `People: ${form.people}`,
       form.budget && `Budget: ${form.budget}`
     ].filter(Boolean);
-    window.open(`https://wa.me/${WA_PHONE}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener');
+    window.open(`https://wa.me/${WA_PHONE || ''}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener');
   }
 
   const set = (k) => (e) => {
@@ -268,6 +272,10 @@ export default function PlanTrip() {
                   </button>
                   <p className="text-[12.5px] text-muted">
                     No payment now. Your request goes straight to our team — we reply with itinerary, dates, and pricing (with-food / without-food options).
+                  </p>
+                  <p className="text-[12.5px] text-muted">
+                    We use these details only to plan and reply to your trip request. See our{' '}
+                    <Link to="/privacy-policy" className="font-semibold text-sky-700 hover:underline">Privacy Policy</Link>.
                   </p>
                 </div>
               </form>

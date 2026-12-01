@@ -22,24 +22,8 @@
 create extension if not exists pgcrypto;
 
 -- ============================================================
--- ADMIN CHECK — SECURITY DEFINER (bypasses RLS, no recursion)
--- ============================================================
-create or replace function public.is_admin()
-returns boolean
-language sql stable security definer
-set search_path = public
-as $$
-  select exists (
-    select 1 from public.profiles
-    where id = auth.uid() and role = 'admin'
-  );
-$$;
-
-revoke all on function public.is_admin() from public;
-grant execute on function public.is_admin() to anon, authenticated;
-
--- ============================================================
 -- PROFILES (auth-linked, role gate for admin)
+-- Must exist before `public.is_admin()` (`language sql` checks relations at creation time)
 -- ============================================================
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
@@ -50,14 +34,54 @@ create table if not exists public.profiles (
 
 alter table public.profiles enable row level security;
 
--- Auto-create a profile when a new auth user signs up
-create or replace function public.handle_new_user()
-returns trigger language plpgsql security definer set search_path = public as $$
+-- ============================================================
+-- ADMIN CHECK — SECURITY DEFINER (bypasses RLS, no recursion)
+-- Stage 3+ hardens is_admin() with account_status checks and removes anon execute;
+-- Stage 6 replaces it with admin_role_assignments RBAC. Guard against legacy regression.
+-- ============================================================
+do $guard$
 begin
-  insert into public.profiles (id, email) values (new.id, new.email)
-  on conflict (id) do nothing;
-  return new;
-end; $$;
+  if to_regclass('public.admin_role_assignments') is null
+     and not exists (
+       select 1 from information_schema.columns
+       where table_schema = 'public' and table_name = 'profiles' and column_name = 'account_status'
+     ) then
+    execute $sql$
+      create or replace function public.is_admin()
+      returns boolean
+      language sql stable security definer
+      set search_path = public, pg_catalog, pg_temp
+      as $fn$
+        select exists (
+          select 1 from public.profiles
+          where id = auth.uid() and role = 'admin'
+        );
+      $fn$;
+    $sql$;
+    revoke all on function public.is_admin() from public, anon;
+    grant execute on function public.is_admin() to authenticated;
+  end if;
+end $guard$;
+
+-- Auto-create a profile when a new auth user signs up (Stage 3+ manages extended profile fields)
+do $guard$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'profiles' and column_name = 'auth_provider'
+  ) then
+    execute $sql$
+      create or replace function public.handle_new_user()
+      returns trigger language plpgsql security definer set search_path = public, pg_catalog, pg_temp as $fn$
+      begin
+        insert into public.profiles (id, email) values (new.id, new.email)
+        on conflict (id) do nothing;
+        return new;
+      end; $fn$;
+    $sql$;
+    revoke all on function public.handle_new_user() from public, anon, authenticated;
+  end if;
+end $guard$;
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
@@ -68,9 +92,16 @@ drop policy if exists profiles_self_read on public.profiles;
 create policy profiles_self_read on public.profiles
   for select using (auth.uid() = id);
 
-drop policy if exists profiles_admin_read on public.profiles;
-create policy profiles_admin_read on public.profiles
-  for select using (public.is_admin());
+do $guard$
+begin
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists profiles_admin_read on public.profiles';
+    execute $sql$
+      create policy profiles_admin_read on public.profiles
+        for select using (public.is_admin());
+    $sql$;
+  end if;
+end $guard$;
 
 -- ============================================================
 -- TREKS (public read, admin write) — includes v4 is_open + v8 offer_price
@@ -108,13 +139,20 @@ comment on column public.treks.offer_price is
 
 alter table public.treks enable row level security;
 
-drop policy if exists treks_public_read on public.treks;
-create policy treks_public_read on public.treks
-  for select using (is_active = true);
-
-drop policy if exists treks_admin_all on public.treks;
-create policy treks_admin_all on public.treks
-  for all using (public.is_admin()) with check (public.is_admin());
+do $guard$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'treks' and column_name = 'publication_status'
+  ) then
+    execute 'drop policy if exists treks_public_read on public.treks';
+    execute 'create policy treks_public_read on public.treks for select using (is_active = true)';
+  end if;
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists treks_admin_all on public.treks';
+    execute 'create policy treks_admin_all on public.treks for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 -- ============================================================
 -- BOOKINGS (anonymous insert, admin read/manage)
@@ -135,13 +173,23 @@ create table if not exists public.bookings (
 
 alter table public.bookings enable row level security;
 
-drop policy if exists bookings_anon_insert on public.bookings;
-create policy bookings_anon_insert on public.bookings
-  for insert with check (true);
-
-drop policy if exists bookings_admin_all on public.bookings;
-create policy bookings_admin_all on public.bookings
-  for all using (public.is_admin()) with check (public.is_admin());
+-- Stage 3+ replaces direct anonymous table inserts with submit_booking_with_coupon RPC;
+-- Stage 6 replaces bookings_admin_all with scoped policies.
+do $guard$
+begin
+  if to_regclass('public.coupons') is null
+     and not exists (
+       select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and p.proname = 'submit_booking_with_coupon'
+     ) then
+    execute 'drop policy if exists bookings_anon_insert on public.bookings';
+    execute 'create policy bookings_anon_insert on public.bookings for insert with check (true)';
+  end if;
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists bookings_admin_all on public.bookings';
+    execute 'create policy bookings_admin_all on public.bookings for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 -- ============================================================
 -- AUDIT LOG (admin actions)
@@ -158,9 +206,13 @@ create table if not exists public.audit_log (
 
 alter table public.audit_log enable row level security;
 
-drop policy if exists audit_admin_read on public.audit_log;
-create policy audit_admin_read on public.audit_log
-  for select using (public.is_admin());
+do $guard$
+begin
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists audit_admin_read on public.audit_log';
+    execute 'create policy audit_admin_read on public.audit_log for select using (public.is_admin())';
+  end if;
+end $guard$;
 
 drop policy if exists audit_admin_insert on public.audit_log;
 create policy audit_admin_insert on public.audit_log
@@ -198,9 +250,13 @@ drop policy if exists gallery_public_read on public.gallery_images;
 create policy gallery_public_read on public.gallery_images
   for select using (is_active = true);
 
-drop policy if exists gallery_admin_all on public.gallery_images;
-create policy gallery_admin_all on public.gallery_images
-  for all using (public.is_admin()) with check (public.is_admin());
+do $guard$
+begin
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists gallery_admin_all on public.gallery_images';
+    execute 'create policy gallery_admin_all on public.gallery_images for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 -- ============================================================
 -- NEARBY PLACES (Explore Around)
@@ -224,9 +280,13 @@ drop policy if exists nearby_public_read on public.nearby_places;
 create policy nearby_public_read on public.nearby_places
   for select using (is_active = true);
 
-drop policy if exists nearby_admin_all on public.nearby_places;
-create policy nearby_admin_all on public.nearby_places
-  for all using (public.is_admin()) with check (public.is_admin());
+do $guard$
+begin
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists nearby_admin_all on public.nearby_places';
+    execute 'create policy nearby_admin_all on public.nearby_places for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 -- ============================================================
 -- TESTIMONIALS
@@ -245,13 +305,20 @@ create table if not exists public.testimonials (
 
 alter table public.testimonials enable row level security;
 
-drop policy if exists testimonials_public_read on public.testimonials;
-create policy testimonials_public_read on public.testimonials
-  for select using (is_published = true);
-
-drop policy if exists testimonials_admin_all on public.testimonials;
-create policy testimonials_admin_all on public.testimonials
-  for all using (public.is_admin()) with check (public.is_admin());
+do $guard$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'testimonials' and column_name = 'moderation_status'
+  ) then
+    execute 'drop policy if exists testimonials_public_read on public.testimonials';
+    execute 'create policy testimonials_public_read on public.testimonials for select using (is_published = true)';
+  end if;
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists testimonials_admin_all on public.testimonials';
+    execute 'create policy testimonials_admin_all on public.testimonials for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 -- ============================================================
 -- HOMEPAGE SETTINGS (singleton)
@@ -285,9 +352,13 @@ drop policy if exists homepage_public_read on public.homepage_settings;
 create policy homepage_public_read on public.homepage_settings
   for select using (true);
 
-drop policy if exists homepage_admin_write on public.homepage_settings;
-create policy homepage_admin_write on public.homepage_settings
-  for all using (public.is_admin()) with check (public.is_admin());
+do $guard$
+begin
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists homepage_admin_write on public.homepage_settings';
+    execute 'create policy homepage_admin_write on public.homepage_settings for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 -- ============================================================
 -- BATCHES (upcoming departures)
@@ -311,9 +382,13 @@ drop policy if exists batches_public_read on public.batches;
 create policy batches_public_read on public.batches
   for select using (is_active = true and start_date >= current_date - interval '1 day');
 
-drop policy if exists batches_admin_all on public.batches;
-create policy batches_admin_all on public.batches
-  for all using (public.is_admin()) with check (public.is_admin());
+do $guard$
+begin
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists batches_admin_all on public.batches';
+    execute 'create policy batches_admin_all on public.batches for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 create index if not exists batches_active_start_idx on public.batches (is_active, start_date);
 create index if not exists batches_trek_idx on public.batches (trek_id);
@@ -349,9 +424,13 @@ drop policy if exists park_info_public_read on public.park_info;
 create policy park_info_public_read on public.park_info
   for select using (true);
 
-drop policy if exists park_info_admin_write on public.park_info;
-create policy park_info_admin_write on public.park_info
-  for all using (public.is_admin()) with check (public.is_admin());
+do $guard$
+begin
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists park_info_admin_write on public.park_info';
+    execute 'create policy park_info_admin_write on public.park_info for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 -- ============================================================
 -- PARK TRAILS
@@ -384,9 +463,13 @@ drop policy if exists park_trails_public_read on public.park_trails;
 create policy park_trails_public_read on public.park_trails
   for select using (is_active = true);
 
-drop policy if exists park_trails_admin_all on public.park_trails;
-create policy park_trails_admin_all on public.park_trails
-  for all using (public.is_admin()) with check (public.is_admin());
+do $guard$
+begin
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists park_trails_admin_all on public.park_trails';
+    execute 'create policy park_trails_admin_all on public.park_trails for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 create index if not exists park_trails_active_order_idx on public.park_trails (is_active, display_order);
 create index if not exists park_trails_tags_idx on public.park_trails using gin (tags);
@@ -412,9 +495,13 @@ drop policy if exists park_wildlife_public_read on public.park_wildlife;
 create policy park_wildlife_public_read on public.park_wildlife
   for select using (is_active = true);
 
-drop policy if exists park_wildlife_admin_all on public.park_wildlife;
-create policy park_wildlife_admin_all on public.park_wildlife
-  for all using (public.is_admin()) with check (public.is_admin());
+do $guard$
+begin
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists park_wildlife_admin_all on public.park_wildlife';
+    execute 'create policy park_wildlife_admin_all on public.park_wildlife for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 create index if not exists park_wildlife_category_idx on public.park_wildlife (category, display_order) where is_active = true;
 
@@ -450,9 +537,13 @@ create policy ann_public_read on public.announcements
     and (ends_at is null or ends_at >= now())
   );
 
-drop policy if exists ann_admin_all on public.announcements;
-create policy ann_admin_all on public.announcements
-  for all using (public.is_admin()) with check (public.is_admin());
+do $guard$
+begin
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists ann_admin_all on public.announcements';
+    execute 'create policy ann_admin_all on public.announcements for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 create index if not exists ann_active_idx on public.announcements (is_active, display_order);
 
@@ -476,9 +567,13 @@ drop policy if exists social_public_read on public.social_links;
 create policy social_public_read on public.social_links
   for select using (is_active = true);
 
-drop policy if exists social_admin_all on public.social_links;
-create policy social_admin_all on public.social_links
-  for all using (public.is_admin()) with check (public.is_admin());
+do $guard$
+begin
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists social_admin_all on public.social_links';
+    execute 'create policy social_admin_all on public.social_links for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 -- ============================================================
 -- TERMS / POLICY DOCUMENTS
@@ -498,9 +593,13 @@ drop policy if exists terms_public_read on public.terms_documents;
 create policy terms_public_read on public.terms_documents
   for select using (is_published = true);
 
-drop policy if exists terms_admin_all on public.terms_documents;
-create policy terms_admin_all on public.terms_documents
-  for all using (public.is_admin()) with check (public.is_admin());
+do $guard$
+begin
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists terms_admin_all on public.terms_documents';
+    execute 'create policy terms_admin_all on public.terms_documents for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 -- ============================================================
 -- TREK GUIDELINES (singleton)
@@ -520,9 +619,13 @@ drop policy if exists trek_guidelines_public_read on public.trek_guidelines;
 create policy trek_guidelines_public_read on public.trek_guidelines
   for select using (true);
 
-drop policy if exists trek_guidelines_admin_write on public.trek_guidelines;
-create policy trek_guidelines_admin_write on public.trek_guidelines
-  for all using (public.is_admin()) with check (public.is_admin());
+do $guard$
+begin
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists trek_guidelines_admin_write on public.trek_guidelines';
+    execute 'create policy trek_guidelines_admin_write on public.trek_guidelines for all using (public.is_admin()) with check (public.is_admin())';
+  end if;
+end $guard$;
 
 -- ============================================================
 -- STORAGE BUCKETS — images only; public read, admin write
@@ -545,26 +648,28 @@ begin
       bucket_id in ('trek-images', 'gallery-images', 'hero-images')
     )$p$;
 
-  execute 'drop policy if exists "Admin images write" on storage.objects';
-  execute $p$create policy "Admin images write" on storage.objects
-    for insert with check (
-      bucket_id in ('trek-images', 'gallery-images', 'hero-images')
-      and public.is_admin()
-    )$p$;
+  if to_regclass('public.admin_role_assignments') is null then
+    execute 'drop policy if exists "Admin images write" on storage.objects';
+    execute $p$create policy "Admin images write" on storage.objects
+      for insert with check (
+        bucket_id in ('trek-images', 'gallery-images', 'hero-images')
+        and public.is_admin()
+      )$p$;
 
-  execute 'drop policy if exists "Admin images update" on storage.objects';
-  execute $p$create policy "Admin images update" on storage.objects
-    for update using (
-      bucket_id in ('trek-images', 'gallery-images', 'hero-images')
-      and public.is_admin()
-    )$p$;
+    execute 'drop policy if exists "Admin images update" on storage.objects';
+    execute $p$create policy "Admin images update" on storage.objects
+      for update using (
+        bucket_id in ('trek-images', 'gallery-images', 'hero-images')
+        and public.is_admin()
+      )$p$;
 
-  execute 'drop policy if exists "Admin images delete" on storage.objects';
-  execute $p$create policy "Admin images delete" on storage.objects
-    for delete using (
-      bucket_id in ('trek-images', 'gallery-images', 'hero-images')
-      and public.is_admin()
-    )$p$;
+    execute 'drop policy if exists "Admin images delete" on storage.objects';
+    execute $p$create policy "Admin images delete" on storage.objects
+      for delete using (
+        bucket_id in ('trek-images', 'gallery-images', 'hero-images')
+        and public.is_admin()
+      )$p$;
+  end if;
 exception when insufficient_privilege then
   raise notice 'Skipped storage buckets/policies (no permission from SQL editor) — configure them in Storage UI.';
 end $$;

@@ -8,6 +8,17 @@
   --anth-mountain-600: #315B43;
   --anth-mist-50: #F7F8F5;
   --anth-sand-100: #F1E9D8;
+  /* Theme Studio derived shades as "R G B" triplets (Forest Standard values). */
+  --anth-c-forest-950: 12 24 19;
+  --anth-c-forest-800: 28 51 41;
+  --anth-c-forest-700: 38 69 54;
+  --anth-c-mountain-700: 40 74 55;
+  --anth-c-mountain-500: 61 110 82;
+  --anth-c-mountain-100: 226 235 228;
+  --anth-c-mountain-50: 234 240 233;
+  --anth-c-surface-green: 234 240 233;
+  --anth-c-sand-50: 250 246 238;
+  --anth-c-sand-200: 230 218 193;
 }
 
 * {
@@ -64,8 +75,8 @@ body.public-site {
   color: #18201D;
   color-scheme: light;
 }
-body.public-site ::selection { background: #315B43; color: #FFFFFF; }
-body.public-site ::-webkit-scrollbar-track { background: #EAF0E9; }
+body.public-site ::selection { background: var(--anth-mountain-600, #315B43); color: #FFFFFF; }
+body.public-site ::-webkit-scrollbar-track { background: rgb(var(--anth-c-surface-green, 234 240 233)); }
 body.public-site ::-webkit-scrollbar-thumb { background: #87938A; }
 
 @layer components {
@@ -195,7 +206,7 @@ html.lenis, html.lenis body { height: auto; }
   content: '';
   position: absolute;
   inset: 0;
-  background: #14251E; /* forest — was ember orange */
+  background: var(--anth-forest-900, #14251E); /* forest — follows Theme Studio */
   transform: translateY(101%);
   transition: transform 0.5s cubic-bezier(.7,.0,.2,1);
   z-index: -1;
@@ -203,7 +214,7 @@ html.lenis, html.lenis body { height: auto; }
 }
 
 .btn-pill:hover::before { transform: translateY(0); }
-.btn-pill:hover { color: #FFFFFF; border-color: #14251E; }
+.btn-pill:hover { color: #FFFFFF; border-color: var(--anth-forest-900, #14251E); }
 .btn-pill .arrow { transition: transform 0.3s ease; }
 .btn-pill:hover .arrow { transform: translateX(4px); }
 

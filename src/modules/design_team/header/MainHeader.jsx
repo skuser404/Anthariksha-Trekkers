@@ -7,6 +7,8 @@ import ProfileMenu from './ProfileMenu.jsx';
 import { NAV_LINKS, CONTACT } from './navConfig.js';
 import { useWishlist } from '../../../lib/wishlist.js';
 import { useSession, signOut, displayName } from '../../../lib/auth.js';
+import { useSocialLinks } from '../../../lib/useSocialLinks.js';
+import { findSocialLink } from '../../../lib/socialLinks.js';
 
 /**
  * Site header — one solid white surface on every route (72px).
@@ -111,6 +113,8 @@ export default function MainHeader() {
 }
 
 function MobileNavDrawer({ onClose, user, count }) {
+  // Instagram tile follows the admin Social Media editor (hidden when disabled there).
+  const instagramHref = findSocialLink(useSocialLinks(), 'instagram')?.url || null;
   const closeRef = useRef(null);
   const panelRef = useRef(null);
   const { pathname } = useLocation();
@@ -224,7 +228,7 @@ function MobileNavDrawer({ onClose, user, count }) {
           <div className="grid grid-cols-3 gap-2">
             <a href={CONTACT.phoneHref} className={tile}><Phone size={17} aria-hidden /> Call</a>
             <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" className={tile}><MessageCircle size={17} aria-hidden /> WhatsApp</a>
-            <a href={CONTACT.instagram} target="_blank" rel="noopener noreferrer" className={tile}><Instagram size={17} aria-hidden /> Instagram</a>
+            {instagramHref && <a href={instagramHref} target="_blank" rel="noopener noreferrer" className={tile}><Instagram size={17} aria-hidden /> Instagram</a>}
           </div>
         </div>
       </motion.div>

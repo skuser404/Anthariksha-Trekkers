@@ -98,10 +98,15 @@ function AddFactor({ onDone, onCancel }) {
   );
 }
 
-function RecoveryCodes({ remaining, onGenerated }) {
+/**
+ * mandatory: first-sign-in mode — the panel cannot be closed until codes were
+ * generated and the admin confirms they saved them (then onSaved runs).
+ */
+export function RecoveryCodes({ remaining, onGenerated, mandatory = false, onSaved }) {
   const { requestStepUp } = useAdminControl();
   const [codes, setCodes] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
 
   // Codes exist only in memory while this panel is open.
   useEffect(() => () => setCodes(null), []);
@@ -111,7 +116,8 @@ function RecoveryCodes({ remaining, onGenerated }) {
     await withStepUp(requestStepUp, 'mfa_recovery_codes', async () => {
       const res = await generateRecoveryCodes();
       setCodes(Array.isArray(res?.codes) ? res.codes : []);
-      onGenerated();
+      setConfirmed(false);
+      onGenerated?.();
     }, toast);
     setBusy(false);
   }
@@ -136,21 +142,32 @@ function RecoveryCodes({ remaining, onGenerated }) {
         Ten one-time codes for when your authenticator is lost. Using one removes your current authenticator and forces a new
         enrollment. Only a hash is stored; the codes are shown once. Generating a new set invalidates the old one.
       </p>
-      <div className="flex flex-wrap items-center gap-3">
-        <span className={`text-sm ${remaining > 0 ? 'text-cream/80' : 'text-amber-200'}`}>{remaining ?? '—'} unused code{remaining === 1 ? '' : 's'}</span>
-        <Button onClick={generate} loading={busy} disabled={busy}><KeyRound size={14} aria-hidden /> {remaining > 0 ? 'Regenerate codes' : 'Generate codes'}</Button>
-      </div>
+      {!(mandatory && codes) && (
+        <div className="flex flex-wrap items-center gap-3">
+          <span className={`text-sm ${remaining > 0 ? 'text-cream/80' : 'text-amber-200'}`}>{remaining ?? '—'} unused code{remaining === 1 ? '' : 's'}</span>
+          <Button onClick={generate} loading={busy} disabled={busy}><KeyRound size={14} aria-hidden /> {remaining > 0 ? 'Regenerate codes' : 'Generate codes'}</Button>
+        </div>
+      )}
       {codes && (
         <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4 space-y-3">
-          <p className="text-xs text-amber-100">Save these now. They will not be shown again.</p>
+          <p className="text-xs text-amber-100">Save these now — in a password manager or printed and locked away. They will not be shown again.</p>
           <ul className="grid grid-cols-2 gap-2 font-mono text-sm tracking-[0.15em] text-cream">
             {codes.map((c) => <li key={c}>{c}</li>)}
           </ul>
           <div className="flex flex-wrap gap-2">
             <Button variant="ghost" onClick={copy}><Copy size={13} aria-hidden /> Copy</Button>
             <Button variant="ghost" onClick={download}><Download size={13} aria-hidden /> Download .txt</Button>
-            <Button variant="ghost" onClick={() => setCodes(null)}>I saved them</Button>
+            {!mandatory && <Button variant="ghost" onClick={() => setCodes(null)}>I saved them</Button>}
           </div>
+          {mandatory && (
+            <div className="space-y-3 pt-1">
+              <label className="flex items-start gap-2 text-xs text-cream/80">
+                <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-0.5" />
+                I have stored these codes somewhere safe and understand they will not be shown again.
+              </label>
+              <Button onClick={() => { setCodes(null); onSaved?.(); }} disabled={!confirmed}>Continue to the Control Room</Button>
+            </div>
+          )}
         </div>
       )}
     </Section>

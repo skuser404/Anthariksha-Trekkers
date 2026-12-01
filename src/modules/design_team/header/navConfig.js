@@ -1,4 +1,5 @@
 import { Home, Compass, MapPin, Mountain, BadgePercent, Users, Phone } from 'lucide-react';
+import { DEFAULT_SITE_SETTINGS, contactChannels } from '../../../lib/cms.js';
 
 /** Primary navigation. Every entry is a real route (see app/AppRouter.jsx). */
 export const NAV_LINKS = [
@@ -11,9 +12,12 @@ export const NAV_LINKS = [
   { to: '/contact', label: 'Contact', icon: Phone }
 ];
 
+// Static fallback derived from the one default in lib/cms.js. Inside components,
+// prefer useContactChannels() so Website CMS → Site settings edits apply.
+const DEFAULT_CHANNELS = contactChannels(DEFAULT_SITE_SETTINGS);
 export const CONTACT = {
-  phoneDisplay: '+91 99027 04361',
-  phoneHref: 'tel:+919902704361',
-  whatsapp: 'https://wa.me/919902704361',
-  instagram: 'https://www.instagram.com/anthariksha_trekkers/'
+  phoneDisplay: DEFAULT_CHANNELS.phoneDisplay,
+  phoneHref: DEFAULT_CHANNELS.phoneHref,
+  whatsapp: DEFAULT_CHANNELS.whatsappHref,
+  instagram: DEFAULT_CHANNELS.instagram
 };
