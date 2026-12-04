@@ -118,6 +118,30 @@ export default function DestinationDiscoveryPage() {
               {spot.label}
             </button>
           ))}
+          <Link
+            to="/tamil-nadu"
+            className="rounded-full bg-forest-900 px-3.5 py-1.5 text-[12.5px] font-bold text-white transition-colors hover:bg-forest-800 outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30"
+          >
+            Tamil Nadu Guide (36 Places) →
+          </Link>
+          <Link
+            to="/kerala"
+            className="rounded-full bg-mountain-600 px-3.5 py-1.5 text-[12.5px] font-bold text-white transition-colors hover:bg-forest-800 outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30"
+          >
+            Kerala Guide (28 Places) →
+          </Link>
+          <Link
+            to="/maharashtra"
+            className="rounded-full bg-sunset-600 px-3.5 py-1.5 text-[12.5px] font-bold text-white transition-colors hover:bg-forest-800 outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30"
+          >
+            Maharashtra Guide (30 Places) →
+          </Link>
+          <Link
+            to="/andhra-pradesh"
+            className="rounded-full bg-forest-700 px-3.5 py-1.5 text-[12.5px] font-bold text-white transition-colors hover:bg-forest-800 outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30"
+          >
+            Andhra Pradesh Guide (30 Places) →
+          </Link>
         </div>
       </PageHero>
 

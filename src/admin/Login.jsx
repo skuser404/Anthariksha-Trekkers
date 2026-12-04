@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { resetPassword, useAuthProviders } from '../lib/auth.js';
 import { SIGNOUT_REASON_KEY } from './adminSessionContext.jsx';
+import { describeAdminSignInError, signInDiagnostics } from './signInErrors.js';
 
 const RESET_KEY = 'anth-admin-reset-requested-at';
 const MAX_ATTEMPTS = 5;
@@ -35,6 +36,7 @@ export default function AdminLogin({ linkMessage = null }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState(null);
+  const [errHint, setErrHint] = useState(null);
   const [busy, setBusy] = useState(false);
   const [lockedUntil, setLockedUntil] = useState(0);
   const [resetBusy, setResetBusy] = useState(false);
@@ -48,6 +50,7 @@ export default function AdminLogin({ linkMessage = null }) {
   async function onSubmit(e) {
     e.preventDefault();
     setErr(null);
+    setErrHint(null);
 
     const store = readLockout();
     if (store.lockedUntil && store.lockedUntil > Date.now()) {
@@ -60,14 +63,13 @@ export default function AdminLogin({ linkMessage = null }) {
     setBusy(false);
 
     if (error) {
-      // Network / unreachable-backend failures aren't wrong passwords —
-      // show a clear message and don't count them toward the lockout.
-      const netFail =
-        error.name === 'AuthRetryableFetchError' ||
-        error.status === 0 ||
-        /fetch|network/i.test(error.message || '');
-      if (netFail) {
-        setErr('Cannot reach the server. Check your connection — or the Supabase project may be paused/deleted.');
+      // Only real credential rejections count toward the lockout; network,
+      // rate-limit and service errors get their own accurate message.
+      const info = describeAdminSignInError(error);
+      // Safe diagnostics only: kind, code, status, project — never email, password or tokens.
+      console.warn('[control-room] sign-in rejected', signInDiagnostics(error, info.kind, import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_APP_ENV));
+      if (!info.countsAsAttempt) {
+        setErr(info.message);
         return;
       }
       const attempts = (store.attempts || 0) + 1;
@@ -77,7 +79,8 @@ export default function AdminLogin({ linkMessage = null }) {
         setLockedUntil(next.lockedUntil);
         setErr(`Too many failed attempts. Locked for ${LOCKOUT_MINUTES} minutes.`);
       } else {
-        setErr(`${error.message}. (${MAX_ATTEMPTS - attempts} attempts left)`);
+        setErr(`${info.message} (${MAX_ATTEMPTS - attempts} attempts left)`);
+        setErrHint(info.hint || null);
       }
       writeLockout(next);
       return;
@@ -164,7 +167,8 @@ export default function AdminLogin({ linkMessage = null }) {
           className="mt-2 w-full bg-transparent border-b border-cream/20 focus:border-ember outline-none py-2 text-cream"
         />
 
-        {err && <div className="mt-6 text-sm text-ember">{err}</div>}
+        {err && <div role="alert" data-testid="admin-login-error" className="mt-6 text-sm text-ember">{err}</div>}
+        {err && errHint && <p data-testid="admin-login-hint" className="mt-2 text-xs text-cream/60">{errHint}</p>}
 
         <button
           type="submit"

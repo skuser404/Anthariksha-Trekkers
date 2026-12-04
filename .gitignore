@@ -56,6 +56,11 @@ credentials/
 private/
 *.secret
 *.credentials
+*.token
+*.auth
+*service-account*.json
+*credentials*.json
+.supabase/
 
 # Test and build artifacts
 coverage/
@@ -67,5 +72,10 @@ test-results/
 .env.*.local
 dist/
 supabase/.temp/
-database-management/07_EXECUTION_RESULTS/BASELINE/*.json
+database-management/07_EXECUTION_RESULTS/
+database-management/02_STAGE_MIGRATIONS/STAGE1/ORIGINAL_SOURCE__SETUP_ALL.sql
+ANTHARIKSHA_PRODUCTION_SQL/
+IMG-20251221-WA0049.jpg
 docs/enterprise/evidence/
+
+.vercel/

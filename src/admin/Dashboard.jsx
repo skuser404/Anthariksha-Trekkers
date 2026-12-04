@@ -26,6 +26,7 @@ import MessagesView from './editors/MessagesView.jsx';
 import PrivacyComplianceView from './editors/PrivacyComplianceView.jsx';
 import ReviewModerationView from './editors/ReviewModerationView.jsx';
 import GroupPicturesManager from './editors/GroupPicturesManager.jsx';
+import TamilNaduTourismView from './editors/TamilNaduTourismView.jsx';
 import IamCenter from './iam/IamCenter.jsx';
 import RecoveryCodesGate from './iam/RecoveryCodesGate.jsx';
 
@@ -52,6 +53,7 @@ const NAV_GROUPS = [
     items: [
       { id: 'page_builder',  cap: 'page_builder', icon: Layers,          title: 'Visual Page Builder',    desc: 'Select page sections, reorder layouts & preview.',    accent: 'from-sky-400/30 to-sky-400/5' },
       { id: 'website_cms',   cap: 'cms',          icon: Globe,           title: 'Website CMS & Settings', desc: 'Site settings, destinations, reviews, FAQs & offers.',accent: 'from-emerald-400/30 to-emerald-400/5' },
+      { id: 'tamil_nadu',    cap: 'cms',          icon: Globe,           title: 'State Tourism (TN, KL, MH & AP)',desc: 'TN, KL, MH & Andhra Pradesh hubs & itineraries.',   accent: 'from-emerald-400/30 to-emerald-400/5' },
       { id: 'themes',        cap: 'themes',       icon: Palette,         title: 'Theme Studio',           desc: 'Festival & seasonal themes with CSS sanitization.',   accent: 'from-fuchsia-400/30 to-fuchsia-400/5' },
       { id: 'media_library', cap: 'media',        icon: ImageIcon,       title: 'Media Library',          desc: 'Cloud storage uploads, validation & bucket URLs.',    accent: 'from-amber-400/30 to-amber-400/5' },
       { id: 'reviews',       cap: 'reviews',      icon: Star,            title: 'Reviews & Ratings',      desc: 'Moderate booking-verified reviews & consent.',       accent: 'from-amber-400/30 to-amber-400/5' },
@@ -108,6 +110,7 @@ const ALL_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 const VIEWS = {
   page_builder:  VisualPageBuilderView,
   website_cms:   UnifiedCmsManagerView,
+  tamil_nadu:    TamilNaduTourismView,
   themes:        ThemeStudioView,
   media_library: MediaLibraryView,
   revisions:     RevisionsAndApprovalsView,

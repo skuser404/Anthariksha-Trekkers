@@ -12,6 +12,18 @@ import {
   validateTrustedSmtpConfig,
   ANTHARIKSHA_BACKUP_TABLES
 } from '../supabase/functions/admin-secure-ops/handler.ts';
+import { TAMIL_NADU_CATEGORIES, TAMIL_NADU_DESTINATIONS } from '../src/data/tamilNaduDestinations.js';
+import { TAMIL_NADU_IMAGES } from '../src/data/tamilNaduImages.js';
+import { TAMIL_NADU_ITINERARIES, buildOrderedGoogleMapsRouteUrl } from '../src/data/tamilNaduItineraries.js';
+import { KERALA_DESTINATIONS } from '../src/data/keralaDestinations.js';
+import { KERALA_IMAGES } from '../src/data/keralaImages.js';
+import { KERALA_ITINERARIES } from '../src/data/keralaItineraries.js';
+import { MAHARASHTRA_DESTINATIONS } from '../src/data/maharashtraDestinations.js';
+import { MAHARASHTRA_IMAGES } from '../src/data/maharashtraImages.js';
+import { MAHARASHTRA_ITINERARIES } from '../src/data/maharashtraItineraries.js';
+import { ANDHRA_PRADESH_DESTINATIONS } from '../src/data/andhraPradeshDestinations.js';
+import { ANDHRA_PRADESH_IMAGES } from '../src/data/andhraPradeshImages.js';
+import { ANDHRA_PRADESH_ITINERARIES } from '../src/data/andhraPradeshItineraries.js';
 
 let passed = 0;
 let failed = 0;
@@ -670,6 +682,301 @@ await test('Steps 11–13 SQL: staging-only, transactional, pinned search_path, 
   assert.match(s12, /testimonials_booking_uidx/);
   assert.match(s13, /'group-pictures', 'group-pictures', false/);
   assert.match(s13, /trek_group_pictures_publish_gate_chk/);
+});
+
+await test('Tamil Nadu tourism dataset: 36 destinations across 26 districts, all 10 categories, copyright-safe images & zero fabricated pricing', async () => {
+  assert.equal(TAMIL_NADU_DESTINATIONS.length, 36);
+  const districts = new Set(TAMIL_NADU_DESTINATIONS.map((d) => d.district));
+  assert.equal(districts.size >= 25, true, `expected >= 25 districts, got ${districts.size}`);
+
+  for (const cat of TAMIL_NADU_CATEGORIES) {
+    const count = TAMIL_NADU_DESTINATIONS.filter((d) => d.categories.includes(cat.key)).length;
+    assert.equal(count >= 1, true, `category ${cat.key} must have at least 1 Tamil Nadu destination`);
+  }
+
+  for (const d of TAMIL_NADU_DESTINATIONS) {
+    assert.equal(d.state_code, 'TN');
+    assert.equal(d.pricing_status, 'coming_soon');
+    assert.equal(d.booking_enabled, false);
+    assert.equal((d.sources || []).length >= 1, true, `${d.slug} must list verified official source`);
+    const imgs = TAMIL_NADU_IMAGES[d.id] || [];
+    for (const img of imgs) {
+      assert.equal(img.image_url.startsWith('https://'), true);
+      assert.equal(img.is_verified_copyright_safe, true);
+      assert.match(img.licence_name, /^(CC0|Public domain|CC BY(-SA)?\s)/i);
+      assert.equal(Boolean(img.photographer && img.licence_url && img.source_page_url && img.attribution_text), true);
+    }
+  }
+
+  // Point Calimere intentionally has [] placeholder rather than unrelated post-office imagery
+  assert.deepEqual(TAMIL_NADU_IMAGES['tn-dst-point-calimere'], []);
+
+  // Verify the 25 base local trek entries in trekCatalog.js remain untouched (28 in live DB)
+  const treksMod = await import('../src/data/trekCatalog.js');
+  assert.equal(treksMod.TREKS.length, 25, 'Existing 25 base trekCatalog entries must remain untouched');
+});
+
+await test('Tamil Nadu itineraries: ordered stops, valid Google Maps progression, coming_soon pricing', () => {
+  assert.equal(TAMIL_NADU_ITINERARIES.length, 10);
+  for (const itn of TAMIL_NADU_ITINERARIES) {
+    assert.equal(itn.pricing_status, 'coming_soon');
+    assert.equal(itn.booking_enabled, false);
+    assert.equal((itn.days || []).length, itn.duration_days);
+    assert.match(itn.route_maps_url, /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&/);
+  }
+  const sampleUrl = buildOrderedGoogleMapsRouteUrl([
+    { map_query: 'Chennai Airport' },
+    { map_query: 'Shore Temple Mahabalipuram' },
+    { map_query: 'Kailasanathar Temple Kanchipuram' }
+  ]);
+  const parsed = new URL(sampleUrl);
+  assert.equal(parsed.searchParams.get('origin'), 'Chennai Airport');
+  assert.equal(parsed.searchParams.get('waypoints'), 'Shore Temple Mahabalipuram');
+  assert.equal(parsed.searchParams.get('destination'), 'Kailasanathar Temple Kanchipuram');
+});
+
+await test('Steps 23-25 SQL: transactional, search_path pinned, read-only check, 28 treks guard & TN seed parity', () => {
+  const dir = 'ANTHARIKSHA_STAGING_SQL';
+  const s23 = fs.readFileSync(path.join(dir, '23_TAMIL_NADU_TOURISM_MIGRATION.sql'), 'utf8');
+  const s24 = fs.readFileSync(path.join(dir, '24_TAMIL_NADU_VERIFICATION.sql'), 'utf8');
+  const s25 = fs.readFileSync(path.join(dir, '25_TAMIL_NADU_SEED_DATA.sql'), 'utf8');
+
+  for (const sql of [s23, s25]) {
+    assert.match(sql, /^begin;$/m);
+    assert.match(sql, /^commit;$/m);
+  }
+  const fnCount = (s23.match(/create or replace function/gi) || []).length;
+  const pinned = (s23.match(/set search_path = pg_catalog, pg_temp/gi) || []).length;
+  assert.equal(pinned >= fnCount, true, 'every Step 23 function must pin search_path');
+  assert.match(s23, /admin_mfa_satisfied\(\)/);
+  assert.match(s23, /treks/i);
+  assert.match(s24, /CLASSIFICATION : READ_ONLY/);
+  assert.equal(/\b(insert|update|delete|alter|create|drop|grant|revoke)\s/i.test(s24.replace(/--.*$/gm, '').replace(/'[^']*'/g, "''")), false);
+  for (const sql of [s23, s24, s25]) {
+    const prodLines = sql.split('\n').filter((l) => l.includes(PRODUCTION_SUPABASE_REF));
+    assert.equal(prodLines.every((l) => /NEVER RUN ON/.test(l)), true);
+    assert.equal(/sb_secret|service_role_key|eyJhbGci/i.test(sql), false);
+  }
+});
+
+await test('Kerala tourism dataset & itineraries: 28 destinations across 12 districts, 10 categories, verified Wikimedia licences & Steps 26-27 SQL safety', () => {
+  assert.equal(KERALA_DESTINATIONS.length, 28);
+  const klDistricts = new Set(KERALA_DESTINATIONS.map((d) => d.district));
+  assert.equal(klDistricts.size >= 12, true, `expected >= 12 Kerala districts, got ${klDistricts.size}`);
+
+  for (const cat of TAMIL_NADU_CATEGORIES) {
+    const count = KERALA_DESTINATIONS.filter((d) => d.categories.includes(cat.key)).length;
+    assert.equal(count >= 1, true, `category ${cat.key} must have at least 1 Kerala destination`);
+  }
+
+  for (const d of KERALA_DESTINATIONS) {
+    assert.equal(d.state_code, 'KL');
+    assert.equal(d.pricing_status, 'coming_soon');
+    assert.equal(d.booking_enabled, false);
+    assert.equal((d.sources || []).length >= 1, true, `${d.slug} must list official source`);
+    const imgs = KERALA_IMAGES[d.id] || [];
+    assert.equal(imgs.length >= 1, true, `${d.id} expected verified Wikimedia photos`);
+    for (const img of imgs) {
+      assert.equal(img.image_url.startsWith('https://'), true);
+      assert.equal(img.is_verified_copyright_safe, true);
+      assert.match(img.licence_name, /^(CC0|Public domain|CC BY(-SA)?\s)/i);
+      assert.equal(Boolean(img.photographer && img.licence_url && img.source_page_url && img.attribution_text), true);
+    }
+  }
+
+  assert.equal(KERALA_ITINERARIES.length, 6);
+  for (const itn of KERALA_ITINERARIES) {
+    assert.equal(itn.pricing_status, 'coming_soon');
+    assert.equal(itn.booking_enabled, false);
+    assert.equal((itn.days || []).length, itn.duration_days);
+    assert.match(itn.route_maps_url, /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&/);
+  }
+
+  const dir = 'ANTHARIKSHA_STAGING_SQL';
+  const s26 = fs.readFileSync(path.join(dir, '26_KERALA_SEED_DATA.sql'), 'utf8');
+  const s27 = fs.readFileSync(path.join(dir, '27_KERALA_VERIFICATION.sql'), 'utf8');
+  assert.match(s26, /^begin;$/m);
+  assert.match(s26, /^commit;$/m);
+  assert.match(s26, /STEP26_KERALA_SEED_COMMITTED/);
+  assert.match(s27, /CLASSIFICATION : READ_ONLY/);
+  assert.equal(/\b(insert|update|delete|alter|create|drop|grant|revoke)\s/i.test(s27.replace(/--.*$/gm, '').replace(/'[^']*'/g, "''")), false);
+  for (const sql of [s26, s27]) {
+    const prodLines = sql.split('\n').filter((l) => l.includes(PRODUCTION_SUPABASE_REF));
+    assert.equal(prodLines.every((l) => /NEVER RUN ON/.test(l)), true);
+    assert.equal(/sb_secret|service_role_key|eyJhbGci/i.test(sql), false);
+  }
+});
+
+await test('Maharashtra tourism dataset & itineraries: 30 destinations across 15 districts, 10 categories, verified Wikimedia licences & Steps 28-29 SQL safety', () => {
+  assert.equal(MAHARASHTRA_DESTINATIONS.length, 30);
+  const mhDistricts = new Set(MAHARASHTRA_DESTINATIONS.map((d) => d.district));
+  assert.equal(mhDistricts.size >= 15, true, `expected >= 15 Maharashtra districts, got ${mhDistricts.size}`);
+
+  for (const cat of TAMIL_NADU_CATEGORIES) {
+    const count = MAHARASHTRA_DESTINATIONS.filter((d) => d.categories.includes(cat.key)).length;
+    assert.equal(count >= 1, true, `category ${cat.key} must have at least 1 Maharashtra destination`);
+  }
+
+  for (const d of MAHARASHTRA_DESTINATIONS) {
+    assert.equal(d.state_code, 'MH');
+    assert.equal(d.pricing_status, 'coming_soon');
+    assert.equal(d.booking_enabled, false);
+    assert.equal((d.sources || []).length >= 1, true, `${d.slug} must list official source`);
+    const imgs = MAHARASHTRA_IMAGES[d.id] || [];
+    assert.equal(imgs.length >= 1, true, `${d.id} expected verified Wikimedia photos`);
+    for (const img of imgs) {
+      assert.equal(img.image_url.startsWith('https://'), true);
+      assert.equal(img.is_verified_copyright_safe, true);
+      assert.match(img.licence_name, /^(CC0|Public domain|CC BY(-SA)?\s)/i);
+      assert.equal(Boolean(img.photographer && img.licence_url && img.source_page_url && img.attribution_text), true);
+    }
+  }
+
+  const destSlugs = new Set(MAHARASHTRA_DESTINATIONS.map((d) => d.slug));
+  assert.equal(MAHARASHTRA_ITINERARIES.length, 7);
+  for (const itn of MAHARASHTRA_ITINERARIES) {
+    assert.equal(itn.pricing_status, 'coming_soon');
+    assert.equal(itn.booking_enabled, false);
+    assert.equal((itn.days || []).length, itn.duration_days);
+    assert.match(itn.route_maps_url, /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&/);
+    for (const day of itn.days) {
+      for (const stop of day.stops) {
+        assert.equal(destSlugs.has(stop.destination_slug), true, `missing MH destination slug ${stop.destination_slug}`);
+      }
+    }
+  }
+
+  const dir = 'ANTHARIKSHA_STAGING_SQL';
+  const s28 = fs.readFileSync(path.join(dir, '28_MAHARASHTRA_SEED_DATA.sql'), 'utf8');
+  const s29 = fs.readFileSync(path.join(dir, '29_MAHARASHTRA_VERIFICATION.sql'), 'utf8');
+  assert.match(s28, /^begin;$/m);
+  assert.match(s28, /^commit;$/m);
+  assert.match(s28, /STEP28_MAHARASHTRA_SEED_COMMITTED/);
+  assert.match(s29, /CLASSIFICATION : READ_ONLY/);
+  assert.equal(/\b(insert|update|delete|alter|create|drop|grant|revoke)\s/i.test(s29.replace(/--.*$/gm, '').replace(/'[^']*'/g, "''")), false);
+  for (const sql of [s28, s29]) {
+    const prodLines = sql.split('\n').filter((l) => l.includes(PRODUCTION_SUPABASE_REF));
+    assert.equal(prodLines.every((l) => /NEVER RUN ON/.test(l)), true);
+    assert.equal(/sb_secret|service_role_key|eyJhbGci/i.test(sql), false);
+  }
+});
+
+await test('Andhra Pradesh tourism dataset & itineraries: 30 destinations across 14 districts, 10 categories, verified Wikimedia licences & Steps 30-31 SQL safety', () => {
+  assert.equal(ANDHRA_PRADESH_DESTINATIONS.length, 30);
+  const apDistricts = new Set(ANDHRA_PRADESH_DESTINATIONS.map((d) => d.district));
+  assert.equal(apDistricts.size >= 14, true, `expected >= 14 Andhra Pradesh districts, got ${apDistricts.size}`);
+
+  for (const cat of TAMIL_NADU_CATEGORIES) {
+    const count = ANDHRA_PRADESH_DESTINATIONS.filter((d) => d.categories.includes(cat.key)).length;
+    assert.equal(count >= 1, true, `category ${cat.key} must have at least 1 Andhra Pradesh destination`);
+  }
+
+  for (const d of ANDHRA_PRADESH_DESTINATIONS) {
+    assert.equal(d.state_code, 'AP');
+    assert.equal(d.pricing_status, 'coming_soon');
+    assert.equal(d.booking_enabled, false);
+    assert.equal((d.sources || []).length >= 1, true, `${d.slug} must list official source`);
+    const imgs = ANDHRA_PRADESH_IMAGES[d.id] || [];
+    assert.equal(imgs.length >= 1, true, `${d.id} expected verified Wikimedia photos`);
+    for (const img of imgs) {
+      assert.equal(img.image_url.startsWith('https://'), true);
+      assert.equal(img.is_verified_copyright_safe, true);
+      assert.match(img.licence_name, /^(CC0|Public domain|CC BY(-SA)?\s)/i);
+      assert.equal(Boolean(img.photographer && img.licence_url && img.source_page_url && img.attribution_text), true);
+    }
+  }
+
+  const destSlugs = new Set(ANDHRA_PRADESH_DESTINATIONS.map((d) => d.slug));
+  assert.equal(ANDHRA_PRADESH_ITINERARIES.length, 6);
+  for (const itn of ANDHRA_PRADESH_ITINERARIES) {
+    assert.equal(itn.pricing_status, 'coming_soon');
+    assert.equal(itn.booking_enabled, false);
+    assert.equal((itn.days || []).length, itn.duration_days);
+    assert.match(itn.route_maps_url, /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&/);
+    for (const day of itn.days) {
+      for (const stop of day.stops) {
+        assert.equal(destSlugs.has(stop.destination_slug), true, `missing AP destination slug ${stop.destination_slug}`);
+      }
+    }
+  }
+
+  const dir = 'ANTHARIKSHA_STAGING_SQL';
+  const s30 = fs.readFileSync(path.join(dir, '30_ANDHRA_PRADESH_SEED_DATA.sql'), 'utf8');
+  const s31 = fs.readFileSync(path.join(dir, '31_ANDHRA_PRADESH_VERIFICATION.sql'), 'utf8');
+  assert.match(s30, /^begin;$/m);
+  assert.match(s30, /^commit;$/m);
+  assert.match(s30, /STEP30_ANDHRA_PRADESH_SEED_COMMITTED/);
+  assert.match(s31, /CLASSIFICATION : READ_ONLY/);
+  assert.equal(/\b(insert|update|delete|alter|create|drop|grant|revoke)\s/i.test(s31.replace(/--.*$/gm, '').replace(/'[^']*'/g, "''")), false);
+  for (const sql of [s30, s31]) {
+    const prodLines = sql.split('\n').filter((l) => l.includes(PRODUCTION_SUPABASE_REF));
+    assert.equal(prodLines.every((l) => /NEVER RUN ON/.test(l)), true);
+    assert.equal(/sb_secret|service_role_key|eyJhbGci/i.test(sql), false);
+  }
+});
+
+await test('Cross-state integrity & Step 23 SQL column parity across TN, KL, MH & AP (124 destinations, 29 itineraries)', () => {
+  const validCats = new Set(TAMIL_NADU_CATEGORIES.map((c) => c.key));
+  const schemaCols = {
+    destination_images: new Set(['id', 'destination_id', 'image_url', 'source_page_url', 'source_provider', 'photographer', 'licence_name', 'licence_url', 'attribution_text', 'caption', 'alt_text', 'width', 'height', 'is_primary', 'is_verified_copyright_safe', 'display_order', 'created_at', 'updated_at']),
+    destination_sources: new Set(['id', 'destination_id', 'title', 'organization', 'url', 'source_type', 'verified_at', 'notes', 'created_at']),
+    itineraries: new Set(['id', 'slug', 'state_code', 'title', 'subtitle', 'theme', 'difficulty', 'duration_days', 'duration_nights', 'starting_point', 'ending_point', 'total_distance_km_estimate', 'total_duration_estimate', 'best_season', 'ideal_for', 'primary_destination_slug', 'overview', 'highlights', 'route_maps_url', 'pricing_status', 'booking_enabled', 'verification_status', 'last_verified_at', 'publication_status', 'featured', 'display_order', 'approved_by', 'approved_at', 'created_at', 'updated_at']),
+    itinerary_days: new Set(['id', 'itinerary_id', 'day_number', 'title', 'overnight_location', 'day_summary', 'distance_km_estimate', 'drive_time_estimate', 'created_at', 'updated_at']),
+    itinerary_stops: new Set(['id', 'itinerary_day_id', 'stop_order', 'destination_slug', 'stop_name', 'stop_category', 'arrival_note', 'duration_note', 'activity_summary', 'map_query', 'created_at']),
+    route_segments: new Set(['id', 'itinerary_id', 'segment_order', 'from_label', 'to_label', 'distance_km_estimate', 'duration_estimate', 'road_highway', 'route_notes', 'created_at']),
+    itinerary_sources: new Set(['id', 'itinerary_id', 'title', 'organization', 'url', 'source_type', 'verified_at', 'notes', 'created_at'])
+  };
+
+  const stateSets = [
+    { code: 'TN', dests: TAMIL_NADU_DESTINATIONS, imgs: TAMIL_NADU_IMAGES, itns: TAMIL_NADU_ITINERARIES, sql: 'ANTHARIKSHA_STAGING_SQL/25_TAMIL_NADU_SEED_DATA.sql' },
+    { code: 'KL', dests: KERALA_DESTINATIONS, imgs: KERALA_IMAGES, itns: KERALA_ITINERARIES, sql: 'ANTHARIKSHA_STAGING_SQL/26_KERALA_SEED_DATA.sql' },
+    { code: 'MH', dests: MAHARASHTRA_DESTINATIONS, imgs: MAHARASHTRA_IMAGES, itns: MAHARASHTRA_ITINERARIES, sql: 'ANTHARIKSHA_STAGING_SQL/28_MAHARASHTRA_SEED_DATA.sql' },
+    { code: 'AP', dests: ANDHRA_PRADESH_DESTINATIONS, imgs: ANDHRA_PRADESH_IMAGES, itns: ANDHRA_PRADESH_ITINERARIES, sql: 'ANTHARIKSHA_STAGING_SQL/30_ANDHRA_PRADESH_SEED_DATA.sql' }
+  ];
+
+  const allDestIds = new Set();
+  const allDestSlugs = new Set();
+  const allItnSlugs = new Set();
+
+  for (const st of stateSets) {
+    const localSlugs = new Set(st.dests.map((d) => d.slug));
+    for (const d of st.dests) {
+      assert.equal(allDestIds.has(d.id), false, `duplicate destination id ${d.id}`);
+      assert.equal(allDestSlugs.has(d.slug), false, `duplicate destination slug ${d.slug}`);
+      allDestIds.add(d.id);
+      allDestSlugs.add(d.slug);
+      assert.equal(validCats.has(d.primary_category), true, `invalid category ${d.primary_category} on ${d.id}`);
+      for (const nb of d.nearby_slugs || []) {
+        assert.equal(localSlugs.has(nb), true, `broken nearby_slug ${nb} in ${st.code}:${d.slug}`);
+      }
+    }
+    for (const itn of st.itns) {
+      assert.equal(allItnSlugs.has(itn.slug), false, `duplicate itinerary slug ${itn.slug}`);
+      allItnSlugs.add(itn.slug);
+      assert.equal(localSlugs.has(itn.primary_destination_slug), true, `missing primary_destination_slug ${itn.primary_destination_slug}`);
+      for (const day of itn.days || []) {
+        for (const stop of day.stops || []) {
+          assert.equal(localSlugs.has(stop.destination_slug), true, `broken stop slug ${stop.destination_slug} in ${itn.slug}`);
+          if (stop.stop_category) {
+            assert.equal(validCats.has(stop.stop_category), true, `invalid stop_category ${stop.stop_category} in ${itn.slug}`);
+          }
+        }
+      }
+    }
+
+    const sqlText = fs.readFileSync(st.sql, 'utf8');
+    const re = /insert into public\.([a-z_]+)\s*\(([^)]+)\)\s*values/gi;
+    let m;
+    while ((m = re.exec(sqlText)) !== null) {
+      const tbl = m[1];
+      if (!schemaCols[tbl]) continue;
+      for (const col of m[2].split(',').map((s) => s.trim())) {
+        assert.equal(schemaCols[tbl].has(col), true, `unknown SQL column ${col} on public.${tbl} in ${st.sql}`);
+      }
+    }
+  }
+  assert.equal(allDestIds.size, 124);
+  assert.equal(allItnSlugs.size, 29);
 });
 
 console.log(failed ? `\n${failed} FAILED, ${passed} passed.` : `\nALL ${passed} P1/P2 VERIFICATION TESTS PASSED.`);

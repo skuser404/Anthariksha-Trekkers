@@ -46,6 +46,10 @@ export default function MainFooter() {
             <div className={heading}>Navigate</div>
             <ul className="space-y-2.5">
               {NAV_LINKS.map((l) => <li key={l.to}><Link to={l.to} className={link}>{l.label}</Link></li>)}
+              <li><Link to="/tamil-nadu/itineraries" className={link}>TN Itineraries</Link></li>
+              <li><Link to="/kerala/itineraries" className={link}>Kerala Itineraries</Link></li>
+              <li><Link to="/maharashtra/itineraries" className={link}>MH Itineraries</Link></li>
+              <li><Link to="/andhra-pradesh/itineraries" className={link}>AP Itineraries</Link></li>
               <li><Link to="/packages" className={link}>Packages</Link></li>
               <li><Link to="/pricing" className={link}>Pricing</Link></li>
               <li><Link to="/gallery" className={link}>Gallery</Link></li>

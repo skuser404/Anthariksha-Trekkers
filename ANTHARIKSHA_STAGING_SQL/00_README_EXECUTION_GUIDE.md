@@ -209,6 +209,45 @@ The frontend works before step 20 (it falls back to the old columns and the gene
 
 Run only after the owner approves. Rollback: commented block at the end of step 22.
 
+## Tamil Nadu Tourism Expansion — Steps 23 → 25 (staging only, NOT YET RUN)
+
+Reports & Data: `src/data/tamilNaduDestinations.js`, `src/data/tamilNaduImages.js`, `src/data/tamilNaduItineraries.js`, `docs/enterprise/67_TAMIL_NADU_TOURISM_EXPANSION_REPORT.md`. Run only after Steps 01–22 are complete and verified.
+
+| Step | File | Type | What it does |
+|---|---|---|---|
+| **23** | `23_TAMIL_NADU_TOURISM_MIGRATION.sql` | `MIGRATION` | Reuses & extends `public.destinations` (preserving all 28 `public.treks`) + `public.planning_requests`, and adds 7 normalized tables (`destination_images`, `destination_sources`, `itineraries`, `itinerary_days`, `itinerary_stops`, `route_segments`, `itinerary_sources`) with explicit Step 09 grants, split RBAC/IAM RLS (`fn_can_edit_tourism_cms` / `fn_can_publish_tourism_cms`), `audit_log` triggers, and AAL2 MFA-gated `approve_tourism_content()`. Prints `STEP23_MIGRATION_COMMITTED`. |
+| **24** | `24_TAMIL_NADU_VERIFICATION.sql` | `READ_ONLY` | 5 PASS/FAIL catalog, least-privilege, trigger, 28-trek preservation & copyright attribution checks. |
+| **25** | `25_TAMIL_NADU_SEED_DATA.sql` | `SEED` (`BEGIN..COMMIT`) | Idempotent upserts for the 36 curated Tamil Nadu destinations, verified copyright-safe Wikimedia Commons imagery ledger, official source URLs, and 10 ordered itineraries (`pricing_status = 'coming_soon'`, `booking_enabled = false`). Preserves all 28 existing treks (`treks >= 28` guard). Prints `STEP25_TAMIL_NADU_SEED_COMMITTED`. |
+
+## Kerala Tourism Expansion — Steps 26 → 27 (staging only, NOT YET RUN)
+
+Reports & Data: `src/data/keralaDestinations.js`, `src/data/keralaImages.js`, `src/data/keralaItineraries.js`, `docs/enterprise/68_KERALA_TOURISM_EXPANSION_REPORT.md`. Run after Steps 23–24 (`23_TAMIL_NADU_TOURISM_MIGRATION.sql`) are committed.
+
+| Step | File | Type | What it does |
+|---|---|---|---|
+| **26** | `26_KERALA_SEED_DATA.sql` | `SEED` (`BEGIN..COMMIT`) | Upserts `in-kl` state node + 28 Kerala destinations across 12 districts, 56 verified copyright-safe Wikimedia Commons photos, official Forest/Tourism/Devaswom portals, and 6 ordered itineraries (`pricing_status = 'coming_soon'`, `booking_enabled = false`). Preserves all 28 existing treks (`treks = pre`). Prints `STEP26_KERALA_SEED_COMMITTED`. |
+| **27** | `27_KERALA_VERIFICATION.sql` | `READ_ONLY` | 5 PASS/FAIL data, attribution, itinerary, pricing-guard & 28-trek preservation checks for Kerala. |
+
+## Maharashtra Tourism Expansion — Steps 28 → 29 (staging only, NOT YET RUN)
+
+Reports & Data: `src/data/maharashtraDestinations.js`, `src/data/maharashtraImages.js`, `src/data/maharashtraItineraries.js`, `docs/enterprise/69_MAHARASHTRA_TOURISM_EXPANSION_REPORT.md`. Run after Steps 23–24 (`23_TAMIL_NADU_TOURISM_MIGRATION.sql`) are committed.
+
+| Step | File | Type | What it does |
+|---|---|---|---|
+| **28** | `28_MAHARASHTRA_SEED_DATA.sql` | `SEED` (`BEGIN..COMMIT`) | Upserts `in-mh` state node + 30 Maharashtra destinations across 15 districts, 57 verified copyright-safe Wikimedia Commons photos, official ASI/MTDC/Tadoba/Kaas portals, and 7 ordered itineraries (`pricing_status = 'coming_soon'`, `booking_enabled = false`). Preserves all 28 existing treks (`treks = pre`). Prints `STEP28_MAHARASHTRA_SEED_COMMITTED`. |
+| **29** | `29_MAHARASHTRA_VERIFICATION.sql` | `READ_ONLY` | 5 PASS/FAIL data, attribution, itinerary, pricing-guard & 28-trek preservation checks for Maharashtra. |
+
+## Andhra Pradesh Tourism Expansion — Steps 30 → 31 (staging only, NOT YET RUN)
+
+Reports & Data: `src/data/andhraPradeshDestinations.js`, `src/data/andhraPradeshImages.js`, `src/data/andhraPradeshItineraries.js`, `docs/enterprise/70_ANDHRA_PRADESH_TOURISM_EXPANSION_REPORT.md`. Run after Steps 23–24 (`23_TAMIL_NADU_TOURISM_MIGRATION.sql`) are committed.
+
+| Step | File | Type | What it does |
+|---|---|---|---|
+| **30** | `30_ANDHRA_PRADESH_SEED_DATA.sql` | `SEED` (`BEGIN..COMMIT`) | Upserts `in-ap` state node + 30 Andhra Pradesh destinations across 14 districts, 60 verified copyright-safe Wikimedia Commons photos, official TTD/APTDC/ASI/Forest portals, and 6 ordered itineraries (`pricing_status = 'coming_soon'`, `booking_enabled = false`). Preserves all 28 existing treks (`treks = pre`). Prints `STEP30_ANDHRA_PRADESH_SEED_COMMITTED`. |
+| **31** | `31_ANDHRA_PRADESH_VERIFICATION.sql` | `READ_ONLY` | 5 PASS/FAIL data, attribution, itinerary, pricing-guard & 28-trek preservation checks for Andhra Pradesh. |
+
+Frontend works immediately even before Steps 23–25 run (safe fallback to verified static Tamil Nadu modules) and upgrades automatically to live Supabase CMS data once seeded. Rollback: commented block at the bottom of Step 23.
+
 ---
 
 ## Important Manual Notes

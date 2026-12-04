@@ -42,6 +42,10 @@ const RefundPolicyPage = lazy(() => import('../modules/legal/LegalPages.jsx').th
 const CookiePolicyPage = lazy(() => import('../modules/legal/LegalPages.jsx').then((m) => ({ default: m.CookiePolicyPage })));
 const DataProtectionPage = lazy(() => import('../modules/legal/LegalPages.jsx').then((m) => ({ default: m.DataProtectionPage })));
 const SubprocessorsPage = lazy(() => import('../modules/legal/LegalPages.jsx').then((m) => ({ default: m.SubprocessorsPage })));
+const StateLandingPage = lazy(() => import('../modules/state_tourism/pages/StateLandingPage.jsx'));
+const StateDestinationDetailPage = lazy(() => import('../modules/state_tourism/pages/StateDestinationDetailPage.jsx'));
+const StateItinerariesPage = lazy(() => import('../modules/state_tourism/pages/StateItinerariesPage.jsx'));
+const StateItineraryDetailPage = lazy(() => import('../modules/state_tourism/pages/StateItineraryDetailPage.jsx'));
 
 function ProtectedCustomerRoute({ children }) {
   const { user, ready } = useSession();
@@ -145,6 +149,22 @@ export default function AppRouter() {
                 <Route path="experiences/:slug" element={<ExperiencesPage />} />
                 <Route path="destinations" element={<DestinationsPage />} />
                 <Route path="destinations/:placeId" element={<DestinationsPage />} />
+                <Route path="tamil-nadu" element={<StateLandingPage stateCode="TN" />} />
+                <Route path="tamil-nadu/destinations/:slug" element={<StateDestinationDetailPage stateCode="TN" />} />
+                <Route path="tamil-nadu/itineraries" element={<StateItinerariesPage stateCode="TN" />} />
+                <Route path="tamil-nadu/itineraries/:slug" element={<StateItineraryDetailPage stateCode="TN" />} />
+                <Route path="kerala" element={<StateLandingPage stateCode="KL" />} />
+                <Route path="kerala/destinations/:slug" element={<StateDestinationDetailPage stateCode="KL" />} />
+                <Route path="kerala/itineraries" element={<StateItinerariesPage stateCode="KL" />} />
+                <Route path="kerala/itineraries/:slug" element={<StateItineraryDetailPage stateCode="KL" />} />
+                <Route path="maharashtra" element={<StateLandingPage stateCode="MH" />} />
+                <Route path="maharashtra/destinations/:slug" element={<StateDestinationDetailPage stateCode="MH" />} />
+                <Route path="maharashtra/itineraries" element={<StateItinerariesPage stateCode="MH" />} />
+                <Route path="maharashtra/itineraries/:slug" element={<StateItineraryDetailPage stateCode="MH" />} />
+                <Route path="andhra-pradesh" element={<StateLandingPage stateCode="AP" />} />
+                <Route path="andhra-pradesh/destinations/:slug" element={<StateDestinationDetailPage stateCode="AP" />} />
+                <Route path="andhra-pradesh/itineraries" element={<StateItinerariesPage stateCode="AP" />} />
+                <Route path="andhra-pradesh/itineraries/:slug" element={<StateItineraryDetailPage stateCode="AP" />} />
                 <Route path="packages" element={<PackagesPage />} />
                 <Route path="pricing" element={<PricingPage />} />
                 <Route path="gallery" element={<GalleryPage />} />

@@ -54,10 +54,20 @@ export default function PlanningRequestsView() {
           <div key={r.id} className={`rounded-2xl border p-5 ${r.status === 'new' ? 'border-ember/40 bg-ember/[0.04]' : 'border-cream/10 bg-cream/[0.02]'}`}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <div className="font-medium text-cream">
-                  {r.full_name}
-                  <span className="ml-2 text-xs text-cream/50">{r.phone}{r.email ? ` · ${r.email}` : ''}</span>
+                <div className="font-medium text-cream flex flex-wrap items-center gap-2">
+                  <span>{r.full_name}</span>
+                  <span className="text-xs text-cream/50">{r.phone}{r.email ? ` · ${r.email}` : ''}</span>
+                  {({ TN: 'Tamil Nadu', KL: 'Kerala', MH: 'Maharashtra', AP: 'Andhra Pradesh' }[r.state_code]) && (
+                    <span className="rounded-full bg-emerald-400/15 border border-emerald-400/35 px-2.5 py-0.5 text-[10px] uppercase tracking-[0.12em] text-emerald-300">
+                      {{ TN: 'Tamil Nadu', KL: 'Kerala', MH: 'Maharashtra', AP: 'Andhra Pradesh' }[r.state_code]}
+                    </span>
+                  )}
                 </div>
+                {(r.destination_slug || r.itinerary_slug || r.enquiry_source) && (
+                  <div className="mt-1 text-[11px] text-cream/45">
+                    {[r.enquiry_source, r.destination_slug && `dest:${r.destination_slug}`, r.itinerary_slug && `itinerary:${r.itinerary_slug}`].filter(Boolean).join(' · ')}
+                  </div>
+                )}
                 <div className="mt-1 text-xs text-cream/45">
                   {new Date(r.created_at).toLocaleString('en-IN')} · {r.category || 'Custom'}
                 </div>

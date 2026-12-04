@@ -807,6 +807,35 @@ await test('Admin password reset returns to /control-room and applies the admin 
   assert.ok(acc.includes("!rawFrom.startsWith('//')"), 'no protocol-relative open redirect');
 });
 
+await test('Control Room sign-in errors are accurate, non-enumerating and never log secrets', async () => {
+  const m = await import('../src/admin/signInErrors.js');
+  const inv = m.describeAdminSignInError({ name: 'AuthApiError', status: 400, code: 'invalid_credentials', message: 'Invalid login credentials' });
+  assert.equal(inv.kind, 'invalid_credentials');
+  assert.equal(inv.countsAsAttempt, true, 'wrong credentials still count toward the lockout');
+  assert.ok(!/no account|not found|does not exist|wrong password/i.test(inv.message + inv.hint), 'never reveals whether the account exists');
+  assert.match(inv.hint, /separate accounts/);
+  assert.equal(m.describeAdminSignInError({ message: 'Invalid login credentials', status: 400 }).kind, 'invalid_credentials', 'older servers without error codes');
+  for (const [e, kind] of [
+    [{ name: 'AuthRetryableFetchError', status: 0, message: 'Failed to fetch' }, 'network'],
+    [{ status: 429, code: 'over_request_rate_limit', message: 'Request rate limit reached' }, 'rate_limited'],
+    [{ status: 400, code: 'email_not_confirmed', message: 'Email not confirmed' }, 'email_unconfirmed'],
+    [{ status: 500, code: 'unexpected_failure', message: 'Database error querying schema' }, 'service']
+  ]) {
+    const d = m.describeAdminSignInError(e);
+    assert.equal(d.kind, kind);
+    assert.equal(d.countsAsAttempt, false, `${kind} is not a password attempt`);
+  }
+  assert.equal(m.describeAdminSignInError({ status: 400, code: 'something_new', message: 'x' }).countsAsAttempt, true, 'unknown errors fail closed');
+  const diag = m.signInDiagnostics({ status: 400, code: 'invalid_credentials', message: 'Invalid login credentials' }, 'invalid_credentials', 'https://nyeuhreixmpajemmhhwb.supabase.co', 'production');
+  assert.deepEqual(Object.keys(diag).sort(), ['code', 'env', 'kind', 'project', 'status']);
+  assert.equal(diag.project, 'nyeuhreixmpajemmhhwb');
+  const login = fs.readFileSync(path.join(ROOT, 'src/admin/Login.jsx'), 'utf8');
+  assert.match(login, /describeAdminSignInError\(error\)/);
+  const logs = [...login.matchAll(/console\.\w+\(([^;]*)\);/g)].map((x) => x[1]);
+  assert.ok(logs.length >= 1 && logs.every((l) => !/password|email|token|session|code\b/i.test(l.replace(/signInDiagnostics\(error, info\.kind, import\.meta\.env\.VITE_SUPABASE_URL, import\.meta\.env\.VITE_APP_ENV\)/, ''))), 'logs carry no secrets');
+  assert.ok(!/localStorage\.setItem\([^)]*password/i.test(login), 'password never stored');
+});
+
 await test('Admin session start can never hang on "Starting secure admin session"', async () => {
   const router = fs.readFileSync(path.join(ROOT, 'src/admin/AdminRouter.jsx'), 'utf8');
   const start = router.indexOf('register the server-side admin session');
@@ -836,6 +865,33 @@ await test('Customer auth links: each code is exchanged once and removed from th
   const j = acc.indexOf('supabase.auth.exchangeCodeForSession(code)');
   assert.ok(i > 0 && j > i, 'guard runs before the exchange');
   assert.ok(acc.slice(i, j).includes("clean.delete('code')"), 'code removed before exchange');
+});
+
+await test('Production admin-recovery SQL package is generated from the reviewed sources and is fail-closed', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const out = execFileSync(process.execPath, [path.join(ROOT, 'scripts/build_production_sql.mjs'), '--check'], { encoding: 'utf8' });
+  assert.match(out, /production SQL package up to date \(18 files\)/);
+  const dir = path.join(ROOT, 'ANTHARIKSHA_PRODUCTION_SQL');
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.sql'));
+  for (const f of files) {
+    const t = fs.readFileSync(path.join(dir, f), 'utf8');
+    assert.ok(!/[A-Za-z0-9._%+-]+@(?!example\.)[A-Za-z0-9.-]+\.[a-z]{2,}/.test(t.replace(/__ADMIN_EMAIL__/g, '')), `${f}: no real email address`);
+    assert.ok(!/sb_secret_|service_role_key\s*=|eyJhbGciOi/.test(t), `${f}: no keys`);
+    assert.match(t, /TARGET\s+: Anthariksha Trekkers PRODUCTION/, `${f}: production header`);
+    if (/CLASSIFICATION : PRODUCTION MIGRATION/.test(t)) {
+      assert.match(t, /PRODUCTION GATE \(zero changes\): this is not the production database/, `${f}: identity gate`);
+      assert.match(t, /objects outside Anthariksha changed/, `${f}: other-application fingerprint`);
+      assert.match(t, /trek records changed/, `${f}: trek preservation`);
+      assert.equal((t.match(/^begin;$/gm) || []).length, 1, `${f}: one transaction`);
+      assert.equal((t.match(/^commit;$/gm) || []).length, 1, `${f}: one commit`);
+    }
+  }
+  const p05 = fs.readFileSync(path.join(dir, files.find((f) => f.includes('_05_'))), 'utf8');
+  assert.ok(!/^alter default privileges/m.test(p05), 'P05 changes no default privileges permanently');
+  assert.ok(!/^revoke create on schema public/m.test(p05), 'P05 leaves the shared schema ACL alone');
+  const boot = fs.readFileSync(path.join(dir, files.find((f) => f.includes('_13_'))), 'utf8');
+  assert.match(boot, /v_email\s+text := '__ADMIN_EMAIL__';/, 'bootstrap holds a placeholder only');
+  assert.match(boot, /public\.bootstrap_primary_super_admin\(v_email, v_username\)/);
 });
 
 console.log(`\n${failed === 0 ? 'ALL PASSED' : 'FAILURES'}: ${passed} passed, ${failed} failed.`);
