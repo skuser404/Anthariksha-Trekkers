@@ -11,6 +11,7 @@ import { useSession, useAuthProviders, signIn, signInWithGoogle, signUp, signOut
 import { supabase, supabaseEnabled } from '../../../lib/supabase.js';
 import { queueRegistrationConsent } from '../../../lib/privacy.js';
 import { usePageTitle } from '../../../app/usePageTitle.js';
+import { safeInternalPath } from '../../../lib/safeRedirect.js';
 
 // ── Wishlist ──────────────────────────────────────────────────────────────
 export function WishlistPage() {
@@ -60,7 +61,9 @@ export function LoginPage({ initialMode = 'signin' }) {
   const location = useLocation();
   const nextQuery = new URLSearchParams(location.search).get('next');
   const rawFrom = nextQuery || location.state?.from;
-  const from = rawFrom && rawFrom.startsWith('/') && !rawFrom.startsWith('//') && rawFrom !== '/login' && rawFrom !== '/register' ? rawFrom : '/';
+  // Attacker-controllable: only same-site paths (no "//", "/\", tab or other control characters).
+  const safeFrom = safeInternalPath(rawFrom, '/');
+  const from = safeFrom !== '/login' && safeFrom !== '/register' ? safeFrom : '/';
   // Administrator reset links (sent from /control-room) return there afterwards
   // and must meet the administrator password policy.
   const adminReturn = from === '/control-room' || from.startsWith('/control-room/');

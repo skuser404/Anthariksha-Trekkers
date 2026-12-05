@@ -905,15 +905,16 @@ end $$;
 -- DONE. Final manual steps:
 --
 -- 1. Supabase Dashboard → Authentication → Users → Add user →
---    "Create new user". Email: gsunilkumar6018@gmail.com
+--    "Create new user". Email: <your admin email>
 --    Enter a strong password (never write it in this file) and
 --    tick "Auto Confirm User".
 --
--- 2. Then promote that user to admin — run this as-is:
+-- 2. Then promote that user to admin. Replace <your admin email>
+--    in the SQL editor only (never save a real address in this file):
 --
 --    insert into public.profiles (id, email, role)
 --    select id, email, 'admin' from auth.users
---    where email = 'gsunilkumar6018@gmail.com'
+--    where email = '<your admin email>'
 --    on conflict (id) do update set role = 'admin';
 --
 -- 3. Project Settings → API → copy the Project URL and anon/publishable

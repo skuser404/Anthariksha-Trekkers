@@ -6,6 +6,7 @@
  */
 
 import { supabase, supabaseEnabled } from './supabase.js';
+import { LEAD_LIMITS, friendlyLeadFormError, isMissingColumnError, validLeadPhone } from './leadFormErrors.js';
 import { TAMIL_NADU_CATEGORIES, TAMIL_NADU_CATEGORY_MAP, TAMIL_NADU_DESTINATIONS } from '../data/tamilNaduDestinations.js';
 import { TAMIL_NADU_IMAGES, formatAttributionLine } from '../data/tamilNaduImages.js';
 import { TAMIL_NADU_ITINERARIES, buildOrderedGoogleMapsRouteUrl } from '../data/tamilNaduItineraries.js';
@@ -176,7 +177,21 @@ function buildStaticStateCatalog(stateCode) {
   };
 }
 
-export async function fetchStateCatalog(stateCode = 'TN') {
+// One catalog load per state per 5 minutes per browser tab, instead of 8 database queries on
+// every page view (landing, destination and itinerary pages all call fetchStateCatalog).
+const CATALOG_TTL_MS = 5 * 60 * 1000;
+const catalogCache = new Map();
+
+export function fetchStateCatalog(stateCode = 'TN') {
+  const code = getStateConfig(stateCode).code;
+  const hit = catalogCache.get(code);
+  if (hit && Date.now() - hit.at < CATALOG_TTL_MS) return hit.promise;
+  const promise = loadStateCatalog(code);
+  catalogCache.set(code, { at: Date.now(), promise });
+  return promise;
+}
+
+async function loadStateCatalog(stateCode) {
   const cfg = getStateConfig(stateCode);
   const staticCatalog = buildStaticStateCatalog(cfg.code);
   if (!supabaseEnabled || !supabase || schemaUnavailableByState[cfg.code]) return staticCatalog;
@@ -197,9 +212,10 @@ export async function fetchStateCatalog(stateCode = 'TN') {
     const filteredRows = destRes.data.filter((r) => r.place_type !== 'region' && !String(r.id).startsWith('in-'));
     if (filteredRows.length === 0) return staticCatalog;
 
+    const destIds = filteredRows.map((r) => r.id);
     const [imgRes, srcRes, itnRes, dayRes, stopRes, segRes, itnSrcRes] = await Promise.all([
-      supabase.from('destination_images').select('*').order('display_order', { ascending: true }),
-      supabase.from('destination_sources').select('*'),
+      supabase.from('destination_images').select('*').in('destination_id', destIds).order('display_order', { ascending: true }),
+      supabase.from('destination_sources').select('*').in('destination_id', destIds),
       supabase
         .from('itineraries')
         .select('*')
@@ -343,8 +359,11 @@ export async function submitStateEnquiry(stateCode, form) {
   const phone = String(form.phone || '').trim();
   const destination = String(form.destination || cfg.name).trim();
 
-  if (!fullName || !phone) {
-    return { error: 'Please share your name and contact number / email so our team can reach out.' };
+  if (fullName.length < LEAD_LIMITS.nameMin || fullName.length > LEAD_LIMITS.nameMax) {
+    return { error: `Please enter your name (${LEAD_LIMITS.nameMin}–${LEAD_LIMITS.nameMax} characters).` };
+  }
+  if (!validLeadPhone(phone)) {
+    return { error: 'Please enter a valid phone / WhatsApp number so our team can reach you.' };
   }
   if (!supabaseEnabled || !supabase) {
     return {
@@ -365,17 +384,27 @@ export async function submitStateEnquiry(stateCode, form) {
     stay_type: String(form.stay_type || '').slice(0, 80) || null,
     transport: String(form.transport || '').slice(0, 80) || null,
     activities: String(form.activities || '').slice(0, 220) || null,
-    special_request: String(form.special_request || '').slice(0, 1200) || null,
-    full_name: fullName.slice(0, 120),
-    phone: phone.slice(0, 80),
+    special_request: String(form.special_request || '').slice(0, LEAD_LIMITS.requestMax) || null,
+    full_name: fullName,
+    phone
+  };
+  const tourismColumns = {
     state_code: cfg.code,
-    destination_slug: form.destination_slug || null,
-    itinerary_slug: form.itinerary_slug || null,
-    enquiry_source: form.enquiry_source || `${cfg.slug.replace('-', '_')}_page`
+    destination_slug: form.destination_slug ? String(form.destination_slug).slice(0, 160) : null,
+    itinerary_slug: form.itinerary_slug ? String(form.itinerary_slug).slice(0, 160) : null,
+    enquiry_source: String(form.enquiry_source || `${cfg.slug.replace('-', '_')}_page`).slice(0, 80)
   };
 
-  const { error } = await supabase.from('planning_requests').insert(row);
-  if (error) return { error: error.message || 'Unable to submit enquiry right now.' };
+  let { error } = await supabase.from('planning_requests').insert({ ...row, ...tourismColumns });
+  if (error && isMissingColumnError(error)) {
+    // Database without the step 23 tourism columns: store the enquiry in the existing
+    // columns instead of losing it, keeping the tourism context in the request text.
+    const context = [`[${tourismColumns.enquiry_source}]`, tourismColumns.destination_slug && `destination=${tourismColumns.destination_slug}`,
+      tourismColumns.itinerary_slug && `itinerary=${tourismColumns.itinerary_slug}`].filter(Boolean).join(' ');
+    const request = [context, row.special_request].filter(Boolean).join('\n');
+    ({ error } = await supabase.from('planning_requests').insert({ ...row, special_request: request.slice(0, 1500) }));
+  }
+  if (error) return { error: friendlyLeadFormError(error) };
   return { error: null, staticDemo: false };
 }
 

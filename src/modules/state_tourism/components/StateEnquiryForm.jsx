@@ -113,10 +113,13 @@ export default function StateEnquiryForm({
             />
           </div>
           <div>
-            <label htmlFor={`enq-phone-${cfg.code}`} className="field-label">Phone / WhatsApp or Email *</label>
+            <label htmlFor={`enq-phone-${cfg.code}`} className="field-label">Phone / WhatsApp number *</label>
             <input
               id={`enq-phone-${cfg.code}`}
-              type="text"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              maxLength={20}
               required
               value={form.phone}
               onChange={(e) => setField('phone', e.target.value)}

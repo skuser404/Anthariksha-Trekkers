@@ -13,6 +13,7 @@
  */
 
 import { supabase, supabaseEnabled } from './supabase.js';
+import { friendlyLeadFormError } from './leadFormErrors.js';
 import {
   TAMIL_NADU_CATEGORIES,
   TAMIL_NADU_CATEGORY_MAP,
@@ -315,8 +316,8 @@ export async function submitTamilNaduEnquiry(form) {
     transport: String(form.transport || '').slice(0, 80) || null,
     activities: String(form.activities || '').slice(0, 220) || null,
     special_request: String(form.special_request || '').slice(0, 1200) || null,
-    full_name: fullName.slice(0, 120),
-    phone: phone.slice(0, 80),
+    full_name: fullName.slice(0, 80),
+    phone: phone.slice(0, 20),
     state_code: 'TN',
     destination_slug: form.destination_slug || null,
     itinerary_slug: form.itinerary_slug || null,
@@ -325,7 +326,7 @@ export async function submitTamilNaduEnquiry(form) {
 
   const { error } = await supabase.from('planning_requests').insert(row);
   if (error) {
-    return { error: error.message || 'Unable to submit enquiry right now.' };
+    return { error: friendlyLeadFormError(error) };
   }
   return { error: null, staticDemo: false };
 }

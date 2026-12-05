@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Sparkles, MessageCircle, CheckCircle2, AlertCircle, ClipboardList, MessagesSquare, BadgeCheck } from 'lucide-react';
 import { FormField, FormInput, FormSelect, FormTextarea, FieldGroup } from '../design/forms.jsx';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
+import { friendlyLeadFormError } from '../lib/leadFormErrors.js';
 import { takePlannerPrefill } from '../lib/plannerHandoff.js';
 import { useContactChannels } from '../lib/cms.js';
 
@@ -86,7 +87,8 @@ export default function PlanTrip() {
     const { error } = await supabase.from('planning_requests').insert(row);
     setBusy(false);
     if (error) {
-      console.warn('[plan] save failed:', error.message);
+      console.warn('[plan] save failed:', error.code || 'error');
+      if (friendlyLeadFormError(error).startsWith('Too many')) return setErr(friendlyLeadFormError(error));
       return setErr(`We could not save your request. Please try again, or message us on WhatsApp${waLabel}.`);
     }
     setDone(true);

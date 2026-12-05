@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { MapPin, Phone, MessageCircle, CheckCircle2, ExternalLink, AlertCircle, ShieldCheck } from 'lucide-react';
 import { FormField, FormInput, FormTextarea } from '../design/forms.jsx';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
+import { friendlyLeadFormError } from '../lib/leadFormErrors.js';
 import { openCookieSettings, useCookieConsent } from '../lib/consent.js';
 import { useContactChannels, useSiteSettings } from '../lib/cms.js';
 
@@ -41,7 +42,8 @@ export default function ContactSection() {
     });
     setBusy(false);
     if (error) {
-      console.warn('[contact] save failed:', error.message);
+      console.warn('[contact] save failed:', error.code || 'error');
+      if (friendlyLeadFormError(error).startsWith('Too many')) return setErr(friendlyLeadFormError(error));
       return setErr(`We could not send your message. Please try again, or call / WhatsApp us${reachUs}.`);
     }
     setDone(true);

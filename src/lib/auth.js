@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { supabase, supabaseEnabled } from './supabase.js';
 import { flushPendingRegistrationConsent } from './privacy.js';
+import { safeInternalPath } from './safeRedirect.js';
 
 let cachedSettingsPromise = null;
 
@@ -95,7 +96,7 @@ export async function signIn(email, password) {
 
 export async function signInWithGoogle(redirectPath = '/login') {
   if (!supabaseEnabled || !supabase) throw new Error('Accounts are not available on this deployment yet.');
-  const safePath = redirectPath && redirectPath.startsWith('/') ? redirectPath : '/login';
+  const safePath = safeInternalPath(redirectPath, '/login');
   const target = `${window.location.origin}/login?next=${encodeURIComponent(safePath)}`;
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
@@ -125,7 +126,8 @@ export async function signUp(email, password, fullName) {
 export async function resetPassword(email, returnPath = null) {
   if (!supabaseEnabled) throw new Error('Accounts are not available on this deployment yet.');
   // Only same-site paths; the admin form passes '/control-room'.
-  const next = returnPath && /^\/(?!\/)/.test(returnPath) ? `&next=${encodeURIComponent(returnPath)}` : '';
+  const safeReturn = safeInternalPath(returnPath, null);
+  const next = safeReturn ? `&next=${encodeURIComponent(safeReturn)}` : '';
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${window.location.origin}/login?mode=recovery${next}`
   });

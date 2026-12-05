@@ -201,7 +201,7 @@
 
    It then sets `profiles.role='admin'` and inserts the assignment (`super_admin`, `is_primary=true`, `require_mfa=true`). It writes an audit row with actor = the database owner, records the target user id, and prints the user id for the owner to confirm.
 3. **First admin sign-in:** MFA enrollment is forced (QR → code → AAL2) before any dashboard access.
-4. **Username:** `gsunilkumar6018` is stored as `profiles.username`. This is a new nullable, unique, validated column. Sign-in stays email-based, because Supabase Auth has no username login.
+4. **Username:** the owner's chosen username is stored as `profiles.username`. This is a new nullable, unique, validated column. Sign-in stays email-based, because Supabase Auth has no username login.
 
 ### B5. Member onboarding (invite → password → MFA)
 1. A super admin (or an admin holding `members.invite`) invites by email and chooses a role (never `super_admin` unless primary). The Edge action `invite_member` calls `auth.admin.inviteUserByEmail` (service role) with redirect `/control-room/setup`. It creates an `admin_invitations` row: hashed email, role, `invited_by`, `expires_at` (configurable, default 72 h), status `pending`. It also creates an inactive assignment and writes an audit row.

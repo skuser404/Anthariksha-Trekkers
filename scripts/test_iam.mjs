@@ -794,17 +794,21 @@ await test('Temporary password: bootstrap locks the account until Supabase Auth 
   assert.match(setup, /autoComplete="current-password"/);
 });
 
-await test('Admin password reset returns to /control-room and applies the admin password policy', () => {
+await test('Admin password reset returns to /control-room and applies the admin password policy', async () => {
   const auth = fs.readFileSync(path.join(ROOT, 'src/lib/auth.js'), 'utf8');
   assert.match(auth, /export async function resetPassword\(email, returnPath = null\)/);
-  assert.ok(auth.includes('/^\\/(?!\\/)/.test(returnPath)'), 'only same-site paths');
+  // Security audit SEC-01: the prefix-only regex was replaced by the stricter shared check
+  // (also rejects "/\host" and tab/newline tricks); behaviour is unit-tested in test_security.mjs.
+  assert.ok(auth.includes('safeInternalPath(returnPath, null)'), 'only same-site paths');
   assert.match(fs.readFileSync(path.join(ROOT, 'src/admin/Login.jsx'), 'utf8'), /resetPassword\(addr, '\/control-room'\)/);
   const acc = fs.readFileSync(path.join(ROOT, 'src/modules/design_team/pages/AccountPages.jsx'), 'utf8');
   assert.match(acc, /adminReturn = from === '\/control-room'/);
   assert.match(acc, /passwordProblems\(form\.password/);
   assert.match(acc, /otp_expired/);
   assert.match(acc, /opened in a different browser/);
-  assert.ok(acc.includes("!rawFrom.startsWith('//')"), 'no protocol-relative open redirect');
+  assert.ok(acc.includes('safeInternalPath(rawFrom, '), 'no protocol-relative / backslash open redirect');
+  const { safeInternalPath } = await import('../src/lib/safeRedirect.js');
+  for (const bad of ['//evil.example', '/\\evil.example', '/\t/evil.example']) assert.equal(safeInternalPath(bad, '/'), '/', bad);
 });
 
 await test('Control Room sign-in errors are accurate, non-enumerating and never log secrets', async () => {

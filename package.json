@@ -14,7 +14,8 @@
     "test:iam": "node scripts/test_iam.mjs",
     "scan:secrets": "node scripts/scan_secrets.mjs",
     "validate:sql": "node scripts/validate_sql.mjs",
-    "test:site": "node scripts/test_site.mjs"
+    "test:site": "node scripts/test_site.mjs",
+    "test:security": "node scripts/test_security.mjs"
   },
   "dependencies": {
     "@studio-freight/lenis": "^1.0.42",

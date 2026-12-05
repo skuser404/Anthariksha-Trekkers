@@ -189,7 +189,8 @@ await test('Legal: no analytics or marketing trackers; optional categories defau
     assert.ok(!all.toLowerCase().includes(t), `no ${t}`);
   }
   const csp = JSON.parse(read('vercel.json')).headers[0].headers.find((h) => h.key === 'Content-Security-Policy').value;
-  assert.match(csp, /script-src 'self' 'unsafe-inline';/, 'no third-party script hosts allowed');
+  // Security audit SEC-07 removed 'unsafe-inline'; scripts remain first-party only.
+  assert.match(csp, /script-src 'self';/, 'no third-party script hosts allowed');
   const core = await import('../src/lib/consentCore.js');
   const rej = core.buildConsentRecord({ functional: true, analytics: true }, 'reject_optional', 'v2');
   assert.deepEqual([rej.functional, rej.analytics, rej.marketing], [false, false, false]);
