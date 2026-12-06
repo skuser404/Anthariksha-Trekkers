@@ -246,6 +246,42 @@ Reports & Data: `src/data/andhraPradeshDestinations.js`, `src/data/andhraPradesh
 | **30** | `30_ANDHRA_PRADESH_SEED_DATA.sql` | `SEED` (`BEGIN..COMMIT`) | Upserts `in-ap` state node + 30 Andhra Pradesh destinations across 14 districts, 60 verified copyright-safe Wikimedia Commons photos, official TTD/APTDC/ASI/Forest portals, and 6 ordered itineraries (`pricing_status = 'coming_soon'`, `booking_enabled = false`). Preserves all 28 existing treks (`treks = pre`). Prints `STEP30_ANDHRA_PRADESH_SEED_COMMITTED`. |
 | **31** | `31_ANDHRA_PRADESH_VERIFICATION.sql` | `READ_ONLY` | 5 PASS/FAIL data, attribution, itinerary, pricing-guard & 28-trek preservation checks for Andhra Pradesh. |
 
+## Booking, Ticketing, Payments, Invoicing & Email Automation — Steps 33 → 34 (staging only, NOT YET RUN)
+
+Design & Schema: `docs/enterprise/72_BOOKING_TICKETING_ARCHITECTURE_AND_PLAN.md`. Run after Steps 01–32 are complete (`treks = 28`).
+
+| Step | File | Type | What it does |
+|---|---|---|---|
+| **33** | `33_BOOKING_TICKETING_INVOICING_MIGRATION.sql` | `MIGRATION` (`BEGIN..COMMIT`) | Extends `profiles`, `bookings`, `terms_documents`; adds `business_invoice_settings`, `booking_enquiries`, `booking_travellers`, `booking_payments`, `invoices`, `booking_documents` (private Storage `booking-documents`), `cancellations`, `refunds`, `booking_status_history`, `email_events`, `spreadsheet_sync_jobs`, 10 email templates & MFA-gated ticketing RPCs (`treks = 28` guarded). Prints `STEP33_BOOKING_TICKETING_MIGRATION_COMMITTED`. |
+| **34** | `34_BOOKING_TICKETING_VERIFICATION.sql` | `READ_ONLY` | 6 PASS/FAIL/BLOCKED security, RLS, RPC, email-template, private storage & 28-trek checks. |
+
+## Operations Extension (Group Updates, Sender Mgmt, Leads, Pickups, Buses, Collections) — Steps 35 → 36 (staging only, NOT YET RUN)
+
+| Step | File | Type | What it does |
+|---|---|---|---|
+| **35** | `35_OPERATIONS_MANAGEMENT_MIGRATION.sql` | `MIGRATION` (`BEGIN..COMMIT`) | Adds owner-only `email_sender_identities` (zero passwords), `email_template_versions` + 12 group-ops templates, `trek_departures`, `departure_pickup_points`, `trek_lead_profiles`, `bus_assignments` (capacity trigger), `trek_lead_assignments`, `departure_passenger_assignments`, `pickup_status_history`, `group_communication_campaigns`, `email_campaign_recipients`, `collection_reports`, `collection_verifications` & MFA/scoped RPCs (`treks = 28` preserved). |
+| **36** | `36_OPERATIONS_MANAGEMENT_VERIFICATION.sql` | `READ_ONLY` | 8 PASS/FAIL RLS, template count, capacity trigger, lead isolation & self-verification checks. |
+
+## Seasonal & Festival Experience Engine — Steps 37 → 38 (staging only, NOT YET RUN)
+
+Design & Verification Report: `docs/enterprise/75_SEASONAL_FESTIVAL_THEME_ENGINE.md`. Run after Step 20/22 (`site_themes`) and Steps 35–36.
+
+| Step | File | Type | What it does |
+|---|---|---|---|
+| **37** | `37_SEASONAL_EXPERIENCE_ENGINE_MIGRATION.sql` | `MIGRATION` (`BEGIN..COMMIT`) | Extends `site_themes` additively (`category`, `priority`, `experience_config`, `recurrence_rule`, `date_confirmed`, `timezone`, `last_error`, `failure_count`), widens content constraint to permit verified `/images/...` static assets alongside `https://`, adds immutable `theme_activation_history`, priority-aware `admin_schedule_site_theme_v2`, archive/restore RPC, server-authoritative `sync_scheduled_site_themes()`, and optional 5-min `pg_cron` sync (`treks >= 28` guarded). |
+| **38** | `38_SEASONAL_EXPERIENCE_ENGINE_VERIFICATION.sql` | `READ_ONLY` | 6 PASS/FAIL checks for `treks`, new columns, RLS history table, RPC least-privilege & backward compatibility. |
+| **39** | `39_TREK_LEAD_LIFECYCLE_AND_EMAIL_HARDENING.sql` | `MIGRATION` (`BEGIN..COMMIT`) | Widens `email_events_status_v2_chk` for explicit `queued/sent/delivered/bounced/failed/pending_provider_config` tracking & adds `revoke_expired_trek_lead_assignments()` server worker (`treks >= 28` guarded). |
+| **40** | `40_TREK_LEAD_AND_EMAIL_VERIFICATION.sql` | `READ_ONLY` | Verifies email status constraint, Trek Lead expiry cleanup permissions & 28 treks preserved. |
+
+## Automatic + Manual Festival Themes (server IST scheduler) — Steps 41 → 42 (staging only, NOT YET RUN)
+
+Implementation report: `docs/enterprise/SEASONAL_THEME_IMPLEMENTATION_REPORT.md`. Run after Steps 16, 20 and 37 (it checks for them and stops if they are missing). Run Step 41 **before** deploying the matching frontend; until then the website falls back to the older `site_themes` rules on its own.
+
+| Step | File | Type | What it does |
+|---|---|---|---|
+| **41** | `41_SEASONAL_THEME_AUTOMATION_MIGRATION.sql` | `MIGRATION` (`BEGIN..COMMIT`) | Adds `site_theme_settings` (Automatic / Manual mode; a manual override always expires, at most 90 days; pause at most 30 days), `site_theme_calendar` (46 seeded festival entries, priorities, fixed IST dates) and `site_theme_event_dates` (admin-confirmed dates for movable festivals), all RLS-protected with no direct writes. Public read-only `get_site_theme_state()` decides the theme on the server clock in Asia/Kolkata. Super-admin RPCs behind step-up MFA, audit and theme history: manual override, return to automatic, pause, restore default, publish draft, calendar entry, confirm / remove dates, rollback. `admin_activate_site_theme` now needs an end time. A permanent active theme, if any, becomes a 14-day manual override. No change to `treks` (28 preserved), bookings or users. Prints `STEP41_OK`. Rollback: commented block at the end of the file. |
+| **42** | `42_SEASONAL_THEME_AUTOMATION_VERIFICATION.sql` | `READ_ONLY` (rolled back) | 19 PASS/FAIL checks: 28 treks, RLS and privileges on the new tables, anon can read the decision but cannot read settings or change the mode, admin RPCs not callable by anon, pinned `search_path`, no permanent manual mode, calendar seed (incl. Makar Sankranti and Gudi Padwa), Christmas and Pongal windows in IST, history actions. |
+
 Frontend works immediately even before Steps 23–25 run (safe fallback to verified static Tamil Nadu modules) and upgrades automatically to live Supabase CMS data once seeded. Rollback: commented block at the bottom of Step 23.
 
 ---

@@ -7,15 +7,24 @@ import { useSiteSettings } from '../../../lib/cms.js';
 import { useSocialLinks } from '../../../lib/useSocialLinks.js';
 import { socialIcon } from '../../../lib/socialIcons.js';
 import BrandLogo from '../header/BrandLogo.jsx';
-import { NAV_LINKS, CONTACT } from '../header/navConfig.js';
+import { NAV_LINKS, STATE_GUIDE_LINKS, CONTACT } from '../header/navConfig.js';
 import { CATEGORIES } from '../search/categoryConfig.js';
 import { Container } from '../../../design/primitives.jsx';
+import { useSiteTheme } from '../../../lib/theme.js';
+import { ThemeArtworkMotif, ThemeHeaderStrip } from '../../themes/ThemeIllustrations.jsx';
+import { FestivalBandArt } from '../../themes/festival/ornaments.jsx';
+import { festivalDesignById } from '../../../lib/festivalDesigns.js';
 
 // Social links come from one source of truth (lib/useSocialLinks.js → public.social_links).
 
 export default function MainFooter() {
   const links = useSocialLinks();
   const settings = useSiteSettings();
+  const { currentTheme } = useSiteTheme();
+  const exp = currentTheme?.experience || {};
+  // Festival design: footer art strip on top and a festival-tinted background.
+  const design = currentTheme?.slug && currentTheme.slug !== 'forest-standard' ? festivalDesignById(exp.festivalDesign) : null;
+  const festivePalette = exp.palette || design?.palette || null;
   const [openKind, setOpenKind] = useState(null);
   const heading = 'text-eyebrow font-bold uppercase text-sand-100/75 mb-4';
   const link = 'text-[14.5px] text-white/85 hover:text-white underline-offset-4 hover:underline transition-colors outline-none focus-visible:underline';
@@ -23,8 +32,23 @@ export default function MainFooter() {
   const telHref = settings.support_phone ? `tel:${settings.support_phone.replace(/\s+/g, '')}` : CONTACT.phoneHref;
 
   return (
-    <footer className="bg-forest-900 text-sand-100">
-      <Container className="pt-16 lg:pt-20 pb-10">
+    <footer
+      className={`relative overflow-hidden bg-forest-900 text-sand-100 ${design ? 'fx-footer' : ''}`}
+      data-footer-variant={exp.footerVariant || 'standard'}
+      data-footer-art={design ? design.footerArt : undefined}
+    >
+      <ThemeHeaderStrip variant={exp.headerVariant || 'standard'} />
+      {design && design.footerArt && (
+        <div className="pointer-events-none relative" aria-hidden="true">
+          <FestivalBandArt kind={design.footerArt} pal={festivePalette} className="block" />
+        </div>
+      )}
+      {currentTheme?.slug !== 'forest-standard' && exp.motif && exp.motif !== 'none' && (
+        <div className="pointer-events-none absolute -right-10 -bottom-10 opacity-15" aria-hidden="true">
+          <ThemeArtworkMotif motif={exp.motif} className="w-64 h-64 text-sand-100" />
+        </div>
+      )}
+      <Container className={`relative ${design ? 'pt-8 lg:pt-12' : 'pt-16 lg:pt-20'} pb-10`}>
         <div className="grid grid-cols-2 lg:grid-cols-12 gap-x-6 gap-y-10">
           <div className="col-span-2 lg:col-span-4">
             <BrandLogo tone="light" />
@@ -46,6 +70,7 @@ export default function MainFooter() {
             <div className={heading}>Navigate</div>
             <ul className="space-y-2.5">
               {NAV_LINKS.map((l) => <li key={l.to}><Link to={l.to} className={link}>{l.label}</Link></li>)}
+              {STATE_GUIDE_LINKS.map((l) => <li key={l.to}><Link to={l.to} className={link}>{l.label}</Link></li>)}
               <li><Link to="/tamil-nadu/itineraries" className={link}>TN Itineraries</Link></li>
               <li><Link to="/kerala/itineraries" className={link}>Kerala Itineraries</Link></li>
               <li><Link to="/maharashtra/itineraries" className={link}>MH Itineraries</Link></li>
@@ -103,7 +128,12 @@ export default function MainFooter() {
             </button>
           </nav>
           <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-5 text-[12.5px] text-white/70">
-            <span>© {new Date().getFullYear()} Anthariksha Trekkers · Bangalore · Made with the mountains in mind.</span>
+            <div>
+              {exp.footerNote && currentTheme?.slug !== 'forest-standard' && (
+                <div className="mb-1.5 font-semibold text-sand-100/95">{exp.footerNote}</div>
+              )}
+              <span>© {new Date().getFullYear()} Anthariksha Trekkers · Bangalore · Made with the mountains in mind.</span>
+            </div>
             <div className="flex flex-wrap gap-8">
               <div>
                 <div className="text-[10.5px] uppercase tracking-[0.2em] text-sand-100/65">Designed by</div>

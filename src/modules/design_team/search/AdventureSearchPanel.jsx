@@ -145,6 +145,7 @@ export default function AdventureSearchPanel({
         <div className={`${compact ? 'mt-5 pb-5 flex justify-end' : 'mt-6 sm:mt-0 sm:absolute sm:left-1/2 sm:-translate-x-1/2 sm:-bottom-7'}`}>
           <button
             type="submit"
+            data-search-submit
             disabled={submitting}
             className="group relative w-full sm:w-auto inline-flex items-center justify-center gap-2.5 h-14 px-10 rounded-full bg-forest-900 text-white text-[14.5px] font-extrabold tracking-[0.12em] uppercase shadow-[0_16px_36px_-14px_rgba(20,37,30,0.7)] hover:bg-forest-800 hover:-translate-y-0.5 active:translate-y-0 transition-[background-color,transform] duration-base outline-none focus-visible:ring-4 focus-visible:ring-sky-500/40 disabled:opacity-80"
           >

@@ -11,19 +11,28 @@ import { ALL_ROLES } from './iamPolicy.js';
 
 export const VALID_ADMIN_ROLES = ALL_ROLES;
 
+/** Short, safe diagnostic code: a Postgres/PostgREST error code only, never a message. */
+function errorCode(err) {
+  const c = String(err?.code || '').trim();
+  return /^[A-Z0-9_]{2,12}$/i.test(c) ? c.toUpperCase() : 'UNKNOWN';
+}
+
+// User-facing reasons never name tables, migrations or raw database messages: the
+// screen is visible to any signed-in account. `diagnostic` carries a short code
+// for the owner; src/lib/environment.js explains environment-level causes.
 export function evaluateAdminAccess({ profile, profileError, assignment, assignmentError }) {
   if (assignmentError) {
-    const code = assignmentError.code || '';
+    const code = errorCode(assignmentError);
     if (code === '42P01' || code === 'PGRST205') {
-      return { ok: false, schemaMissing: true, reason: 'The administrator role table (Stage 6 RBAC) is not installed on this database, so admin access is disabled.' };
+      return { ok: false, schemaMissing: true, diagnostic: 'ADMIN_RBAC_MISSING', reason: 'Administrator access has not been set up on this database, so the Control Room is locked.' };
     }
     if (code === '42703' || code === 'PGRST204') {
-      return { ok: false, schemaMissing: true, reason: 'The admin IAM migration (step 15) is not installed on this database, so admin access is disabled.' };
+      return { ok: false, schemaMissing: true, diagnostic: 'ADMIN_IAM_OUTDATED', reason: 'This database is missing the current administrator-access update, so the Control Room is locked.' };
     }
-    return { ok: false, reason: `Could not verify your administrator role: ${assignmentError.message || code || 'unknown error'}` };
+    return { ok: false, diagnostic: `ROLE_CHECK_${code}`, reason: 'Your administrator role could not be verified right now. Try “Re-check access” in a moment.' };
   }
   if (profileError) {
-    return { ok: false, reason: `Could not read your profile: ${profileError.message || profileError.code || 'unknown error'}` };
+    return { ok: false, diagnostic: `PROFILE_READ_${errorCode(profileError)}`, reason: 'Your account profile could not be read right now. Try “Re-check access” in a moment.' };
   }
   if (!profile) return { ok: false, reason: 'No profile exists for this account.' };
   // Allowlist: anything other than an explicitly active account (suspended, unknown) is refused.

@@ -115,8 +115,11 @@ export async function listAuditLog({ action = '', result = '', actor = '', page 
     .select('id, actor, action, entity, entity_id, result, auth_session_id, meta, created_at')
     .order('created_at', { ascending: false })
     .range(page * pageSize, page * pageSize + pageSize);
-  if (action) q = q.ilike('action', `%${action.replace(/[%_]/g, '')}%`);
-  if (result) q = q.eq('result', result);
+  if (action) {
+    const cleanAction = String(action).replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 60);
+    if (cleanAction) q = q.ilike('action', `%${cleanAction}%`);
+  }
+  if (result && ['success', 'failure', 'denied', 'error'].includes(result)) q = q.eq('result', result);
   if (actor && /^[0-9a-f-]{36}$/i.test(actor)) q = q.eq('actor', actor);
   const { data, error } = await q;
   if (error) throw friendly(error, 'Could not load the audit log.');

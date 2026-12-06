@@ -12,6 +12,7 @@ import {
 } from '../data/destinationAdapter.js';
 import DestinationFilters from '../components/DestinationFilters.jsx';
 import DestinationCard from '../components/DestinationCard.jsx';
+import ExplorerTabs from '../components/ExplorerTabs.jsx';
 import { usePageTitle } from '../../../app/usePageTitle.js';
 
 const QUICK_SPOTS = [
@@ -57,7 +58,9 @@ export default function DestinationDiscoveryPage() {
   const filtered = useMemo(() => filterDestinations(allRecords, filters), [allRecords, filters]);
 
   function updateFilters(next) {
-    const p = new URLSearchParams();
+    // view=all keeps the directory open when every filter is cleared
+    // (a bare /destinations opens the destination explorer instead).
+    const p = new URLSearchParams({ view: 'all' });
     for (const k of ['q', 'category', 'country', 'region', 'district', 'city', 'destination']) {
       if (next[k]) p.set(k, next[k]);
     }
@@ -65,7 +68,7 @@ export default function DestinationDiscoveryPage() {
   }
 
   function resetFilters() {
-    setSearchParams({}, { replace: true });
+    setSearchParams({ view: 'all' }, { replace: true });
   }
 
   const activeChips = useMemo(() => {
@@ -104,6 +107,7 @@ export default function DestinationDiscoveryPage() {
         intro="Explore Western Ghats peaks, coastal trails, hill regions and curated stops. Narrow by category or geographic hierarchy to see what runs there."
         image="/images/web/blue-sky-ridge-1600.webp"
       >
+        <ExplorerTabs active="all" className="mt-6" />
         <div className="mt-6 flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-[0.14em] text-muted mr-1">
             <Sparkles size={13} className="text-mountain-600" aria-hidden /> Quick explore:
@@ -132,7 +136,7 @@ export default function DestinationDiscoveryPage() {
           </Link>
           <Link
             to="/maharashtra"
-            className="rounded-full bg-sunset-600 px-3.5 py-1.5 text-[12.5px] font-bold text-white transition-colors hover:bg-forest-800 outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30"
+            className="rounded-full bg-forest-800 px-3.5 py-1.5 text-[12.5px] font-bold text-white transition-colors hover:bg-forest-900 outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30"
           >
             Maharashtra Guide (30 Places) →
           </Link>

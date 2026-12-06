@@ -5,6 +5,7 @@ import DriveImage from '../../../components/DriveImage.jsx';
 import { DESTINATION_CATEGORIES } from '../data/destinationAdapter.js';
 import { formatINR } from '../../../lib/treks.js';
 import { useWishlist } from '../../../lib/wishlist.js';
+import { useSiteTheme } from '../../../lib/theme.js';
 import { DifficultyBadge } from '../../design_team/cards/ExperienceCard.jsx';
 import { EASE_EDITORIAL, VIEWPORT_ONCE } from '../../../design/motion.jsx';
 
@@ -19,6 +20,8 @@ const CATEGORY_LABEL = Object.fromEntries(DESTINATION_CATEGORIES.map((c) => [c.k
  */
 export default function DestinationCard({ destination, index = 0 }) {
   const { has, toggle } = useWishlist();
+  const { currentTheme } = useSiteTheme();
+  const isFestivalActive = Boolean(currentTheme?.slug && currentTheme.slug !== 'forest-standard');
   const href = `/destinations/${destination.id}`;
   const primary = destination.experiences?.[0] || null;
   const saved = primary?.slug ? has(primary.slug) : false;
@@ -35,8 +38,15 @@ export default function DestinationCard({ destination, index = 0 }) {
       whileInView={{ opacity: 1, y: 0 }}
       viewport={VIEWPORT_ONCE}
       transition={{ duration: 0.45, ease: EASE_EDITORIAL, delay: (index % 4) * 0.05 }}
+      data-card-theme={currentTheme?.slug || 'forest-standard'}
       className="group relative flex h-full flex-col overflow-hidden rounded-card border border-line bg-white shadow-card transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-lift"
     >
+      {isFestivalActive && (
+        <div
+          aria-hidden="true"
+          className="fx-card-accent h-1 w-full bg-gradient-to-r from-forest-900 via-mountain-600 to-forest-900"
+        />
+      )}
       <div className="relative aspect-[4/3] overflow-hidden bg-forest-900">
         {destination.image ? (
           <DriveImage

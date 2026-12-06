@@ -5,6 +5,7 @@ import DriveImage from '../../../components/DriveImage.jsx';
 import { computeDisplayPricing, formatPaise } from '../../../lib/pricing.js';
 import { DIFFICULTY } from '../../../lib/catalog.js';
 import { useWishlist } from '../../../lib/wishlist.js';
+import { useSiteTheme } from '../../../lib/theme.js';
 
 // Difficulty tones (measured text contrast 4.6–5.4 : 1 on each tint)
 const TONES = {
@@ -33,6 +34,8 @@ const fmtDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN',
  */
 export default function ExperienceCard({ exp, index = 0 }) {
   const { has, toggle } = useWishlist();
+  const { currentTheme } = useSiteTheme();
+  const isFestivalActive = Boolean(currentTheme?.slug && currentTheme.slug !== 'forest-standard');
   const saved = has(exp.slug);
   const href = `/experiences/${exp.slug}`;
   const priceView = exp.pricing || computeDisplayPricing({ priceInr: exp.price, offerPriceInr: exp.offerPrice });
@@ -43,8 +46,15 @@ export default function ExperienceCard({ exp, index = 0 }) {
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-40px' }}
       transition={{ duration: 0.55, ease: [0.2, 0.8, 0.2, 1], delay: (index % 4) * 0.06 }}
+      data-card-theme={currentTheme?.slug || 'forest-standard'}
       className="group relative h-full flex flex-col rounded-card bg-white border border-line overflow-hidden shadow-card hover:shadow-lift hover:-translate-y-1 transition-[transform,box-shadow] duration-base"
     >
+      {isFestivalActive && (
+        <div
+          aria-hidden="true"
+          className="fx-card-accent h-1 w-full bg-gradient-to-r from-forest-900 via-mountain-600 to-forest-900"
+        />
+      )}
       <div className="relative aspect-[4/3] overflow-hidden bg-forest-800">
         <DriveImage
           src={exp.image}

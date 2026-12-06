@@ -19,13 +19,25 @@ export const ACTION_ALLOWED_ROLES = {
   health: ['super_admin', 'root_infra_admin', 'security_admin', 'read_only_auditor'],
   test_smtp: ['super_admin', 'root_infra_admin'],
   send_test_email: ['super_admin', 'root_infra_admin'],
-  generate_encrypted_backup_manifest: ['super_admin', 'root_infra_admin']
+  generate_encrypted_backup_manifest: ['super_admin', 'root_infra_admin'],
+  send_booking_email: ['super_admin', 'root_infra_admin', 'booking_admin', 'finance_admin', 'support_admin'],
+  retry_booking_email: ['super_admin', 'root_infra_admin', 'booking_admin', 'finance_admin', 'support_admin'],
+  ops_save_sender_identity: ['super_admin', 'root_infra_admin'],
+  ops_send_test_campaign_email: ['super_admin', 'root_infra_admin', 'booking_admin', 'support_admin'],
+  ops_process_campaign_batch: ['super_admin', 'root_infra_admin', 'booking_admin', 'support_admin'],
+  ops_invite_trek_lead: ['super_admin', 'root_infra_admin', 'booking_admin'],
+  ops_save_lead_assignment: ['super_admin', 'root_infra_admin', 'booking_admin'],
+  ops_process_lead_outbox: ['super_admin', 'root_infra_admin', 'booking_admin', 'support_admin'],
+  ops_expire_lead_assignments: ['super_admin', 'root_infra_admin', 'booking_admin', 'security_admin'],
+  ops_notify_lead_lifecycle: ['super_admin', 'root_infra_admin', 'booking_admin', 'support_admin'],
+  ops_record_email_status_event: ['super_admin', 'root_infra_admin', 'security_admin', 'booking_admin', 'finance_admin', 'support_admin']
 };
 
 export const STEP_UP_REQUIRED_ACTIONS = new Set([
   'test_smtp',
   'send_test_email',
-  'generate_encrypted_backup_manifest'
+  'generate_encrypted_backup_manifest',
+  'ops_save_sender_identity'
 ]);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

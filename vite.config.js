@@ -1,6 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
-import { validateViteEnvironment } from './scripts/envGuard.mjs';
+import { validateViteEnvironment, buildEnvironmentInfo } from './scripts/envGuard.mjs';
 import { assertDevPortFree } from './scripts/devPortGuard.mjs';
 import { devOriginPlugin, canonicalLocalOrigin } from './scripts/devOrigin.mjs';
 
@@ -12,11 +12,14 @@ const PREVIEW_PORT = 4173;
 
 export default defineConfig(async ({ command, mode, isPreview }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
-  validateViteEnvironment({ mode, command, env });
+  const envCheck = validateViteEnvironment({ mode, command, env });
   if (command === 'serve' && !isPreview) await assertDevPortFree(DEV_PORT);
 
   return {
     plugins: [react(), devOriginPlugin(DEV_PORT)],
+    // Build mode + the KIND of Supabase project (production / staging / other) for the
+    // Control Room's environment diagnostics (src/lib/environment.js). No refs or keys.
+    define: { __ANTH_BUILD_ENV__: JSON.stringify(buildEnvironmentInfo({ mode, env, check: envCheck })) },
     // React Router routes (/control-room, /experiences/:slug, /login?mode=recovery…)
     // are served index.html on direct load and refresh (Vite's default 'spa' app type).
     appType: 'spa',

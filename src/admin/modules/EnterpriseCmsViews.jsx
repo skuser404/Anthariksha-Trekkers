@@ -30,6 +30,7 @@ const DEFAULT_PAGES = [
     seo_description: DEFAULT_SITE_SETTINGS.seo_description,
     sections: [
       { key: 'hero', label: 'Immersive Hero & Search', visible: true, layout: 'editorial' },
+      { key: 'destination_explorer', label: 'Explore India & International Cards', visible: true, layout: 'grid' },
       { key: 'trending', label: 'Trending Destinations', visible: true, layout: 'bento' },
       { key: 'popular', label: 'Popular Treks', visible: true, layout: 'rail' },
       { key: 'offers', label: 'Special Offers', visible: true, layout: 'rail' },

@@ -37,6 +37,11 @@ import SecurityOperationsView from './modules/SecurityOperationsView.jsx';
 import EmailSmtpView from './modules/EmailSmtpView.jsx';
 import CloudAndBackupView from './modules/CloudAndBackupView.jsx';
 import BusinessFinanceView from './modules/BusinessFinanceView.jsx';
+import TicketBookingManagementView from './modules/TicketBookingManagementView.jsx';
+import GroupUpdatesView from './modules/GroupUpdatesView.jsx';
+import EmailConfigurationView from './modules/EmailConfigurationView.jsx';
+import TrekLeadManagementView from './modules/TrekLeadManagementView.jsx';
+import CollectionMonitoringView from './modules/CollectionMonitoringView.jsx';
 
 let adminStatsSeq = 0;
 
@@ -76,6 +81,10 @@ const NAV_GROUPS = [
   {
     group: 'Business & Finance',
     items: [
+      { id: 'ticketing',     cap: 'bookings',     icon: Ticket,          title: 'Ticket & Booking Management', desc: 'Enquiries, manual tickets, payments, PDFs, completions & refunds.', accent: 'from-ember/30 to-ember/5' },
+      { id: 'group_updates', cap: 'bookings',     icon: Mail,            title: 'Group Updates & Comms',       desc: 'Excel/CSV import, 12 templates, WhatsApp group invites & batch mail.', accent: 'from-emerald-400/30 to-emerald-400/5' },
+      { id: 'trek_leads',    cap: 'bookings',     icon: UsersRound,      title: 'Trek Leads, Pickups & Buses', desc: 'Multi-lead access, pickup points, bus capacity & passenger rosters.', accent: 'from-sky-400/30 to-sky-400/5' },
+      { id: 'collections',   cap: 'finance',      icon: TrendingUp,      title: 'Collection Monitoring',       desc: 'Verify Cash/UPI lead collections, reconciliation & exports.', accent: 'from-amber-400/30 to-amber-400/5' },
       { id: 'bookings',      cap: 'bookings',     icon: ClipboardList,   title: 'Bookings & Enquiries',   desc: 'Track customer bookings & statuses.',                 accent: 'from-violet-400/30 to-violet-400/5' },
       { id: 'planning',      cap: 'planning',     icon: Sparkles,        title: 'Planning Requests',      desc: 'Custom trip requests from search & planners.',        accent: 'from-ember/30 to-ember/5' },
       { id: 'customers',     cap: 'customers',    icon: Users,           title: 'Customers',              desc: 'Registered accounts & profile statuses.',             accent: 'from-sky-400/30 to-sky-400/5' },
@@ -98,6 +107,7 @@ const NAV_GROUPS = [
     group: 'Infrastructure, SMTP & Backups',
     items: [
       { id: 'email',         cap: 'email',        icon: Mail,            title: 'Email & SMTP',           desc: 'Secret-masked SMTP, templates & Edge test.',          accent: 'from-sky-400/30 to-sky-400/5' },
+      { id: 'email_config',  cap: 'email',        icon: ShieldCheck,     title: 'Email Configuration',    desc: 'Owner-only verified sender identities & OAuth guidance.', accent: 'from-emerald-400/30 to-emerald-400/5' },
       { id: 'cloud',         cap: 'cloud',        icon: Cloud,           title: 'Cloud & Database',       desc: 'Active provider health & live Postgres inventory.',   accent: 'from-cyan-400/30 to-cyan-400/5' },
       { id: 'migration',     cap: 'migration',    icon: Database,        title: 'Migration Centre',       desc: 'AWS / GCP / Azure dry-run readiness & rollback.',     accent: 'from-violet-400/30 to-violet-400/5' },
       { id: 'backup',        cap: 'backup',       icon: HardDrive,       title: 'Backup & Recovery',      desc: 'RPO/RTO policies & SHA-256 verified exports.',        accent: 'from-emerald-400/30 to-emerald-400/5' }
@@ -125,6 +135,10 @@ const VIEWS = {
   group_pictures: GroupPicturesManager,
   guidelines:    TrekGuidelinesEditor,
   bookings:      BookingsView,
+  ticketing:     TicketBookingManagementView,
+  group_updates: GroupUpdatesView,
+  trek_leads:    TrekLeadManagementView,
+  collections:   CollectionMonitoringView,
   planning:      PlanningRequestsView,
   categories:    CategoryManager,
   messages:      MessagesView,
@@ -136,6 +150,7 @@ const VIEWS = {
   roles:         () => <SecurityOperationsView initialTab="roles" />,
   iam:           IamCenter,
   email:         EmailSmtpView,
+  email_config:  EmailConfigurationView,
   cloud:         () => <CloudAndBackupView initialTab="cloud" />,
   migration:     () => <CloudAndBackupView initialTab="migration" />,
   backup:        () => <CloudAndBackupView initialTab="backup" />

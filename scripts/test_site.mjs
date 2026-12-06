@@ -176,6 +176,13 @@ await test('Legal: booking requires an unticked Terms + Cancellation acceptance 
   assert.match(bm, /checked=\{policyAccepted\}/);
   assert.match(bm, /to="\/terms-and-conditions"[\s\S]{0,300}to="\/cancellation-refund-policy"/);
   assert.match(bm, /document_type: 'refund', document_version: POLICY_VERSIONS\.refund, source: 'booking'/);
+  // The modal now also asks for a separate Privacy Notice acknowledgement: same rules.
+  assert.match(bm, /const \[privacyAccepted, setPrivacyAccepted\] = useState\(false\);/, 'privacy acknowledgement starts unticked');
+  assert.match(bm, /setRequestId\(makeRequestId\(\)\);\s*setPrivacyAccepted\(false\);/, 'privacy acknowledgement reset every time the form opens');
+  assert.match(bm, /if \(!privacyAccepted\) next\.privacyAccepted =/);
+  assert.match(bm, /checked=\{privacyAccepted\}/);
+  assert.match(bm, /document_type: 'privacy', document_version: POLICY_VERSIONS\.privacy, source: 'booking'/);
+  assert.match(bm, /await recordLegalAcceptances\(user, \[[\s\S]{0,400}\]\);\s*const res = await submitCustomerEnquiry\(/, 'acceptances recorded before the enquiry is sent');
   const acc = read('src/modules/design_team/pages/AccountPages.jsx');
   assert.match(acc, /const \[legalAccepted, setLegalAccepted\] = useState\(false\);/, 'registration acceptance starts unticked');
   assert.match(acc, /promotional_emails: false, trekking_offers: false, travel_updates: false, newsletters: false/, 'marketing separate and off');

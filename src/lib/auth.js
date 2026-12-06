@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { supabase, supabaseEnabled } from './supabase.js';
 import { flushPendingRegistrationConsent } from './privacy.js';
+import { triggerCustomerSignInNotification } from './bookingService.js';
 import { safeInternalPath } from './safeRedirect.js';
 
 let cachedSettingsPromise = null;
@@ -69,7 +70,12 @@ export function useSession() {
       if (evt === 'PASSWORD_RECOVERY') setRecoveryMode(true);
       if (evt === 'SIGNED_OUT') setRecoveryMode(false);
       setSession(s || null);
-      if (s?.user) flushPendingRegistrationConsent(s.user);
+      if (s?.user) {
+        flushPendingRegistrationConsent(s.user);
+        if ((evt === 'SIGNED_IN' || evt === 'USER_UPDATED') && !s.user.is_anonymous) {
+          triggerCustomerSignInNotification(s.user);
+        }
+      }
     });
     return () => {
       cancelled = true;

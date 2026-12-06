@@ -334,4 +334,324 @@ html.lenis, html.lenis body { height: auto; }
     animation: none !important;
     transform: none !important;
   }
+  .anth-fx-layer {
+    display: none !important;
+  }
+}
+
+/* ── Seasonal & Festival Experience Engine Variants ─────────────────────────
+   Transforms cards, buttons, typography & motion smoothly based on root dataset
+   attributes managed by ThemeProvider (`data-card-variant`, `data-btn-variant`,
+   `data-typography-variant`). Forest Standard keeps default tokens untouched. */
+@keyframes anthSnowFall {
+  0%   { transform: translate3d(0, -8vh, 0); opacity: 0; }
+  12%  { opacity: 0.85; }
+  90%  { opacity: 0.7; }
+  100% { transform: translate3d(24px, 108vh, 0); opacity: 0; }
+}
+
+@keyframes anthRainStreak {
+  0%   { transform: translate3d(0, -10vh, 0) rotate(12deg); opacity: 0; }
+  15%  { opacity: 0.55; }
+  100% { transform: translate3d(-48px, 110vh, 0) rotate(12deg); opacity: 0; }
+}
+
+@keyframes anthSparkleGlow {
+  0%, 100% { transform: scale(0.8); opacity: 0.25; }
+  50%      { transform: scale(1.35); opacity: 0.9; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .anth-fx-snow    { top: -8vh; animation: anthSnowFall 8s linear infinite; will-change: transform, opacity; }
+  .anth-fx-rain    { top: -12vh; animation: anthRainStreak 1.8s linear infinite; will-change: transform, opacity; }
+  .anth-fx-sparkle { animation: anthSparkleGlow 3.2s ease-in-out infinite; will-change: transform, opacity; }
+}
+
+/* Card architectural styling per festival/season */
+html[data-card-variant='festive_framed'] body.public-site .rounded-card.bg-white {
+  border-color: rgb(var(--anth-c-mountain-500, 61 110 82) / 0.35);
+  box-shadow: 0 4px 20px -8px rgb(var(--anth-c-forest-950, 12 24 19) / 0.14);
+}
+html[data-card-variant='luxury_gold_border'] body.public-site .rounded-card.bg-white,
+html[data-card-variant='kasavu_framed'] body.public-site .rounded-card.bg-white {
+  border-color: #D7AF5A;
+  border-width: 1.5px;
+  border-radius: 1.35rem;
+}
+html[data-card-variant='kolam_trimmed'] body.public-site .rounded-card.bg-white {
+  border-color: #C87B3A;
+  border-top-width: 3px;
+}
+html[data-card-variant='tricolour_edge'] body.public-site .rounded-card.bg-white {
+  border-top: 3px solid #E26E19;
+  border-bottom: 3px solid #138808;
+}
+html[data-card-variant='frosted_arctic'] body.public-site .rounded-card.bg-white,
+html[data-card-variant='rain_slate'] body.public-site .rounded-card.bg-white {
+  border-radius: 0.95rem;
+  border-color: #93BDCE;
+}
+html[data-card-variant='sacred_moonlit'] body.public-site .rounded-card.bg-white {
+  border-color: #8278C4;
+  border-top-width: 3px;
+}
+
+/* Button shapes per theme */
+html[data-btn-variant='crisp_bevel'] body.public-site .btn {
+  border-radius: 0.75rem;
+}
+html[data-btn-variant='ceremonial_pill'] body.public-site .btn-primary {
+  box-shadow: 0 6px 18px -6px rgb(var(--anth-c-forest-950, 12 24 19) / 0.45);
+  letter-spacing: 0.015em;
+}
+html[data-btn-variant='ribbon_pill'] body.public-site .btn-primary,
+html[data-btn-variant='vibrant_pill'] body.public-site .btn-primary,
+html[data-btn-variant='warm_terracotta'] body.public-site .btn-primary,
+html[data-btn-variant='champagne_pill'] body.public-site .btn-primary {
+  box-shadow: 0 8px 22px -10px rgb(var(--anth-c-mountain-700, 40 74 55) / 0.5);
+}
+html[data-btn-variant='gold_bevel'] body.public-site .btn {
+  border-radius: 0.65rem;
+  border-color: #D7AF5A;
+}
+html[data-btn-variant='tricolour_pill'] body.public-site .btn-primary {
+  box-shadow: 0 6px 20px -8px rgba(226, 110, 25, 0.55);
+}
+
+/* Header & Footer theme-architecture treatments */
+html[data-header-variant='festive'] body.public-site header,
+html[data-header-variant='luxury'] body.public-site header {
+  border-bottom: 1.5px solid rgb(var(--anth-c-mountain-500, 61 110 82) / 0.25);
+}
+html[data-header-variant='tricolour'] body.public-site header {
+  border-bottom: 2px solid #E26E19;
+}
+html[data-footer-variant='luxury'] body.public-site footer[data-footer-variant],
+html[data-footer-variant='festive'] body.public-site footer[data-footer-variant] {
+  border-top: 2px solid #D7AF5A;
+}
+html[data-footer-variant='tricolour'] body.public-site footer[data-footer-variant] {
+  border-top: 3px solid #E26E19;
+}
+html[data-footer-variant='winter'] body.public-site footer[data-footer-variant],
+html[data-footer-variant='monsoon'] body.public-site footer[data-footer-variant] {
+  border-top: 2px solid #93BDCE;
+}
+
+/* Typography accents per festival/season */
+html[data-typography-variant='luxury_editorial'] body.public-site .serif,
+html[data-typography-variant='festive_serif'] body.public-site .serif,
+html[data-typography-variant='ceremonial'] body.public-site .serif {
+  letter-spacing: -0.015em;
+}
+html[data-typography-variant='alpine_clean'] body.public-site .serif {
+  font-family: 'Manrope', system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+/* ── Festival website designs ────────────────────────────────────────────────
+   Festive header and footer, the illustrated hero (FestivalSceneHero.jsx),
+   the homepage category cards and state band (FestivalHomeSections.jsx) and
+   the drawn artwork (src/modules/themes/festival/). Applies only while
+   <html data-festival-design> names a design. Colours come from the
+   --anth-fest-* variables (themeCore.festivalPaletteVariables: white text on
+   them is checked) and the hero's own --fx-* variables
+   (festival/sceneColours.js heroTreatment: text contrast is checked). */
+
+/* The festive header adds a 36px contact bar from 768px; pages offset by it. */
+@media (min-width: 768px) {
+  html[data-festival-design]:not([data-festival-design='none']) { --anth-header-extra: 2.25rem; }
+}
+
+/* Header and footer */
+.fx-header { background-color: var(--anth-fest-header, #14251E); }
+.fx-contact-bar { background-color: var(--anth-fest-contact, #0C1813); color: rgb(255 255 255 / 0.92); }
+.fx-header-cta { background-color: var(--anth-fest-cta, #C2410C); color: #FFFFFF; }
+.fx-header-cta:hover { background-color: var(--anth-fest-cta-hover, #9A3412); }
+.fx-nav-underline { background-color: var(--anth-fest-highlight, #F5C542); }
+.fx-badge { background-color: var(--anth-fest-cta, #C2410C); }
+footer.fx-footer { background-color: #0B0F0D; }
+
+/* Buttons across the public site take the festival's call-to-action colour. */
+html[data-festival-design]:not([data-festival-design='none']) body.public-site .btn-primary,
+html[data-festival-design]:not([data-festival-design='none']) body.public-site [data-search-submit] {
+  background-color: var(--anth-fest-cta, #C2410C);
+  color: #FFFFFF;
+}
+html[data-festival-design]:not([data-festival-design='none']) body.public-site .btn-primary:hover,
+html[data-festival-design]:not([data-festival-design='none']) body.public-site [data-search-submit]:hover {
+  background-color: var(--anth-fest-cta-hover, #9A3412);
+}
+
+/* Hero: wide screens draw the scene behind the text; below 1280px the text
+   sits on the scene's sky gradient and a drawn stage strip follows. */
+.fx-hero { background-color: var(--fx-sky-top); }
+.fx-art { height: min(calc(100% - 7rem), 43.75vw); } /* the scene's 16:7 shape */
+.fx-hero-text { background-image: linear-gradient(180deg, var(--fx-sky-top), var(--fx-sky-join)); }
+.fx-hero-text::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* Fades out in the bottom padding so it meets the stage's sky exactly. */
+  background-image: linear-gradient(180deg, var(--fx-veil-compact) 0, var(--fx-veil-compact) calc(100% - 2rem), transparent 100%);
+}
+.fx-hero-text > * { position: relative; z-index: 2; }
+@media (min-width: 1280px) {
+  .fx-hero-text { background-image: none; }
+  .fx-hero-text::before { content: none; }
+  /* Split: full veil over the text column (container edge + 2rem + 600px),
+     fading out before the props. */
+  .fx-hero[data-layout='split'] .fx-hero-veil {
+    --fx-text-end: calc(max(0px, (100% - 1320px) / 2) + 2rem + 600px + 1.5rem);
+    background-image: linear-gradient(90deg, var(--fx-veil) 0, var(--fx-veil) var(--fx-text-end), transparent calc(var(--fx-text-end) + 6rem));
+    /* Fades out over the ground: the text above always ends at least 15.5rem
+       from the bottom (8.5rem padding + call-to-action row); buttons and the
+       countdown below that carry their own backgrounds. */
+    -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 15.5rem), transparent calc(100% - 8rem));
+    mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 15.5rem), transparent calc(100% - 8rem));
+  }
+  /* Centred and panorama: a soft veil that follows the text block. */
+  .fx-hero:not([data-layout='split']) .fx-hero-copy { position: relative; }
+  .fx-hero:not([data-layout='split']) .fx-hero-copy::before {
+    content: '';
+    position: absolute;
+    inset: -3.5rem -4.5rem;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: 4rem;
+    background-color: var(--fx-veil);
+    filter: blur(26px);
+  }
+  /* Panorama: keep the text above the props (props top = 7rem + 250/1600 of the width). */
+  .fx-pano-pad { padding-bottom: calc(8.5rem + 15.625vw); }
+}
+/* Very wide screens crop the top of the sky, where the draped garland hangs;
+   the header garland carries the decoration there. */
+@media (min-width: 1680px) {
+  [data-festival-scene='background'] [data-scene-garland] { display: none; }
+}
+.fx-hero-title,
+.fx-hero-sub { color: var(--fx-ink); }
+.fx-hero[data-tone='dark'] .fx-hero-title,
+.fx-hero[data-tone='dark'] .fx-hero-sub { text-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 2px 18px rgb(0 0 0 / 0.22); }
+.fx-accent { color: var(--fx-accent); }
+.fx-chip { border: 1px solid transparent; }
+.fx-hero[data-tone='dark'] .fx-chip { background-color: rgb(6 11 20 / 0.5); border-color: rgb(255 255 255 / 0.3); color: #FFFFFF; }
+.fx-hero[data-tone='light'] .fx-chip { background-color: rgb(255 255 255 / 0.84); border-color: rgb(20 32 27 / 0.16); color: #14201B; }
+.fx-cta { background-color: var(--anth-fest-cta, #C2410C); color: #FFFFFF; }
+.fx-cta:hover { background-color: var(--anth-fest-cta-hover, #9A3412); }
+.fx-cta-outline { border: 2px solid var(--fx-ink); color: var(--fx-ink); background-color: rgb(255 255 255 / 0.6); }
+.fx-cta-outline:hover { background-color: rgb(255 255 255 / 0.85); }
+.fx-ribbon { isolation: isolate; }
+.fx-ribbon::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 6px 0 0 6px;
+  background-color: var(--anth-fest-ribbon, #B91C1C);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 50%, 100% 100%, 0 100%);
+}
+
+/* Homepage sections */
+.fx-trust-icon { background-color: var(--anth-fest-band, #14251E); }
+.fx-cat { background-color: #FFFFFF; border-color: #DCE3DC; color: #1F2A24; box-shadow: 0 1px 2px rgb(16 24 20 / 0.05); }
+.fx-cat:hover { border-color: var(--anth-fest-cta, #C2410C); }
+.fx-cat:focus-visible { outline: 3px solid var(--anth-fest-cta, #C2410C); outline-offset: 2px; }
+.fx-cat-icon { background-color: #EEF2EF; color: var(--anth-fest-band, #14251E); }
+.fx-cat-featured { background-color: var(--anth-fest-cta, #C2410C); border-color: var(--anth-fest-cta, #C2410C); color: #FFFFFF; }
+.fx-cat-featured:hover { background-color: var(--anth-fest-cta-hover, #9A3412); border-color: var(--anth-fest-cta-hover, #9A3412); }
+.fx-cat-featured .fx-cat-icon { background-color: rgb(255 255 255 / 0.18); color: #FFFFFF; }
+.fx-state-band { background-color: var(--anth-fest-band, #14251E); }
+/* Card top strip (decorative only; cards carry no festival claims). */
+html[data-festival-design]:not([data-festival-design='none']) .fx-card-accent {
+  background-image: linear-gradient(90deg, var(--anth-fest-cta, #C2410C), var(--anth-fest-highlight, #F5C542), var(--anth-fest-cta, #C2410C));
+}
+.fx-state-pin { color: var(--anth-fest-highlight, #F5C542); }
+
+/* Softer tints where color-mix() is supported. Kept apart because a
+   declaration that uses var() is not dropped for a fallback when the browser
+   cannot compute it: it would become transparent instead. */
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  footer.fx-footer { background-color: color-mix(in srgb, var(--anth-fest-band, #14251E) 55%, #0B0F0D); }
+  .fx-cat-icon { background-color: color-mix(in srgb, var(--anth-fest-band, #14251E) 10%, #FFFFFF); }
+  @media (min-width: 1280px) {
+    /* Eased fade so the veil has no visible edge. */
+    .fx-hero[data-layout='split'] .fx-hero-veil {
+      background-image: linear-gradient(90deg,
+        var(--fx-veil) 0, var(--fx-veil) var(--fx-text-end),
+        color-mix(in srgb, var(--fx-veil) 62%, transparent) calc(var(--fx-text-end) + 2.5rem),
+        color-mix(in srgb, var(--fx-veil) 28%, transparent) calc(var(--fx-text-end) + 5rem),
+        color-mix(in srgb, var(--fx-veil) 9%, transparent) calc(var(--fx-text-end) + 7.5rem),
+        transparent calc(var(--fx-text-end) + 10rem));
+    }
+  }
+}
+
+/* Artwork motion: only for visitors who have not asked to reduce motion.
+   SVG parts rotate or scale around their own box (fill-box); .fx-spin-slow
+   keeps the inline origin it is drawn with. */
+.fx-particles { display: none; z-index: 1; }
+.fx-fall { position: absolute; top: 0; height: 100%; width: 12px; margin-left: -6px; }
+.fx-bit { position: absolute; bottom: 0; left: 3px; display: block; border-radius: 9999px; }
+.fx-bit-snow,
+.fx-bit-snow_heavy { box-shadow: 0 0 6px rgb(255 255 255 / 0.6); }
+.fx-bit-petals { border-radius: 70% 0 70% 0; }
+.fx-bit-leaves { border-radius: 0 80% 0 80%; }
+.fx-bit-confetti { border-radius: 1px; }
+.fx-bit-rain { width: 1.5px; height: 18px; border-radius: 1px; background-image: linear-gradient(180deg, transparent, rgb(214 236 248 / 0.75)); transform: rotate(10deg); }
+.fx-spark { position: absolute; border-radius: 9999px; }
+.fx-flow { --fx-dash: 34; }
+.fx-flow[stroke-dasharray='16 10'] { --fx-dash: 26; }
+.fx-flow[stroke-dasharray='14 10'] { --fx-dash: 24; }
+
+@keyframes fxTwinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes fxGlow { 0%, 100% { opacity: 0.72; } 50% { opacity: 1; } }
+@keyframes fxFlicker {
+  0%, 100% { transform: scale(1, 1); }
+  30%      { transform: scale(0.96, 1.08); }
+  60%      { transform: scale(1.03, 0.94); }
+}
+@keyframes fxSway { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: rotate(2.5deg); } }
+@keyframes fxSwing { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes fxFlutter { 0%, 100% { transform: skewY(0deg) scaleX(1); } 50% { transform: skewY(4deg) scaleX(0.95); } }
+@keyframes fxDrift { from { transform: translateX(-12px); } to { transform: translateX(12px); } }
+@keyframes fxFlow { to { stroke-dashoffset: calc(var(--fx-dash, 34) * -1px); } }
+@keyframes fxSteam { 0% { transform: translateY(0); opacity: 0.6; } 100% { transform: translateY(-14px); opacity: 0; } }
+@keyframes fxSpin { to { transform: rotate(360deg); } }
+@keyframes fxFall {
+  0%   { transform: translateY(-100%); opacity: 0; }
+  8%   { opacity: 1; }
+  88%  { opacity: 1; }
+  100% { transform: translateY(0); opacity: 0; }
+}
+@keyframes fxBitSway { from { transform: translateX(-6px) rotate(-18deg); } to { transform: translateX(6px) rotate(18deg); } }
+@keyframes fxBitTumble { from { transform: translateX(-5px) rotate(0deg) scaleY(1); } to { transform: translateX(5px) rotate(220deg) scaleY(0.4); } }
+@keyframes fxSpark { 0%, 100% { opacity: 0.25; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1.15); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .fx-twinkle { animation: fxTwinkle 3.4s ease-in-out infinite; }
+  .fx-twinkle:nth-child(3n + 1) { animation-duration: 2.7s; animation-delay: -0.9s; }
+  .fx-twinkle:nth-child(3n + 2) { animation-duration: 4.3s; animation-delay: -2.1s; }
+  .fx-glow { animation: fxGlow 4.2s ease-in-out infinite; }
+  .fx-glow:nth-child(2n) { animation-delay: -1.7s; }
+  .fx-flicker { transform-box: fill-box; transform-origin: 50% 100%; animation: fxFlicker 1.7s ease-in-out infinite; }
+  .fx-flicker:nth-child(2n) { animation-duration: 2.1s; animation-delay: -0.6s; }
+  .fx-sway { transform-box: fill-box; transform-origin: 50% 100%; animation: fxSway 6s ease-in-out infinite; }
+  .fx-sway:nth-child(2n) { animation-duration: 7.4s; animation-delay: -2.5s; }
+  .fx-swing { transform-box: fill-box; transform-origin: 50% 0; animation: fxSwing 4.6s ease-in-out infinite; }
+  .fx-flutter { transform-box: fill-box; transform-origin: 0 50%; animation: fxFlutter 2.8s ease-in-out infinite; }
+  .fx-drift { animation: fxDrift 26s ease-in-out infinite alternate; }
+  .fx-flow { animation: fxFlow 1.2s linear infinite; }
+  .fx-steam { animation: fxSteam 3.6s ease-out infinite; }
+  .fx-spin-slow { animation: fxSpin 90s linear infinite; }
+
+  .fx-particles { display: block; }
+  .fx-fall { animation-name: fxFall; animation-duration: 12s; animation-timing-function: linear; animation-iteration-count: infinite; will-change: transform; }
+  .fx-bit { animation: fxBitSway 3.2s ease-in-out infinite alternate; }
+  .fx-bit-confetti { animation-name: fxBitTumble; animation-duration: 1.8s; }
+  .fx-bit-rain { animation: none; }
+  .fx-spark { animation: fxSpark 3s ease-in-out infinite; }
 }

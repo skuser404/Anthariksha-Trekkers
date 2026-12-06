@@ -8,6 +8,7 @@ import { handleAdminSecureOpsRequest } from './handler.ts';
 const rateBuckets = new Map<string, number[]>();
 function checkRateLimit(actorId: string, maxRequests = 10, windowMs = 60_000): boolean {
   const now = Date.now();
+  if (rateBuckets.size > 5000) rateBuckets.clear();
   const history = (rateBuckets.get(actorId) || []).filter((ts) => now - ts < windowMs);
   if (history.length >= maxRequests) {
     rateBuckets.set(actorId, history);
@@ -18,20 +19,33 @@ function checkRateLimit(actorId: string, maxRequests = 10, windowMs = 60_000): b
   return true;
 }
 
-async function sendViaResend({ apiKey, from, to, subject, text }: {
+async function sendViaResend({ apiKey, from, to, subject, text, html, replyTo, attachments }: {
   apiKey: string;
   from: string;
   to: string;
   subject: string;
   text: string;
+  html?: string;
+  replyTo?: string;
+  attachments?: Array<{ filename: string; contentBase64: string; contentType?: string }>;
 }) {
+  const payloadBody: Record<string, unknown> = { from, to: [to], subject, text };
+  if (html) payloadBody.html = html;
+  if (replyTo) payloadBody.reply_to = replyTo;
+  if (Array.isArray(attachments) && attachments.length > 0) {
+    payloadBody.attachments = attachments.map((a) => ({
+      filename: a.filename,
+      content: a.contentBase64
+    }));
+  }
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify({ from, to: [to], subject, text })
+    body: JSON.stringify(payloadBody),
+    signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(12_000) : undefined
   });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -40,7 +54,7 @@ async function sendViaResend({ apiKey, from, to, subject, text }: {
   return { providerMessageId: payload?.id || null };
 }
 
-async function sendViaSmtp({ host, port, encryption, username, password, from, to, subject, text }: {
+async function sendViaSmtp({ host, port, encryption, username, password, from, to, subject, text, html, replyTo, attachments }: {
   host: string;
   port: number;
   encryption: string;
@@ -50,6 +64,9 @@ async function sendViaSmtp({ host, port, encryption, username, password, from, t
   to: string;
   subject: string;
   text: string;
+  html?: string;
+  replyTo?: string;
+  attachments?: Array<{ filename: string; contentBase64: string; contentType?: string }>;
 }) {
   const secure = encryption === 'tls' || port === 465;
   const requireTLS = encryption === 'starttls';
@@ -63,7 +80,23 @@ async function sendViaSmtp({ host, port, encryption, username, password, from, t
     greetingTimeout: 10_000,
     socketTimeout: 15_000
   });
-  const info = await transporter.sendMail({ from, to, subject, text });
+  const mailAttachments = Array.isArray(attachments) && attachments.length > 0
+    ? attachments.map((a) => ({
+        filename: a.filename,
+        content: a.contentBase64,
+        encoding: 'base64',
+        contentType: a.contentType || 'application/pdf'
+      }))
+    : undefined;
+  const info = await transporter.sendMail({
+    from,
+    to,
+    replyTo: replyTo || undefined,
+    subject,
+    text,
+    html: html || undefined,
+    attachments: mailAttachments
+  });
   return { providerMessageId: info?.messageId || null };
 }
 

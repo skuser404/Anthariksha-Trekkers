@@ -1,13 +1,19 @@
 import { useParams, useSearchParams } from 'react-router-dom';
 import DestinationDiscoveryPage from './DestinationDiscoveryPage.jsx';
 import DestinationDetailPage from './DestinationDetailPage.jsx';
+import DestinationExplorerPage from './DestinationExplorerPage.jsx';
+import { EXPLORER_VIEWS } from '../data/explorerData.js';
+
+// Filter parameters of the full destination directory (DestinationDiscoveryPage).
+const DIRECTORY_PARAMS = ['q', 'category', 'country', 'region', 'district', 'city', 'destination'];
 
 /**
  * Sector 02 route entry point.
- * Supports both clean detail URLs (`/destinations/:placeId`) and Sector 01's
- * existing query links (`/destinations?place=<id>`), while `/destinations`
- * (with optional filter params `?q=&category=&country=&region=...`) renders
- * the discovery landing page.
+ *   /destinations/:placeId  and  /destinations?place=<id>   → destination detail
+ *   /destinations?view=india | international | popular       → destination explorer
+ *   /destinations?view=all, or any directory filter
+ *     (?q=&category=&country=&region=…)                       → full directory (unchanged)
+ *   /destinations                                             → explorer, India view
  */
 export default function DestinationsRoutePage() {
   const { placeId } = useParams();
@@ -17,5 +23,9 @@ export default function DestinationsRoutePage() {
   if (activePlace) {
     return <DestinationDetailPage placeId={activePlace} />;
   }
-  return <DestinationDiscoveryPage />;
+
+  const view = searchParams.get('view');
+  if (EXPLORER_VIEWS.includes(view)) return <DestinationExplorerPage view={view} />;
+  if (view === 'all' || DIRECTORY_PARAMS.some((k) => searchParams.get(k))) return <DestinationDiscoveryPage />;
+  return <DestinationExplorerPage view="india" />;
 }

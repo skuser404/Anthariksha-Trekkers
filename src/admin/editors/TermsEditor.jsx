@@ -3,11 +3,12 @@ import { platformClient } from '../../services/platform/platformClient.js';
 import { useTable, EditorShell, LiveBadge, Field, TextInput, TextArea, Toggle, Button, toast } from './_shared.jsx';
 
 const KINDS = [
-  { value: 'terms',        label: 'Terms & Conditions' },
-  { value: 'privacy',      label: 'Privacy Policy' },
-  { value: 'cancellation', label: 'Cancellation Policy' },
-  { value: 'refund',       label: 'Refund Policy' },
-  { value: 'safety',       label: 'Safety Guidelines' }
+  { value: 'terms',              label: 'Terms & Conditions' },
+  { value: 'privacy',            label: 'Privacy Policy' },
+  { value: 'cancellation',       label: 'Cancellation Policy' },
+  { value: 'refund',             label: 'Refund Policy' },
+  { value: 'safety',             label: 'Safety Guidelines' },
+  { value: 'booking_conditions', label: 'Booking Conditions' }
 ];
 
 export default function TermsEditor() {

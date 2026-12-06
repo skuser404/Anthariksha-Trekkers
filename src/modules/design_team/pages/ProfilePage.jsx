@@ -7,6 +7,7 @@ import {
 import { PageHero, Container, LoadingState, ButtonLink } from '../../../design/primitives.jsx';
 import { FormField, FormInput, FormSelect } from '../../../design/forms.jsx';
 import { useSession, updatePassword, signOut, displayName, avatarUrlOf, authProviderOf } from '../../../lib/auth.js';
+import { triggerCustomerPasswordChangedNotification } from '../../../lib/bookingService.js';
 import { fetchCustomerProfile, saveCustomerProfile } from '../../../lib/customer.js';
 import { usePageTitle } from '../../../app/usePageTitle.js';
 
@@ -149,8 +150,9 @@ export default function ProfilePage() {
     setPwState({ busy: true, message: null, error: null });
     try {
       await updatePassword(pwForm.next);
+      if (user) triggerCustomerPasswordChangedNotification(user);
       setPwForm({ next: '', confirm: '' });
-      setPwState({ busy: false, error: null, message: 'Your password has been updated.' });
+      setPwState({ busy: false, error: null, message: 'Your password has been updated and a security alert is queued.' });
     } catch (err) {
       setPwState({ busy: false, message: null, error: err.message || 'Could not update password.' });
     }

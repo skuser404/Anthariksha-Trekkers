@@ -6,8 +6,10 @@ import AppRouter from './app/AppRouter.jsx';
 // The admin panel is unchanged and still selected by pathname. It is now
 // code-split so public visitors no longer download every admin screen.
 const AdminRouter = lazy(() => import('./admin/AdminRouter.jsx'));
+const TrekLeadPortal = lazy(() => import('./trekLead/TrekLeadPortal.jsx'));
 
 const ADMIN_PATHS = ['/antariksha-control-panel', '/control-room'];
+const LEAD_PATHS = ['/trek-lead', '/lead-portal'];
 
 // If the admin code cannot be downloaded (dev server restarted, deploy replaced
 // the files, network drop), show a message and a reload button instead of an
@@ -62,20 +64,34 @@ function useIsAdminRoute() {
   return isAdmin;
 }
 
+function useIsLeadRoute() {
+  const matches = () =>
+    typeof window !== 'undefined' &&
+    LEAD_PATHS.some((p) => window.location.pathname.startsWith(p));
+  const [isLead, setIsLead] = useState(matches);
+  useEffect(() => {
+    const onPop = () => setIsLead(matches());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  return isLead;
+}
+
 export default function App() {
   const isAdmin = useIsAdminRoute();
+  const isLead = useIsLeadRoute();
 
   // Public site uses the light theme (index.css → body.public-site); the admin
   // keeps its own dark theme. The custom cursor (components/Cursor.jsx) is no
   // longer mounted: it hid the OS cursor, which breaks pointer-size and
   // high-contrast accessibility settings.
   useEffect(() => {
-    document.body.classList.toggle('public-site', !isAdmin);
+    document.body.classList.toggle('public-site', !isAdmin && !isLead);
     return () => document.body.classList.remove('public-site');
-  }, [isAdmin]);
+  }, [isAdmin, isLead]);
 
   useEffect(() => {
-    if (isAdmin) return;
+    if (isAdmin || isLead) return;
     // Smooth scrolling is a progressive enhancement: skip it for users who
     // ask the OS to reduce motion.
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
@@ -100,13 +116,23 @@ export default function App() {
       lenis.destroy();
       delete window.__lenis;
     };
-  }, [isAdmin]);
+  }, [isAdmin, isLead]);
 
   if (isAdmin) {
     return (
       <AdminLoadBoundary>
         <Suspense fallback={<AdminLoading />}>
           <AdminRouter />
+        </Suspense>
+      </AdminLoadBoundary>
+    );
+  }
+
+  if (isLead) {
+    return (
+      <AdminLoadBoundary>
+        <Suspense fallback={<AdminLoading />}>
+          <TrekLeadPortal />
         </Suspense>
       </AdminLoadBoundary>
     );

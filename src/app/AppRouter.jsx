@@ -6,6 +6,9 @@ import { Loader2, AlertTriangle, Phone, MessageCircle, RefreshCw } from 'lucide-
 import AnnouncementBanner from '../components/AnnouncementBanner.jsx';
 import ContactUsFloat from '../components/ContactUsFloat.jsx';
 import BookingModal from '../components/BookingModal.jsx';
+import CustomerAuthModal from '../components/CustomerAuthModal.jsx';
+import { ThemeAtmosphereOverlay } from '../modules/themes/ThemeDecorations.jsx';
+import { useSiteTheme } from '../lib/theme.js';
 import CookieConsent from '../components/CookieConsent.jsx';
 import MainHeader from '../modules/design_team/header/MainHeader.jsx';
 import MainFooter from '../modules/design_team/footer/MainFooter.jsx';
@@ -110,8 +113,10 @@ function PageFallback() {
 
 function PublicLayout() {
   const { pathname } = useLocation();
+  const { currentTheme } = useSiteTheme();
   return (
     <div className="relative min-h-screen bg-mist-50 text-charcoal [color-scheme:light]">
+      <ThemeAtmosphereOverlay effect={currentTheme?.experience?.animationEffect} />
       <AnnouncementBanner />
       <MainHeader />
       <main id="main" tabIndex={-1} className="outline-none">
@@ -127,6 +132,7 @@ function PublicLayout() {
       <MainFooter />
       <ContactUsFloat />
       <BookingModal />
+      <CustomerAuthModal />
       <CookieConsent />
     </div>
   );

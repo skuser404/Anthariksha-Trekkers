@@ -1,5 +1,7 @@
 import { Component, useCallback, useEffect, useRef, useState } from 'react';
-import { supabase, supabaseEnabled } from '../lib/supabase.js';
+import { supabase, supabaseEnabled, environmentBlocked, runtimeEnvironment } from '../lib/supabase.js';
+import { adminEnvironmentDiagnostic } from '../lib/environment.js';
+import { EnvironmentDiagnosticPanel } from './EnvironmentNotice.jsx';
 import AdminLogin from './Login.jsx';
 import AdminDashboard from './Dashboard.jsx';
 import MfaEnroll from './MfaEnroll.jsx';
@@ -16,15 +18,6 @@ const SESSION_END_MESSAGES = {
   expired_max_lifetime: 'Your admin session reached its maximum length. Please sign in again.',
   revoked: 'This admin session was revoked. Please sign in again.'
 };
-
-/** Public project ref from the client URL (not a secret; it is in every API request). */
-function connectedProjectRef() {
-  try {
-    return new URL(import.meta.env.VITE_SUPABASE_URL).hostname.split('.')[0];
-  } catch {
-    return null;
-  }
-}
 
 function withTimeout(promise, ms, label) {
   return Promise.race([
@@ -57,11 +50,17 @@ export default function AdminRouter() {
   useEffect(() => {
     if (!supabaseEnabled) return;
     let cancelled = false;
-    fetch(`${import.meta.env.VITE_SUPABASE_URL}/auth/v1/health`, { method: 'GET' })
+    // The public anon key is sent with every Supabase request; without it the
+    // health endpoint answers 401 and the browser logs an error on each visit.
+    fetch(`${import.meta.env.VITE_SUPABASE_URL}/auth/v1/health`, { method: 'GET', headers: { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY } })
       .then(() => { if (!cancelled) setBackendDown(false); })
       .catch(() => { if (!cancelled) setBackendDown(true); });
     return () => { cancelled = true; };
   }, []);
+
+  // No anonymous pre-sign-in query of administrator tables: it would tell any
+  // visitor whether admin access exists and log a 401/404 on every visit. The
+  // environment-specific diagnostic is shown after sign-in, at the role check.
 
   const refreshAccess = useCallback(async (userId) => {
     try {
@@ -205,6 +204,16 @@ export default function AdminRouter() {
     await refreshMfa(); // no verified factor now → mandatory re-enrollment
   }
 
+  if (environmentBlocked) {
+    // A staging build configured with the production project: no client exists at all.
+    return (
+      <SetupGate title="Environment mismatch">
+        The Control Room will not connect from this deployment.
+        <EnvironmentDiagnosticPanel diagnostic={adminEnvironmentDiagnostic(runtimeEnvironment)} />
+      </SetupGate>
+    );
+  }
+
   if (!supabaseEnabled) {
     return (
       <SetupGate title="Setup required">
@@ -244,16 +253,15 @@ export default function AdminRouter() {
   }
 
   if (!access.ok) {
+    const diagnostic = adminEnvironmentDiagnostic(runtimeEnvironment, access);
     return (
       <SetupGate title="Access denied">
         This account can't open the control panel.
         {access.reason && <div className="mt-4 text-xs text-ember/90 break-words" role="alert">Reason: {access.reason}</div>}
-        {access.schemaMissing && (
-          <div className="mt-3 text-xs text-cream/60 break-words">
-            This site is connected to Supabase project <code>{connectedProjectRef() || 'unknown'}</code>
-            {import.meta.env.VITE_APP_ENV ? ` (${import.meta.env.VITE_APP_ENV})` : ''}. The admin IAM migrations must be
-            applied to that project before anyone can sign in here.
-          </div>
+        {diagnostic ? (
+          <EnvironmentDiagnosticPanel diagnostic={diagnostic} accessCode={access.diagnostic || null} />
+        ) : (
+          access.diagnostic && <div className="mt-2 text-[11px] text-cream/40">Diagnostic code: {access.diagnostic}</div>
         )}
         <div className="mt-3 text-xs text-cream/50">
           Administrator access requires an invitation from a super administrator, a verified email, a password and an

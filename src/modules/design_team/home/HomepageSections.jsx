@@ -22,6 +22,7 @@ import { EXPLORE_PLACES } from '../../../lib/explorePlaces.js';
 import { HERITAGE_MONUMENTS } from '../../../data/heritageMonuments.js';
 import { supabase, supabaseEnabled } from '../../../lib/supabase.js';
 import { CONTACT } from '../header/navConfig.js';
+import { destinationPhoto } from '../../destination_discovery/data/destinationPhotos.js';
 import Testimonials from '../../../components/Testimonials.jsx';
 import { useCms } from '../../../lib/cms.js';
 
@@ -75,7 +76,7 @@ export function TrendingDestinations({ experiences }) {
   }, [experiences]);
 
   return (
-    <Band tone="mist" labelledBy="trending-title" nature nextTone="white" className="pt-24 sm:pt-28 lg:pt-32">
+    <Band tone="mist" labelledBy="trending-title" nature nextTone="white" className="pt-12 sm:pt-14 lg:pt-16">
       <SectionHeader
         id="trending-title"
         eyebrow="Trending destinations"
@@ -260,6 +261,16 @@ export function FeaturedHomestays({ experiences }) {
 }
 
 // ── I. International adventures ──────────────────────────────────────────
+// Each destination has its own licensed photograph (destinationPhotos.js);
+// the country image is only a fallback, so one photo is never repeated.
+const INTL_COUNTRY_IMAGES = {
+  np: '/images/destinations/nepal.jpg',
+  bt: '/images/destinations/bhutan.jpg',
+  lk: '/images/destinations/sri-lanka.jpg',
+  th: '/images/destinations/thailand.jpg',
+  id: '/images/destinations/bali.jpg'
+};
+
 export function InternationalAdventures() {
   const intl = listPlacesSync((p) => p.type === 'destination' && scopeOf(p.id) === 'international').slice(0, 4);
   return (
@@ -282,6 +293,7 @@ export function InternationalAdventures() {
               <FeaturedDestinationCard
                 title={p.name}
                 subtitle={[city?.name, country?.name].filter(Boolean).join(', ')}
+                image={destinationPhoto(p.id)?.src || INTL_COUNTRY_IMAGES[country?.id] || '/images/destinations/nepal.jpg'}
                 badge="Planned on request"
                 to={`/search?cat=international&country=${country.id}&destination=${p.id}`}
               />
@@ -422,7 +434,61 @@ export function TravelGuides() {
   );
 }
 
-// ── M. Newsletter ─────────────────────────────────────────────────────────
+// ── M. Frequently Asked Questions ─────────────────────────────────────────
+const HOMEPAGE_FAQS = [
+  {
+    q: 'Are guided winter & festival treks suitable for beginners?',
+    a: 'Yes. Every trek shows its curated difficulty grade (Easy, Moderate, or Difficult). Beginner-friendly trails include briefings, sweep leaders, and manageable daily elevation.'
+  },
+  {
+    q: 'Do you charge any payment online during enquiry?',
+    a: 'No. Submitting a booking enquiry logs your request with zero online charge. Our coordinators verify seat availability first and issue official Booking & Invoice IDs.'
+  },
+  {
+    q: 'Are pickup timings and WhatsApp group invitations shared in advance?',
+    a: 'Yes. Once your seat is confirmed, boarding points, reporting timings, certified Trek Lead details, and official WhatsApp group invites are sent prior to departure.'
+  },
+  {
+    q: 'What happens if forest permits or mountain weather change?',
+    a: 'Safety comes first. If routes close due to weather or permit restrictions, our operations desk proactively communicates verified postponements or alternative itineraries.'
+  }
+];
+
+export function HomepageFaqs() {
+  const [openIdx, setOpenIdx] = useState(0);
+  return (
+    <Band tone="white" labelledBy="home-faqs-title">
+      <SectionHeader
+        id="home-faqs-title"
+        eyebrow="Frequently Asked Questions"
+        title="Questions trekkers ask before booking"
+        intro="Transparent answers about safety, confirmed departures, pickups and booking steps."
+        action={{ to: '/faq', label: 'All FAQs' }}
+      />
+      <div className="grid md:grid-cols-2 gap-3.5">
+        {HOMEPAGE_FAQS.map((item, i) => {
+          const open = openIdx === i;
+          return (
+            <div key={item.q} className="rounded-card border border-line bg-mist-50/70 p-5">
+              <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => setOpenIdx(open ? -1 : i)}
+                className="w-full text-left flex items-start justify-between gap-3 font-bold text-[15.5px] text-forest-900 outline-none focus-visible:underline"
+              >
+                <span>{item.q}</span>
+                <span className="text-[18px] leading-none text-mountain-600 shrink-0" aria-hidden>{open ? '−' : '+'}</span>
+              </button>
+              {open && <p className="mt-2.5 text-[14px] leading-relaxed text-muted-strong">{item.a}</p>}
+            </div>
+          );
+        })}
+      </div>
+    </Band>
+  );
+}
+
+// ── N. Newsletter ─────────────────────────────────────────────────────────
 const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export function Newsletter({ id = "newsletter" }) {

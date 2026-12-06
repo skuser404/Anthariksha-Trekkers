@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase.js';
 import { resetPassword, useAuthProviders } from '../lib/auth.js';
 import { SIGNOUT_REASON_KEY } from './adminSessionContext.jsx';
 import { describeAdminSignInError, signInDiagnostics } from './signInErrors.js';
+import { EnvironmentBadge } from './EnvironmentNotice.jsx';
 
 const RESET_KEY = 'anth-admin-reset-requested-at';
 const MAX_ATTEMPTS = 5;
@@ -134,6 +135,7 @@ export default function AdminLogin({ linkMessage = null }) {
   return (
     <div className="min-h-screen bg-base text-cream grid place-items-center px-6">
       <form onSubmit={onSubmit} className="w-full max-w-md">
+        <EnvironmentBadge className="mb-6" />
         <div className="eyebrow text-ember mb-3">Control Room</div>
         <h1 className="serif text-4xl mb-2">Restricted access</h1>
         <p className="text-cream/60 text-sm mb-8">Authenticated administrators only. An authenticator app is required after sign-in.</p>

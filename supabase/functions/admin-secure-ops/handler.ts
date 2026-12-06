@@ -5,6 +5,18 @@
  */
 import { authorizeEdgeAdminAction, decodeJwtPayload } from './authz.ts';
 import { IAM_ACTIONS, handleIamAction } from './iam.ts';
+import {
+  CUSTOMER_BOOKING_ACTIONS,
+  ADMIN_BOOKING_ACTIONS,
+  handleCustomerBookingAction,
+  handleAdminBookingAction
+} from './bookingOps.ts';
+import {
+  ADMIN_OPS_ACTIONS,
+  LEAD_OPS_ACTIONS,
+  handleAdminOpsAction,
+  handleLeadOpsAction
+} from './operationsOps.ts';
 
 export const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -211,13 +223,22 @@ export async function handleAdminSecureOpsRequest(req, deps) {
     });
   }
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
-  const res = await handleCore(req, deps);
+  const corrId = req.headers.get('X-Correlation-ID') || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `corr-${Date.now()}`);
+  const contentLen = Number(req.headers.get('Content-Length') || 0);
+  if (Number.isFinite(contentLen) && contentLen > 4_000_000) {
+    return new Response(JSON.stringify({ error: 'Payload too large.', correlationId: corrId }), {
+      status: 413,
+      headers: { ...cors, 'Content-Type': 'application/json', 'X-Correlation-ID': corrId }
+    });
+  }
+  const res = await handleCore(req, deps, corrId);
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(cors)) headers.set(k, v);
+  headers.set('X-Correlation-ID', corrId);
   return new Response(res.body, { status: res.status, headers });
 }
 
-async function handleCore(req, deps) {
+async function handleCore(req, deps, corrId = '') {
   if (req.method !== 'POST') {
     return jsonResponse({ error: 'Method Not Allowed: POST required.' }, 405);
   }
@@ -288,6 +309,39 @@ async function handleCore(req, deps) {
       });
     }
 
+    // Authenticated customer lifecycle actions (sign-in profile bootstrap + email, enquiry ack, cancellation notice)
+    if (CUSTOMER_BOOKING_ACTIONS.has(action)) {
+      if (!deps.checkRateLimit(actorId)) {
+        return jsonResponse({ error: 'Rate limit exceeded (max 10 requests/minute).' }, 429);
+      }
+      return handleCustomerBookingAction({
+        action,
+        body,
+        actorId,
+        actorUser: userData.user,
+        adminClient,
+        deps,
+        validateTrustedSmtpConfig,
+        json: jsonResponse
+      });
+    }
+
+    // Authenticated Trek Lead operations (e.g. admin-only collection submission alerts)
+    if (LEAD_OPS_ACTIONS.has(action)) {
+      if (!deps.checkRateLimit(actorId)) {
+        return jsonResponse({ error: 'Rate limit exceeded (max 10 requests/minute).' }, 429);
+      }
+      return handleLeadOpsAction({
+        action,
+        body,
+        actorId,
+        adminClient,
+        deps,
+        validateTrustedSmtpConfig,
+        json: jsonResponse
+      });
+    }
+
     const [
       { data: profile, error: profileErr },
       { data: assignment, error: assignmentErr },
@@ -355,6 +409,30 @@ async function handleCore(req, deps) {
         aal: currentAal,
         smtpSecretPresent: Boolean(deps.getEnv('SMTP_SECRET')),
         backupKeyPresent: Boolean(deps.getEnv('BACKUP_ENCRYPTION_KEY'))
+      });
+    }
+
+    if (ADMIN_BOOKING_ACTIONS.has(action)) {
+      return handleAdminBookingAction({
+        action,
+        body,
+        actorId,
+        adminClient,
+        deps,
+        validateTrustedSmtpConfig,
+        json: jsonResponse
+      });
+    }
+
+    if (ADMIN_OPS_ACTIONS.has(action)) {
+      return handleAdminOpsAction({
+        action,
+        body,
+        actorId,
+        adminClient,
+        deps,
+        validateTrustedSmtpConfig,
+        json: jsonResponse
       });
     }
 
@@ -659,6 +737,6 @@ async function handleCore(req, deps) {
 
     return jsonResponse({ error: `Unsupported action: ${action}` }, 400);
   } catch {
-    return jsonResponse({ error: 'Internal server error inside admin-secure-ops.' }, 500);
+    return jsonResponse({ error: 'Internal server error inside admin-secure-ops.', correlationId: corrId || undefined }, 500);
   }
 }

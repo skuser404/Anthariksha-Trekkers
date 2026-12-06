@@ -8,6 +8,7 @@ import { useCatalog } from '../../../lib/catalog.js';
 import { useWishlist } from '../../../lib/wishlist.js';
 import { passwordProblems } from '../../../admin/iamPolicy.js';
 import { useSession, useAuthProviders, signIn, signInWithGoogle, signUp, signOut, resetPassword, updatePassword, displayName } from '../../../lib/auth.js';
+import { triggerCustomerPasswordChangedNotification } from '../../../lib/bookingService.js';
 import { supabase, supabaseEnabled } from '../../../lib/supabase.js';
 import { queueRegistrationConsent } from '../../../lib/privacy.js';
 import { usePageTitle } from '../../../app/usePageTitle.js';
@@ -67,7 +68,10 @@ export function LoginPage({ initialMode = 'signin' }) {
   // Administrator reset links (sent from /control-room) return there afterwards
   // and must meet the administrator password policy.
   const adminReturn = from === '/control-room' || from.startsWith('/control-room/');
-  const [mode, setMode] = useState(initialMode);
+  const spModeRaw = new URLSearchParams(location.search).get('mode');
+  const spMode = spModeRaw === 'forgot' || spModeRaw === 'signup' || spModeRaw === 'signin' ? spModeRaw : null;
+  const resolvedInitialMode = spMode || initialMode;
+  const [mode, setMode] = useState(resolvedInitialMode);
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [ageStatus, setAgeStatus] = useState(''); // '' | 'adult' | 'minor'
   const [legalAccepted, setLegalAccepted] = useState(false);
@@ -80,15 +84,16 @@ export function LoginPage({ initialMode = 'signin' }) {
   const [show, setShow] = useState(false);
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState({ busy: false, message: null, error: null });
+  const [resetCooldownUntil, setResetCooldownUntil] = useState(0);
 
   useEffect(() => {
-    setMode(initialMode);
+    setMode(resolvedInitialMode);
     setAgeStatus('');
     setLegalAccepted(false);
     setMarketingPrefs({ promotional_emails: false, trekking_offers: false, travel_updates: false, newsletters: false });
     setErrors({});
     setStatus({ busy: false, message: null, error: null });
-  }, [initialMode]);
+  }, [resolvedInitialMode]);
 
   usePageTitle(
     recoveryMode
@@ -178,6 +183,7 @@ export function LoginPage({ initialMode = 'signin' }) {
     try {
       if (recoveryMode) {
         await updatePassword(form.password);
+        if (user) triggerCustomerPasswordChangedNotification(user);
         clearRecovery();
         setForm({ name: '', email: '', password: '' });
         if (adminReturn) {
@@ -186,11 +192,17 @@ export function LoginPage({ initialMode = 'signin' }) {
           window.setTimeout(() => window.location.assign('/control-room'), 1200);
           return;
         }
-        setStatus({ busy: false, error: null, message: 'Your password has been updated. You are signed in.' });
+        setStatus({ busy: false, error: null, message: 'Your password has been updated and your security notification is queued.' });
         return;
       }
       if (mode === 'forgot') {
+        if (Date.now() < resetCooldownUntil) {
+          const secs = Math.ceil((resetCooldownUntil - Date.now()) / 1000);
+          setStatus({ busy: false, message: null, error: `Please wait ${secs}s before requesting another reset email.` });
+          return;
+        }
         await resetPassword(form.email.trim());
+        setResetCooldownUntil(Date.now() + 60_000);
         setStatus({
           busy: false,
           error: null,

@@ -6,6 +6,9 @@
  * applied (never invents records or exposes other users' data).
  */
 import { supabase, supabaseEnabled } from './supabase.js';
+import { bucketCustomerRecords } from './bookingBuckets.js';
+
+export { bucketCustomerRecords };
 
 function isSchemaMissingError(err) {
   if (!err) return false;
@@ -130,28 +133,140 @@ export async function saveCustomerProfile(user, values) {
 }
 
 /**
- * Fetch only bookings owned by the authenticated user (`user_id = user.id`).
+ * Fetch only records owned by the authenticated user (`user_id = user.id`).
  * Never returns other users' records or fabricated sample bookings.
  */
 export async function fetchMyBookings(user) {
   if (!supabaseEnabled || !supabase || !user) {
-    return { bookings: [], migrationPending: false, error: null };
+    return {
+      bookings: [],
+      enquiries: [],
+      payments: [],
+      invoices: [],
+      documents: [],
+      cancellations: [],
+      refunds: [],
+      migrationPending: false,
+      error: null,
+    };
   }
 
-  const { data, error } = await supabase
+  const extendedSelect =
+    'id, user_id, booking_ref, booking_code, source_enquiry_id, trek_id, trek_name, full_name, customer_email, phone, trek_date, return_date, party_size, pickup_location, accommodation_pref, transport_pref, emergency_contact, notes, status, payment_status, category, currency, unit_price_paise, subtotal_paise, coupon_code, discount_paise, final_amount_paise, total_amount_paise, total_paid_paise, outstanding_paise, tax_rate_bps, tax_amount_paise, tax_label, completed_at, created_at';
+
+  let { data, error } = await supabase
     .from('bookings')
-    .select(
-      'id, user_id, booking_ref, trek_id, full_name, phone, trek_date, party_size, pickup_location, notes, status, payment_status, category, currency, unit_price_paise, subtotal_paise, coupon_code, discount_paise, final_amount_paise, created_at'
-    )
+    .select(extendedSelect)
     .eq('user_id', user.id)
     .order('created_at', { ascending: false });
 
-  if (error) {
-    if (isSchemaMissingError(error)) {
-      return { bookings: [], migrationPending: true, error: null };
+  if (error && isSchemaMissingError(error)) {
+    const legacy = await supabase
+      .from('bookings')
+      .select(
+        'id, user_id, booking_ref, trek_id, full_name, phone, trek_date, party_size, pickup_location, notes, status, payment_status, category, currency, unit_price_paise, subtotal_paise, coupon_code, discount_paise, final_amount_paise, created_at'
+      )
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false });
+    if (legacy.error) {
+      return {
+        bookings: [],
+        enquiries: [],
+        payments: [],
+        invoices: [],
+        documents: [],
+        cancellations: [],
+        refunds: [],
+        migrationPending: isSchemaMissingError(legacy.error),
+        error: isSchemaMissingError(legacy.error) ? null : legacy.error,
+      };
     }
-    return { bookings: [], migrationPending: false, error };
+    return {
+      bookings: legacy.data || [],
+      enquiries: [],
+      payments: [],
+      invoices: [],
+      documents: [],
+      cancellations: [],
+      refunds: [],
+      migrationPending: true,
+      error: null,
+    };
   }
 
-  return { bookings: data || [], migrationPending: false, error: null };
+  if (error) {
+    return {
+      bookings: [],
+      enquiries: [],
+      payments: [],
+      invoices: [],
+      documents: [],
+      cancellations: [],
+      refunds: [],
+      migrationPending: false,
+      error,
+    };
+  }
+
+  const bookingRows = data || [];
+  const bookingIds = bookingRows.map((b) => b.id);
+
+  const [enqRes, payRes, invRes, docRes, cancRes, refRes, commRes] = await Promise.all([
+    supabase
+      .from('booking_enquiries')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false }),
+    bookingIds.length > 0
+      ? supabase
+          .from('booking_payments')
+          .select('*')
+          .in('booking_id', bookingIds)
+          .order('payment_date', { ascending: true })
+      : Promise.resolve({ data: [] }),
+    bookingIds.length > 0
+      ? supabase
+          .from('invoices')
+          .select('*')
+          .in('booking_id', bookingIds)
+          .order('issued_at', { ascending: false })
+      : Promise.resolve({ data: [] }),
+    supabase
+      .from('booking_documents')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('cancellations')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false }),
+    bookingIds.length > 0
+      ? supabase
+          .from('refunds')
+          .select('*')
+          .in('booking_id', bookingIds)
+          .order('created_at', { ascending: false })
+      : Promise.resolve({ data: [] }),
+    bookingIds.length > 0
+      ? supabase
+          .from('email_campaign_recipients')
+          .select('id, campaign_id, booking_id, delivery_status, sent_at, created_at')
+          .in('booking_id', bookingIds)
+          .order('created_at', { ascending: false })
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  return {
+    bookings: bookingRows,
+    enquiries: enqRes.data || [],
+    payments: payRes.data || [],
+    invoices: invRes.data || [],
+    documents: docRes.data || [],
+    cancellations: cancRes.data || [],
+    refunds: refRes.data || [],
+    communications: commRes.data || [],
+    migrationPending: false,
+    error: null,
+  };
 }

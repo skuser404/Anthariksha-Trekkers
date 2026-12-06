@@ -8,7 +8,32 @@
  */
 
 export const PRODUCTION_SUPABASE_REF = 'nyeuhreixmpajemmhhwb';
+// The one staging project. A staging build may only target this ref, or the ref an
+// owner sets explicitly in VITE_EXPECTED_SUPABASE_REF (never production).
+export const STAGING_SUPABASE_REF = 'uygidabjpzbcmmgwnrku';
 export const BLOCKED_UNRELATED_REFS = new Set(['flvnsahhclwqkonvmplu']);
+
+/** 'production' | 'staging' | 'other' | null — which Anthariksha project a ref is. */
+export function classifySupabaseRef(ref) {
+  const r = String(ref || '').trim().toLowerCase();
+  if (!r) return null;
+  if (r === PRODUCTION_SUPABASE_REF) return 'production';
+  if (r === STAGING_SUPABASE_REF) return 'staging';
+  return 'other';
+}
+
+/**
+ * Vite mode for `npm run build`. Vercel sets VERCEL_ENV on every build:
+ * Production deployments build in production mode; Preview (and Vercel
+ * "development") deployments build in staging mode, so the staging checks below
+ * refuse a Preview that is still configured with the production project.
+ * Outside Vercel the default stays Vite's own (production).
+ */
+export function resolveBuildMode({ vercelEnv } = {}) {
+  const v = String(vercelEnv || '').trim().toLowerCase();
+  if (v === 'preview' || v === 'development') return 'staging';
+  return 'production';
+}
 
 function parseAllowlist(raw) {
   return new Set(
@@ -88,12 +113,14 @@ export function validateViteEnvironment({ mode, command = 'build', env = {} }) {
         `Staging isolation error: staging mode cannot target production Supabase project (${PRODUCTION_SUPABASE_REF}). Check .env.staging / .env.local fallback.`
       );
     }
-    if (parsed?.isSupabaseCoHost && expectedRef && parsed.supabaseRef !== expectedRef) {
+    // Staging targets exactly one project: the owner's explicit choice, else the known staging ref.
+    const allowedStagingRef = expectedRef || STAGING_SUPABASE_REF;
+    if (parsed?.isSupabaseCoHost && parsed.supabaseRef !== allowedStagingRef) {
       throw new Error(
-        `Staging isolation error: staging resolved unexpected Supabase project (${parsed.supabaseRef}); expected ${expectedRef}.`
+        `Staging isolation error: staging resolved unexpected Supabase project (${parsed.supabaseRef}); expected ${allowedStagingRef}.`
       );
     }
-    return { mode, targetRef: parsed?.supabaseRef || null, hostname: parsed?.hostname || null, validated: true };
+    return { mode, targetRef: parsed?.supabaseRef || null, hostname: parsed?.hostname || null, refKind: classifySupabaseRef(parsed?.supabaseRef), validated: true };
   }
 
   if (mode === 'production' && (command === 'build' || env.VITE_STRICT_ENV === 'true')) {
@@ -108,7 +135,7 @@ export function validateViteEnvironment({ mode, command = 'build', env = {} }) {
     if (appEnv === 'staging') {
       throw new Error('Production isolation error: VITE_APP_ENV=staging cannot be used in production build.');
     }
-    if (stagingRef && parsed?.supabaseRef && parsed.supabaseRef === stagingRef) {
+    if (parsed?.supabaseRef && (parsed.supabaseRef === STAGING_SUPABASE_REF || (stagingRef && parsed.supabaseRef === stagingRef))) {
       throw new Error(
         'Production isolation error: production build cannot target the configured staging Supabase project.'
       );
@@ -121,7 +148,7 @@ export function validateViteEnvironment({ mode, command = 'build', env = {} }) {
         );
       }
     }
-    return { mode, targetRef: parsed?.supabaseRef || null, hostname: parsed?.hostname || null, validated: true };
+    return { mode, targetRef: parsed?.supabaseRef || null, hostname: parsed?.hostname || null, refKind: classifySupabaseRef(parsed?.supabaseRef), validated: true };
   }
 
   // Local development keeps working when offline/static or using .env.local,
@@ -138,5 +165,15 @@ export function validateViteEnvironment({ mode, command = 'build', env = {} }) {
     throw new Error('Development isolation error: development mode cannot silently inherit the staging project.');
   }
 
-  return { mode, targetRef: parsed?.supabaseRef || null, hostname: parsed?.hostname || null, validated: true };
+  return { mode, targetRef: parsed?.supabaseRef || null, hostname: parsed?.hostname || null, refKind: classifySupabaseRef(parsed?.supabaseRef), validated: true };
+}
+
+/**
+ * The non-secret facts a build bakes into the bundle (vite.config.js `define`):
+ * which mode it was built in and which KIND of project it talks to. Neither the
+ * other environment's ref nor any key is included.
+ */
+export function buildEnvironmentInfo({ mode, env = {}, check = {} }) {
+  const appEnv = String(env.VITE_APP_ENV || '').trim().toLowerCase() || null;
+  return { mode: String(mode || 'production'), appEnv, refKind: check.refKind || null };
 }
