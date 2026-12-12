@@ -1,19 +1,23 @@
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, Map as MapIcon, Globe2 } from 'lucide-react';
 import { Container } from '../../../design/primitives.jsx';
 import { EASE_EDITORIAL, VIEWPORT_ONCE } from '../../../design/motion.jsx';
 import { useSiteTheme } from '../../../lib/theme.js';
+import { useCatalog } from '../../../lib/catalog.js';
 import ExplorerPhoto, { PhotoCredit } from '../../destination_discovery/components/ExplorerPhoto.jsx';
 import { destinationPhoto } from '../../destination_discovery/data/destinationPhotos.js';
-import { INDIA_STATES, INDIA_UNION_TERRITORIES } from '../../destination_discovery/data/indiaRegions.js';
-import { internationalCountryNames } from '../../destination_discovery/data/explorerData.js';
+import { availableIndiaRegions, buildIndiaExplorer, internationalCountryNames } from '../../destination_discovery/data/explorerData.js';
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * Homepage "destination explorer" pair (section key: destination_explorer).
  * Sits between the hero search panel and Trending destinations. Both cards
- * open the explorer (/destinations?view=…). Figures are reference facts
- * (28 states, 8 union territories) or come from the destination directory.
+ * open the explorer (/destinations?view=…). The India figures count only the
+ * states / UTs the explorer shows (listed trips or a verified state guide);
+ * the international ones come from the destination directory.
  * In a festival theme the cards keep their photographs and layout and pick
  * up the festival accent strip and button colour.
  */
@@ -71,6 +75,19 @@ export default function DestinationExplorerCards() {
   const { currentTheme } = useSiteTheme();
   const festivalDesign = currentTheme?.slug && currentTheme.slug !== 'forest-standard' ? currentTheme?.experience?.festivalDesign || '' : '';
   const countries = internationalCountryNames();
+  const { experiences } = useCatalog();
+  const india = useMemo(() => {
+    const regions = availableIndiaRegions(buildIndiaExplorer(experiences));
+    const states = regions.filter((r) => r.type === 'state').length;
+    const uts = regions.length - states;
+    return {
+      eyebrow: [plural(states, 'state', 'states'), uts ? plural(uts, 'union territory', 'union territories') : null, 'trips & state guides']
+        .filter(Boolean)
+        .join(' · '),
+      // Most listed trips first, then the state guides.
+      chips: [...regions].sort((a, b) => b.tripCount - a.tripCount).slice(0, 4).map((r) => r.name)
+    };
+  }, [experiences]);
 
   return (
     <section
@@ -91,13 +108,13 @@ export default function DestinationExplorerCards() {
             <ExploreCard
               id="india"
               icon={MapIcon}
-              eyebrow={`${INDIA_STATES.length} states · ${INDIA_UNION_TERRITORIES.length} union territories`}
+              eyebrow={india.eyebrow}
               title="Explore India"
               subtitle="Discover trekking destinations across India’s diverse landscapes."
               cta="Explore Indian States"
               to="/destinations?view=india"
               photo={destinationPhoto('card-india')}
-              chips={['Western Ghats', 'Himalaya', 'North-East', 'Coast & islands']}
+              chips={india.chips}
               festive={Boolean(festivalDesign)}
             />
           </li>

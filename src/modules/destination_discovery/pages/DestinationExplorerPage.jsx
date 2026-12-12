@@ -13,6 +13,7 @@ import DestinationCard from '../components/DestinationCard.jsx';
 import ExplorerPhoto, { PhotoCredit } from '../components/ExplorerPhoto.jsx';
 import {
   INDIA_ZONES,
+  availableIndiaRegions,
   buildIndiaExplorer,
   buildInternationalExplorer,
   buildPopularDestinations,
@@ -29,7 +30,7 @@ const VIEW_COPY = {
     title: 'Explore India',
     pageTitle: 'Explore India — States & Union Territories',
     eyebrow: 'Destination explorer · India',
-    intro: 'All 28 states and 8 union territories. See where our listed trips start, open a verified state guide, or ask our planners about anywhere else.',
+    intro: 'The states where we list trips or publish a verified state guide. See where our listed trips start, open a state guide, or ask our planners about anywhere else.',
     photo: 'card-india'
   },
   international: {
@@ -51,8 +52,7 @@ const VIEW_COPY = {
 const STATUS_FILTERS = [
   { key: '', label: 'All' },
   { key: 'trips', label: 'Trips listed' },
-  { key: 'guide', label: 'State guides' },
-  { key: 'request', label: 'On request' }
+  { key: 'guide', label: 'State guides' }
 ];
 
 function chipClass(active) {
@@ -157,7 +157,9 @@ export default function DestinationExplorerPage({ view = 'india' }) {
     return () => { alive = false; };
   }, [view, guideAttempt]);
 
-  const india = useMemo(() => buildIndiaExplorer(experiences, guides.data), [experiences, guides.data]);
+  // Only states / UTs with listed trips or a verified state guide are shown.
+  const india = useMemo(() => availableIndiaRegions(buildIndiaExplorer(experiences, guides.data)), [experiences, guides.data]);
+  const zonesShown = useMemo(() => INDIA_ZONES.filter((z) => india.some((r) => r.zone === z.key)), [india]);
   const indiaFiltered = useMemo(() => filterIndiaRegions(india, { q, zone, status }), [india, q, zone, status]);
   const indiaSummary = useMemo(() => summarizeIndia(india), [india]);
   const countries = useMemo(() => buildInternationalExplorer(experiences), [experiences]);
@@ -188,7 +190,7 @@ export default function DestinationExplorerPage({ view = 'india' }) {
                   label="Search states, union territories and places"
                   value={q}
                   onChange={(v) => setParam('q', v)}
-                  placeholder="Search a state, UT or place — e.g. Munnar, Ladakh"
+                  placeholder="Search a state or place — e.g. Munnar, Kudremukh"
                 />
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by availability">
                   {STATUS_FILTERS.map((s) => (
@@ -200,7 +202,7 @@ export default function DestinationExplorerPage({ view = 'india' }) {
               </div>
               <div className="mt-3 flex gap-2 overflow-x-auto pb-1 scrollbar-none" role="group" aria-label="Filter by region of India">
                 <button type="button" aria-pressed={!zone} onClick={() => setParam('zone', '')} className={chipClass(!zone)}>All regions</button>
-                {INDIA_ZONES.map((z) => (
+                {zonesShown.map((z) => (
                   <button key={z.key} type="button" aria-pressed={zone === z.key} onClick={() => setParam('zone', z.key)} className={chipClass(zone === z.key)}>
                     {z.label}
                   </button>
@@ -208,7 +210,7 @@ export default function DestinationExplorerPage({ view = 'india' }) {
               </div>
 
               <p id="explorer-results-title" className="mt-6 text-[14px] text-muted-strong" aria-live="polite">
-                Showing <strong className="text-forest-900">{indiaFiltered.length}</strong> of {india.length} states and union territories
+                Showing <strong className="text-forest-900">{indiaFiltered.length}</strong> of {india.length} {indiaSummary.uts ? 'states and union territories' : 'states'}
                 {catalogPending ? ' · loading listed trips…' : ` · ${indiaSummary.withTrips} with listed trips · ${indiaSummary.withGuides} with state guides`}
               </p>
               {guides.state === 'error' && (
@@ -258,7 +260,8 @@ export default function DestinationExplorerPage({ view = 'india' }) {
                 <Info size={16} className="mt-0.5 shrink-0 text-sky-700" aria-hidden="true" />
                 <p>
                   <strong className="text-forest-900">How we count:</strong> “trips listed” are published trips in our catalogue; state-guide figures are the verified places and itineraries in each guide.
-                  Everywhere else is planned on request — tell us your dates and group size and our planners will check what is possible.
+                  Only states with listed trips or a state guide are shown. Planning somewhere else?{' '}
+                  <Link to="/contact#plan" className="font-semibold text-sky-700 hover:underline">Tell our planners</Link> your dates and group size and they will check what is possible.
                 </p>
               </aside>
             </>

@@ -6,12 +6,13 @@ import { DEFAULT_SITE_SETTINGS, contactChannels } from '../../../lib/cms.js';
 
 /**
  * Destination explorer views (src/modules/destination_discovery). `view` is read by
- * DestinationsRoutePage; the explorer itself lists the states, union territories and
- * countries, so individual states never sit in the primary navigation.
+ * DestinationsRoutePage; the explorer itself lists the states and union territories
+ * with listed trips or a state guide, and the countries, so individual states never
+ * sit in the primary navigation.
  */
 export const DESTINATION_MENU = [
   { key: 'india', label: 'Explore India', to: '/destinations?view=india', icon: MapIcon, description: 'Trekking regions across India' },
-  { key: 'states', label: 'Indian States & Union Territories', to: '/destinations?view=india#states-and-uts', icon: Landmark, description: 'All 28 states and 8 union territories' },
+  { key: 'states', label: 'Indian States & Union Territories', to: '/destinations?view=india#states-and-uts', icon: Landmark, description: 'States with listed trips and state guides' },
   { key: 'international', label: 'International Destinations', to: '/destinations?view=international', icon: Globe2, description: 'Nepal, Bhutan, Sri Lanka and more' },
   { key: 'popular', label: 'Popular Destinations', to: '/destinations?view=popular', icon: Star, description: 'Places with the most listed trips' }
 ];

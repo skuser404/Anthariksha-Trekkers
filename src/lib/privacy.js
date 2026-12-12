@@ -89,9 +89,12 @@ export async function recordLegalAcceptances(user, docs) {
     accepted_at: now,
     source: d.source || 'registration'
   }));
+  // Acceptance records are write-once evidence. A repeat acceptance of the same version
+  // (registration, then each booking) must not fail: ON CONFLICT DO NOTHING keeps the
+  // first record and needs no UPDATE permission (finding BK-01, report 83).
   const { error } = await supabase
     .from('user_legal_acceptances')
-    .upsert(rows, { onConflict: 'user_id,document_type,document_version' });
+    .upsert(rows, { onConflict: 'user_id,document_type,document_version', ignoreDuplicates: true });
 
   if (error) {
     if (isTableOrRpcMissing(error)) return { saved: false, migrationPending: true };

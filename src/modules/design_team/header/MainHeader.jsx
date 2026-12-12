@@ -45,7 +45,7 @@ function isCurrentLink(to, pathname, search) {
  * then Wishlist, Login / Register and Book a Trek); an accessible drawer below
  * that. `--ann-h` offsets it under the announcement banner when one is showing.
  * Individual states are not in the navigation: the Destinations menu opens the
- * destination explorer, which lists every state, union territory and country.
+ * destination explorer, which lists the states with trips or guides and every country.
  *
  * While a festival design is live (Theme Studio) the same header turns festive:
  * a contact bar (CMS phone / WhatsApp / e-mail + social links, from 768px),

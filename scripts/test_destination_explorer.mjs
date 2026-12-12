@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INDIA_STATES, INDIA_UNION_TERRITORIES, INDIA_REGIONS, INDIA_ZONES } from '../src/modules/destination_discovery/data/indiaRegions.js';
 import {
-  buildIndiaExplorer, buildInternationalExplorer, buildPopularDestinations, filterIndiaRegions,
+  availableIndiaRegions, buildIndiaExplorer, buildInternationalExplorer, buildPopularDestinations, filterIndiaRegions,
   filterCountries, internationalCountryNames, summarizeIndia, EXPLORER_VIEWS
 } from '../src/modules/destination_discovery/data/explorerData.js';
 import { DESTINATION_PHOTOS, PHOTO_ALIASES, destinationPhoto } from '../src/modules/destination_discovery/data/destinationPhotos.js';
@@ -216,6 +216,31 @@ await test('Explorer search and filters: names, aliases, places, regions and ava
   assert.ok(filterIndiaRegions(india, { status: 'trips' }).every((r) => r.tripCount > 0));
   const sum = summarizeIndia(india);
   assert.deepEqual([sum.states, sum.uts, sum.withGuides], [28, 8, 4]);
+});
+
+await test('Explorer shows only states / UTs with tourism content (trips or a state guide): Haryana, Jharkhand and the rest are hidden', () => {
+  const shown = availableIndiaRegions(buildIndiaExplorer(EXPERIENCES));
+  assert.ok(shown.every((r) => r.tripCount > 0 || r.hasGuide), 'every shown card has trips or a guide');
+  const slugs = shown.map((r) => r.slug);
+  for (const s of ['haryana', 'jharkhand', 'bihar', 'punjab', 'delhi', 'chandigarh']) assert.ok(!slugs.includes(s), `${s} hidden`);
+  for (const s of ['karnataka', 'kerala', 'tamil-nadu', 'maharashtra', 'andhra-pradesh']) assert.ok(slugs.includes(s), `${s} shown`);
+  // A region appears as soon as a trip is published there (Goa: geography region, no trips yet).
+  assert.ok(!slugs.includes('goa'), 'Goa hidden while it has no trips');
+  assert.ok(getPlaceSync('in-ga'));
+  const withGoaTrip = [...EXPERIENCES, { slug: 'goa-test', title: 'Goa test trip', placeId: 'in-ga' }];
+  assert.ok(availableIndiaRegions(buildIndiaExplorer(withGoaTrip)).some((r) => r.slug === 'goa'), 'Goa shown once a trip exists');
+  assert.equal(INDIA_REGIONS.length, 36, 'reference data kept');
+  // Page: filtered list, no "On request" filter, region chips only for regions shown.
+  const page = read('src/modules/destination_discovery/pages/DestinationExplorerPage.jsx');
+  assert.match(page, /availableIndiaRegions\(buildIndiaExplorer\(experiences, guides\.data\)\)/);
+  assert.ok(!/key: 'request'/.test(page), 'no "On request" filter');
+  assert.match(page, /\{zonesShown\.map\(/);
+  assert.ok(!/All 28 states/.test(page));
+  // Homepage card and Destinations menu no longer promise all 36.
+  const cards = read('src/modules/design_team/home/DestinationExplorerCards.jsx');
+  assert.match(cards, /availableIndiaRegions\(buildIndiaExplorer\(experiences\)\)/);
+  assert.ok(!/INDIA_STATES\.length|North-East/.test(cards));
+  assert.ok(!/All 28 states/.test(read('src/modules/design_team/header/navConfig.js')));
 });
 
 // ── 3. International ──────────────────────────────────────────────────────

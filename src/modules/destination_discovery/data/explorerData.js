@@ -72,7 +72,7 @@ function tripsWithin(placeId, experiences) {
  * One record per state / union territory.
  * status: 'trips'   — published catalogue trips start here
  *         'guide'   — a verified state guide exists (no catalogue trips yet)
- *         'request' — nothing published yet; planned on request
+ *         'request' — nothing published yet; not shown (see availableIndiaRegions)
  */
 export function buildIndiaExplorer(experiences = [], guideStats = null) {
   return INDIA_REGIONS.map((region) => {
@@ -118,6 +118,17 @@ export function buildIndiaExplorer(experiences = [], guideStats = null) {
       searchText
     };
   });
+}
+
+/**
+ * The states and union territories the explorer shows: only those with
+ * tourism content on this site, meaning published catalogue trips or a
+ * verified state guide. Regions with neither (for example Haryana and
+ * Jharkhand) are left out. They stay in indiaRegions.js as reference data
+ * and appear automatically once a trip or a state guide is published there.
+ */
+export function availableIndiaRegions(records) {
+  return records.filter((r) => r.status !== 'request');
 }
 
 /** Country descriptions written to match the photographs in destinationPhotos.js. */
