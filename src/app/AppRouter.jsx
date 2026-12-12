@@ -18,6 +18,7 @@ import { CmsProvider } from '../lib/cms.js';
 import { CatalogProvider } from '../lib/catalog.js';
 import { useSession } from '../lib/auth.js';
 import ScrollManager from './ScrollManager.jsx';
+import SeoManager from './SeoManager.jsx';
 import HomePage from '../modules/design_team/pages/HomePage.jsx';
 
 // Inner pages are code-split; the homepage ships in the main bundle.
@@ -147,6 +148,7 @@ export default function AppRouter() {
           <CmsProvider>
             <CatalogProvider>
             <ScrollManager />
+            <SeoManager />
             <Routes>
               <Route element={<PublicLayout />}>
                 <Route index element={<HomePage />} />

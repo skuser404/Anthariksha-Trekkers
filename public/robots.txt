@@ -1,8 +1,19 @@
+# Anthariksha Trekkers - https://antharikshatrekkers.com
+# Public pages, images and scripts are open to all crawlers. Private, account,
+# admin and lead-portal paths are not (same list as src/config/seoRoutes.js).
 User-agent: *
 Allow: /
 Disallow: /antariksha-control-panel
-Disallow: /antariksha-control-panel/
 Disallow: /control-room
-Disallow: /control-room/
+Disallow: /trek-lead
+Disallow: /lead-portal
+Disallow: /login
+Disallow: /register
+Disallow: /profile
+Disallow: /my-bookings
+Disallow: /account
+Disallow: /wishlist
+Disallow: /unsubscribe
+Disallow: /search
 
-Sitemap: /sitemap.xml
+Sitemap: https://antharikshatrekkers.com/sitemap.xml

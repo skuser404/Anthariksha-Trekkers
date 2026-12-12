@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { validateViteEnvironment, buildEnvironmentInfo } from './scripts/envGuard.mjs';
 import { assertDevPortFree } from './scripts/devPortGuard.mjs';
 import { devOriginPlugin, canonicalLocalOrigin } from './scripts/devOrigin.mjs';
+import { sitemapPlugin } from './scripts/sitemapPlugin.mjs';
 
 // One fixed local port. Supabase Auth redirect URLs (invites, password reset,
 // Google sign-in) are allow-listed for http://localhost:5173, so the dev server
@@ -16,7 +17,8 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
   if (command === 'serve' && !isPreview) await assertDevPortFree(DEV_PORT);
 
   return {
-    plugins: [react(), devOriginPlugin(DEV_PORT)],
+    // sitemapPlugin writes dist/sitemap.xml at the end of every build (scripts/sitemap.mjs).
+    plugins: [react(), devOriginPlugin(DEV_PORT), sitemapPlugin()],
     // Build mode + the KIND of Supabase project (production / staging / other) for the
     // Control Room's environment diagnostics (src/lib/environment.js). No refs or keys.
     define: { __ANTH_BUILD_ENV__: JSON.stringify(buildEnvironmentInfo({ mode, env, check: envCheck })) },

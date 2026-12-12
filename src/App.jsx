@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, useEffect, useState } from 'react';
 import Lenis from '@studio-freight/lenis';
 
 import AppRouter from './app/AppRouter.jsx';
+import { applyRouteSeo } from './lib/seo.js';
 
 // The admin panel is unchanged and still selected by pathname. It is now
 // code-split so public visitors no longer download every admin screen.
@@ -88,6 +89,11 @@ export default function App() {
   useEffect(() => {
     document.body.classList.toggle('public-site', !isAdmin && !isLead);
     return () => document.body.classList.remove('public-site');
+  }, [isAdmin, isLead]);
+
+  // The admin and lead portals render outside AppRouter's SeoManager: mark them noindex.
+  useEffect(() => {
+    if (isAdmin || isLead) applyRouteSeo(document, window.location.pathname);
   }, [isAdmin, isLead]);
 
   useEffect(() => {

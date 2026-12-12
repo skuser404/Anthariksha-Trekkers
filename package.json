@@ -17,7 +17,8 @@
     "test:site": "node scripts/test_site.mjs",
     "test:festival": "node scripts/test_festival_scenes.mjs",
     "test:security": "node scripts/test_security.mjs",
-    "test:destinations": "node scripts/test_destination_explorer.mjs"
+    "test:destinations": "node scripts/test_destination_explorer.mjs",
+    "test:seo": "node scripts/test_seo_sitemap.mjs"
   },
   "dependencies": {
     "@studio-freight/lenis": "^1.0.42",

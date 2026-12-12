@@ -102,7 +102,7 @@ await test('Control Room never renders a blank page when its code fails to downl
 await test('Local origin: 127.0.0.1 bind, localhost URL, other host names redirected, dev uses staging', async () => {
   const cfg = read('vite.config.js');
   assert.match(cfg, /server: \{ host: '127\.0\.0\.1', port: DEV_PORT, strictPort: true, open: canonicalLocalOrigin\(DEV_PORT\) \+ '\/' \}/);
-  assert.match(cfg, /plugins: \[react\(\), devOriginPlugin\(DEV_PORT\)\]/);
+  assert.match(cfg, /plugins: \[react\(\), devOriginPlugin\(DEV_PORT\), sitemapPlugin\(\)\]/);
   assert.ok(!/host: (true|'0\.0\.0\.0'|'::')/.test(cfg), 'not exposed to the network');
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.scripts.dev, 'vite --mode staging', 'local dev never targets production by default');
