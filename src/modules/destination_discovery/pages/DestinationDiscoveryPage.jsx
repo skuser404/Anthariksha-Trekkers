@@ -20,7 +20,7 @@ const QUICK_SPOTS = [
   { label: 'Coorg (Kodagu)', params: { country: 'in', region: 'in-ka', district: 'ka-kodagu' } },
   { label: 'Weekend getaways', params: { category: 'weekend' } },
   { label: 'Nature & wildlife', params: { category: 'nature' } },
-  { label: 'International (demo)', params: { category: 'international' } }
+  { label: 'International', params: { category: 'international' } }
 ];
 
 export default function DestinationDiscoveryPage() {

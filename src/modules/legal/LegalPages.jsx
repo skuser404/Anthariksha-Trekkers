@@ -80,6 +80,10 @@ function ContactCard() {
   return (
     <div className="rounded-xl bg-mist-50 border border-line p-4 text-[13.5px] space-y-1">
       <p><strong>Platform:</strong> {B.brandName} ({B.websiteUrl})</p>
+      <p>
+        <strong>Leadership:</strong>{' '}
+        {(B.leadership || []).map((l) => `${l.name} (${l.role})`).join(' · ') || 'G. Sunil Kumar (Founder & CEO) · Anushka (Co-Founder)'}
+      </p>
       <p><strong>Operated by:</strong> {B.legalEntityName}</p>
       <p><strong>Address:</strong> {B.registeredAddress}</p>
       <p><strong>Email:</strong> {B.supportEmail}</p>

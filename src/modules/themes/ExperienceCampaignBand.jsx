@@ -7,16 +7,20 @@ import { useSiteTheme } from '../../lib/theme.js';
 const CAMPAIGN_PHOTOS = {
   winter: [
     {
-      src: '/images/treks/brahmatal.jpg',
-      alt: 'Snow-covered Himalayan ridge and frozen alpine tarn along winter trekking routes',
-      caption: 'Snow Ridge Camps · Guided Winter Batches',
-      badge: 'Winter Trails'
+      title: 'Manali & Dharamshala',
+      src: '/images/treks/manali.jpg',
+      alt: 'Snow-capped Himalayan peaks and cedar valleys around Manali and Dharamshala',
+      caption: 'Himachal Snow Valleys · View Manali route (Dharamshala combo unpublished)',
+      badge: 'Himachal Pradesh',
+      to: '/experiences/manali'
     },
     {
-      src: '/images/treks/dayara-bugyal.jpg',
-      alt: 'High-altitude meadow and snow peaks during winter and New Year dawn departures',
-      caption: 'New Year Dawn Ascents · Certified Leads',
-      badge: 'New Year Dawns'
+      title: 'Kedarkantha',
+      src: '/images/treks/brahmatal.jpg',
+      alt: 'Snow-covered Himalayan ridge along classic Uttarakhand winter trekking routes toward Kedarkantha',
+      caption: 'Uttarakhand Winter Summit · Destination guide (booking unpublished)',
+      badge: 'Uttarakhand',
+      to: '/destinations/dst-kedarkantha'
     }
   ],
   india_heritage: [
@@ -111,27 +115,51 @@ export default function ExperienceCampaignBand({ id }) {
             </div>
 
             <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {photos.map((photo) => (
-                <figure
-                  key={photo.src}
-                  className="glass-card-dark group relative aspect-[4/3] sm:aspect-[4/5] overflow-hidden rounded-2xl"
-                >
-                  <img
-                    src={photo.src}
-                    alt={photo.alt}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" aria-hidden="true" />
-                  <span className="glass-pill absolute top-3 left-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.12em] text-amber-100">
-                    <Mountain size={11} aria-hidden /> {photo.badge}
-                  </span>
-                  <figcaption className="absolute inset-x-0 bottom-0 p-4">
-                    <p className="text-[13.5px] font-semibold leading-snug text-white">{photo.caption}</p>
-                  </figcaption>
-                </figure>
-              ))}
+              {photos.map((photo) => {
+                const cardInner = (
+                  <>
+                    <img
+                      src={photo.src}
+                      alt={photo.alt}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" aria-hidden="true" />
+                    <span className="glass-pill absolute top-3 left-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.12em] text-amber-100">
+                      <Mountain size={11} aria-hidden /> {photo.badge}
+                    </span>
+                    <figcaption className="absolute inset-x-0 bottom-0 p-4">
+                      {photo.title && (
+                        <h3 className="serif text-[20px] font-semibold leading-tight text-white">
+                          {photo.title}
+                        </h3>
+                      )}
+                      <p className={`${photo.title ? 'mt-1 text-[12.5px] text-white/85' : 'text-[13.5px] font-semibold text-white'} leading-snug`}>
+                        {photo.caption}
+                      </p>
+                    </figcaption>
+                  </>
+                );
+                return (
+                  <figure
+                    key={photo.title || photo.src}
+                    data-testid={photo.title ? `winter-festival-card-${photo.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : undefined}
+                    className="glass-card-dark group relative aspect-[4/3] sm:aspect-[4/5] overflow-hidden rounded-2xl"
+                  >
+                    {photo.to ? (
+                      <Link
+                        to={photo.to}
+                        className="block h-full w-full outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
+                      >
+                        {cardInner}
+                      </Link>
+                    ) : (
+                      cardInner
+                    )}
+                  </figure>
+                );
+              })}
             </div>
           </div>
         </Reveal>

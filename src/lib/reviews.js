@@ -9,11 +9,19 @@
 import { useEffect, useState } from 'react';
 import { platformClient } from '../services/platform/platformClient.js';
 import { NOT_PUBLIC_REASONS, describeModerationResult } from './reviewModeration.js';
+import {
+  DEFAULT_TREK_LEADERS,
+  normalizeStarOrNull,
+  sanitizeReviewText,
+  validateDetailedReviewPayload
+} from './reviewCompliance.js';
+import { validateImageFile, safePathSegment } from './imageValidation.js';
 
-export { NOT_PUBLIC_REASONS, describeModerationResult };
+export { NOT_PUBLIC_REASONS, describeModerationResult, DEFAULT_TREK_LEADERS };
 
+export const REVIEW_BUCKET = 'review-photos';
 export const REVIEW_MIN_CHARS = 10;
-export const REVIEW_MAX_CHARS = 600;
+export const REVIEW_MAX_CHARS = 1200;
 
 export const MODERATION_LABELS = {
   pending: { label: 'Awaiting moderation', tone: 'warning' },
@@ -23,11 +31,11 @@ export const MODERATION_LABELS = {
 };
 
 /** Client-side mirror of the server checks, for instant feedback only. */
-export function validateReviewInput({ rating, body }) {
+export function validateReviewInput({ rating, body, requireBody = true }) {
   const r = Number(rating);
   if (!Number.isInteger(r) || r < 1 || r > 5) return 'Choose a rating from 1 to 5 stars.';
   const len = String(body || '').trim().length;
-  if (len < REVIEW_MIN_CHARS) return `Write at least ${REVIEW_MIN_CHARS} characters.`;
+  if (requireBody && len < REVIEW_MIN_CHARS) return `Write at least ${REVIEW_MIN_CHARS} characters.`;
   if (len > REVIEW_MAX_CHARS) return `Keep your review under ${REVIEW_MAX_CHARS} characters.`;
   return null;
 }
@@ -67,7 +75,66 @@ export async function fetchRatingSummaries() {
 
 export async function fetchPublicReviews({ trekId = null, limit = 24, offset = 0 } = {}) {
   const rows = await rpc('get_public_trek_reviews', { p_trek_id: trekId, p_limit: limit, p_offset: offset }, 'Could not load reviews.');
-  return Array.isArray(rows) ? rows : [];
+  const list = Array.isArray(rows) ? rows : [];
+  // Sign any approved review photo paths safely in a single batch call.
+  const allPaths = list.flatMap((r) => (Array.isArray(r.photo_paths) ? r.photo_paths : [])).filter(Boolean);
+  if (!allPaths.length || !platformClient.storage?.createSignedUrls) return list;
+  try {
+    const urls = await platformClient.storage.createSignedUrls(REVIEW_BUCKET, allPaths, 3600);
+    return list.map((r) => ({
+      ...r,
+      signed_photos: (Array.isArray(r.photo_paths) ? r.photo_paths : []).map((p) => urls?.[p]).filter(Boolean)
+    }));
+  } catch {
+    return list;
+  }
+}
+
+/** Public list of approved active trek leaders (no private employee fields). */
+export async function fetchPublicTrekLeaders() {
+  if (!platformClient.isConfigured()) return DEFAULT_TREK_LEADERS;
+  try {
+    const { data, error } = await platformClient.repository.list('trek_leaders', {
+      select: 'id, slug, display_name, is_active, display_order',
+      eq: { is_active: true },
+      orderBy: 'display_order',
+      ascending: true,
+      limit: 50
+    });
+    if (error || !Array.isArray(data) || !data.length) return DEFAULT_TREK_LEADERS;
+    return data;
+  } catch {
+    return DEFAULT_TREK_LEADERS;
+  }
+}
+
+/** Validates a leader/campaign QR token on the server without exposing token tables. */
+export async function resolveReviewQrToken(token) {
+  const clean = String(token || '').trim();
+  if (!clean || !platformClient.isConfigured()) return { valid: false };
+  try {
+    const res = await rpc('resolve_review_qr_token', { p_token: clean }, 'Could not validate QR code.');
+    return res || { valid: false };
+  } catch {
+    return { valid: false };
+  }
+}
+
+/** Subscribe once to testimonial/review updates via Realtime with automatic debounce & cleanup. */
+export function subscribeReviewsRealtime(channelName, onChange) {
+  if (!platformClient.isConfigured() || typeof onChange !== 'function') return () => {};
+  let timer = null;
+  const trigger = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      onChange();
+    }, 350);
+  };
+  const unsub = platformClient.realtime.subscribeTable('testimonials', channelName, trigger);
+  return () => {
+    if (timer) clearTimeout(timer);
+    unsub?.();
+  };
 }
 
 // Shared, de-duplicated rating summary cache (one request per page load).
@@ -206,4 +273,110 @@ export async function adminDeleteReview(reviewId, reason) {
   if (!res?.deleted) throw new Error('The server did not confirm deletion.');
   invalidateRatingSummaries();
   return res;
+}
+
+export async function uploadReviewPhoto({ userId, file }) {
+  if (!userId) throw new Error('Sign in before uploading photos.');
+  if (!platformClient.isConfigured()) throw new Error('Photo upload unavailable offline.');
+  const { ext } = await validateImageFile(file);
+  const uidSeg = safePathSegment(String(userId), 'user');
+  const fileId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const path = `reviews/${uidSeg}/${fileId}.${ext}`;
+  const res = await platformClient.storage.uploadImage(REVIEW_BUCKET, path, file);
+  if (res?.error) throw new Error(res.error.message || 'Could not upload review photo.');
+  return path;
+}
+
+export async function submitDetailedReview(payload) {
+  const err = validateDetailedReviewPayload(payload);
+  if (err) throw new Error(err);
+  const idempotencyKey = payload.idempotency_key || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `rev-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const cleanPayload = {
+    ...payload,
+    idempotency_key: idempotencyKey,
+    rating: Number(payload.rating),
+    body: sanitizeReviewText(payload.body, REVIEW_MAX_CHARS),
+    bus_rating: normalizeStarOrNull(payload.bus_rating),
+    homestay_rating: normalizeStarOrNull(payload.homestay_rating),
+    jeep_rating: normalizeStarOrNull(payload.jeep_rating),
+    trek_leader_rating: normalizeStarOrNull(payload.trek_leader_rating),
+    food_rating: normalizeStarOrNull(payload.food_rating),
+    bus_feedback: sanitizeReviewText(payload.bus_feedback, 500),
+    homestay_feedback: sanitizeReviewText(payload.homestay_feedback, 500),
+    jeep_feedback: sanitizeReviewText(payload.jeep_feedback, 500),
+    trek_leader_feedback: sanitizeReviewText(payload.trek_leader_feedback, 500),
+    food_feedback: sanitizeReviewText(payload.food_feedback, 500),
+    general_suggestion: sanitizeReviewText(payload.general_suggestion, 600)
+  };
+  const res = await rpc('submit_detailed_trek_review', { p_payload: cleanPayload }, 'Your review could not be submitted.');
+  if (!res?.ok || !res?.review_id) throw new Error('The server did not confirm your review.');
+  return res;
+}
+
+export async function fetchAdminReviewOverview() {
+  return rpc('admin_get_review_overview', {}, 'Could not load review metrics.');
+}
+
+export async function moderateReviewPhotos(reviewId, photoStatus, reason) {
+  const res = await rpc('admin_moderate_review_photos', {
+    p_review_id: reviewId,
+    p_photo_status: photoStatus,
+    p_reason: reason ? String(reason).trim() : null
+  }, 'Could not update photo moderation status.');
+  if (!res?.ok) throw new Error('Photo moderation failed.');
+  return res;
+}
+
+export async function adminUpsertTrekLeader({ id = null, displayName, isActive = true, displayOrder = 100 }) {
+  return rpc('admin_upsert_trek_leader', {
+    p_id: id,
+    p_display_name: displayName,
+    p_is_active: isActive,
+    p_display_order: displayOrder
+  }, 'Could not save trek leader.');
+}
+
+export async function adminListReviewQrTokens() {
+  const { data, error } = await platformClient.repository.list('review_qr_tokens', {
+    select: 'id, token_prefix, token_type, trek_leader_id, campaign_slug, label, is_active, expires_at, revoked_at, created_at',
+    orderBy: 'created_at',
+    ascending: false,
+    limit: 200
+  });
+  if (error) throw friendly(error, 'Could not load QR tokens.');
+  return data || [];
+}
+
+export async function adminIssueReviewQrToken({ leaderId = null, tokenType = 'leader', campaignSlug = null, label = null, revokeExisting = false, expiresInDays = 365 }) {
+  return rpc('admin_issue_review_qr_token', {
+    p_leader_id: leaderId,
+    p_token_type: tokenType,
+    p_campaign_slug: campaignSlug,
+    p_label: label,
+    p_revoke_existing: revokeExisting,
+    p_expires_in_days: expiresInDays
+  }, 'Could not generate QR token.');
+}
+
+export async function adminRevokeReviewQrToken(tokenId, reason = 'Admin revoked') {
+  return rpc('admin_revoke_review_qr_token', { p_token_id: tokenId, p_reason: reason }, 'Could not revoke QR token.');
+}
+
+export async function adminExportCertificateReviews(trekId = null) {
+  const rows = await rpc('admin_export_certificate_reviews', { p_trek_id: trekId }, 'Could not export certificate data.');
+  return Array.isArray(rows) ? rows : [];
+}
+
+export async function attachAdminReviewPhotoUrls(reviews = []) {
+  const paths = reviews.flatMap((r) => (Array.isArray(r.photo_paths) ? r.photo_paths : [])).filter(Boolean);
+  if (!paths.length || !platformClient.storage?.createSignedUrls) return reviews;
+  try {
+    const urls = await platformClient.storage.createSignedUrls(REVIEW_BUCKET, paths, 3600);
+    return reviews.map((r) => ({
+      ...r,
+      signed_photos: (Array.isArray(r.photo_paths) ? r.photo_paths : []).map((p) => ({ path: p, url: urls?.[p] || null })).filter((x) => x.url)
+    }));
+  } catch {
+    return reviews;
+  }
 }

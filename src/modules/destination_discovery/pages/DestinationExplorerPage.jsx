@@ -38,8 +38,8 @@ const VIEW_COPY = {
   international: {
     title: 'International adventures',
     pageTitle: 'International Destinations',
-    eyebrow: 'Destination explorer · Beyond India',
-    intro: 'Trekking and travel beyond India, planned around your dates. There are no fixed international departures yet — every trip here is arranged on request.',
+    eyebrow: 'Destination explorer · Worldwide',
+    intro: 'Worldwide trekking and travel experiences beyond India, planned around your dates. Browse featured international hubs or ask our planners to arrange an expedition anywhere in the world — every international trip is curated on request.',
     photo: 'card-international'
   },
   popular: {

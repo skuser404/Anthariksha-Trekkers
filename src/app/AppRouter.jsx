@@ -35,6 +35,7 @@ const CertificateVerifyPage = lazy(() => import('../modules/design_team/pages/Ce
 const AboutPage = lazy(() => import('../modules/design_team/pages/InfoPages.jsx').then((m) => ({ default: m.AboutPage })));
 const ContactPage = lazy(() => import('../modules/design_team/pages/InfoPages.jsx').then((m) => ({ default: m.ContactPage })));
 const WishlistPage = lazy(() => import('../modules/design_team/pages/AccountPages.jsx').then((m) => ({ default: m.WishlistPage })));
+const ReviewPage = lazy(() => import('../modules/reviews/ReviewPage.jsx'));
 const LoginPage = lazy(() => import('../modules/design_team/pages/AccountPages.jsx').then((m) => ({ default: m.LoginPage })));
 const NotFoundPage = lazy(() => import('../modules/design_team/pages/AccountPages.jsx').then((m) => ({ default: m.NotFoundPage })));
 const ProfilePage = lazy(() => import('../modules/design_team/pages/ProfilePage.jsx'));
@@ -208,6 +209,7 @@ export default function AppRouter() {
                 <Route path="data-protection" element={<DataProtectionPage />} />
                 <Route path="subprocessors" element={<SubprocessorsPage />} />
                 <Route path="unsubscribe" element={<UnsubscribePage />} />
+                <Route path="review" element={<ReviewPage />} />
                 <Route path="login" element={<LoginPage initialMode="signin" />} />
                 <Route path="register" element={<LoginPage initialMode="signup" />} />
                 <Route path="*" element={<NotFoundPage />} />

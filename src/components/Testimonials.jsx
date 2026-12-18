@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Quote, BadgeCheck, MessageSquareText } from 'lucide-react';
 import { useCms } from '../lib/cms.js';
 import { useCatalog, findExperience } from '../lib/catalog.js';
+import { resolvePublicReviewerName } from '../lib/reviewCompliance.js';
 import { StarDisplay } from './reviews/StarRating.jsx';
 
 /*
@@ -41,16 +42,25 @@ export default function Testimonials() {
     () =>
       (approvedReviews || []).map((r) => {
         const trek = r.trek_id ? findExperience(experiences, r.trek_id) : null;
+        const serviceRatings = [
+          r.homestay_rating ? { label: 'Homestay', value: Number(r.homestay_rating) } : null,
+          r.bus_rating ? { label: 'Bus', value: Number(r.bus_rating) } : null,
+          r.jeep_rating ? { label: 'Jeep', value: Number(r.jeep_rating) } : null,
+          r.trek_leader_rating ? { label: 'Leader', value: Number(r.trek_leader_rating) } : null,
+          r.food_rating ? { label: 'Food', value: Number(r.food_rating) } : null
+        ].filter(Boolean);
         return {
           id: r.id,
-          name: r.reviewer_name,
+          name: resolvePublicReviewerName(r),
           trekId: r.trek_id,
           trek: trek?.title || r.trek_id || 'Anthariksha trek',
           date: fmtMonth(r.review_date || r.created_at),
           rating: Math.min(5, Math.max(1, Math.round(Number(r.rating) || 0))),
-          body: r.body,
+          body: String(r.overall_review || r.body || '').trim(),
           verified: Boolean(r.is_verified),
-          category: r.category || null
+          category: r.category || null,
+          serviceRatings,
+          photos: Array.isArray(r.signed_photos) ? r.signed_photos : []
         };
       }),
     [approvedReviews, experiences]
@@ -127,7 +137,36 @@ export default function Testimonials() {
                     <StarDisplay value={r.rating} size={14} />
                     <Quote size={20} className="text-mountain-600/70 shrink-0" strokeWidth={1.4} aria-hidden />
                   </div>
-                  <blockquote className="mt-5 text-[15px] leading-relaxed text-charcoal flex-1">"{r.body}"</blockquote>
+                  {r.body ? (
+                    <blockquote className="mt-5 text-[15px] leading-relaxed text-charcoal flex-1">"{r.body}"</blockquote>
+                  ) : (
+                    <p className="mt-5 text-sm italic text-muted flex-1">Verified rating submitted.</p>
+                  )}
+                  {r.serviceRatings.length > 0 && (
+                    <div className="mt-4 flex flex-wrap gap-1.5" aria-label="Service category ratings">
+                      {r.serviceRatings.map((sr) => (
+                        <span
+                          key={sr.label}
+                          className="inline-flex items-center gap-1 rounded-full bg-mist-50 border border-line px-2.5 py-0.5 text-[11px] font-medium text-forest-900"
+                        >
+                          {sr.label}: {sr.value}/5
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {r.photos.length > 0 && (
+                    <div className="mt-4 grid grid-cols-3 gap-2">
+                      {r.photos.slice(0, 3).map((src, idx) => (
+                        <img
+                          key={`${r.id}-p-${idx}`}
+                          src={src}
+                          alt={`Trek photo shared with ${r.trek}`}
+                          loading="lazy"
+                          className="h-16 w-full rounded-field object-cover border border-line"
+                        />
+                      ))}
+                    </div>
+                  )}
                   <figcaption className="mt-6 pt-4 border-t border-line flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="font-semibold text-sm flex flex-wrap items-center gap-1.5 text-forest-900">

@@ -74,7 +74,7 @@ export default function AdventureCategoryTabs({ active, onChange, idPrefix, tone
                 <Icon size={19} strokeWidth={1.9} aria-hidden />
               </span>
               <span
-                className={`text-[10px] sm:text-[11px] lg:text-[12px] font-bold tracking-[0.06em] lg:tracking-[0.12em] whitespace-nowrap transition-colors ${
+                className={`max-w-full truncate text-[10px] sm:text-[11px] lg:text-[12px] font-bold tracking-[0.02em] sm:tracking-[0.08em] lg:tracking-[0.12em] whitespace-nowrap transition-colors ${
                   selected ? (dark ? 'text-white' : 'text-forest-900') : dark ? 'text-sand-100/75' : 'text-muted group-hover:text-forest-900'
                 }`}
               >

@@ -68,7 +68,8 @@ export const PRIVATE_PATH_PREFIXES = [
   '/wishlist',
   '/unsubscribe',
   '/search',
-  '/verify-certificate'
+  '/verify-certificate',
+  '/review'
 ];
 
 /**

@@ -3,7 +3,7 @@
  * which are reused unchanged.
  */
 import { Link, useLocation } from 'react-router-dom';
-import { Info, ShieldAlert } from 'lucide-react';
+import { Info, ShieldAlert, Users } from 'lucide-react';
 import { PageHero, Container } from '../../../design/primitives.jsx';
 import { BUSINESS_IDENTITY } from '../../../config/complianceConfig.js';
 import Intro from '../../../components/Intro.jsx';
@@ -33,6 +33,23 @@ export function AboutPage() {
         image="/images/web/misty-trees-1600.webp"
       />
       <Intro />
+      <section className="bg-mist-50 border-y border-line py-10" aria-label="Organization leadership">
+        <Container>
+          <div className="mb-5">
+            <span className="eyebrow-brand">Leadership</span>
+            <h2 className="serif mt-2 text-[26px] font-medium text-forest-900">Built &amp; Led By</h2>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {(BUSINESS_IDENTITY.leadership || []).map((leader) => (
+              <div key={leader.name} className="surface-card p-5 border border-line">
+                <div className="serif text-[20px] font-medium text-forest-900">{leader.name}</div>
+                <div className="mt-1 text-[11px] font-bold uppercase tracking-[0.16em] text-mountain-700">{leader.role}</div>
+                <div className="mt-0.5 text-[12px] uppercase tracking-[0.12em] text-muted">{leader.discipline}</div>
+              </div>
+            ))}
+          </div>
+        </Container>
+      </section>
       <StatsCounters />
       <VideoStory />
       <WhyUs />
@@ -79,6 +96,25 @@ export function ContactPage() {
         </div>
       )}
       <PlanTrip />
+      <section id="leadership" className="bg-white border-t border-line py-10" aria-label="Contact leadership">
+        <Container>
+          <div className="rounded-card border border-line bg-mist-50/70 p-6 space-y-4">
+            <div className="inline-flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.14em] text-forest-900">
+              <Users size={15} className="text-mountain-600" aria-hidden />
+              Organization Leadership
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {(BUSINESS_IDENTITY.leadership || []).map((leader) => (
+                <div key={leader.name} className="rounded-xl border border-line bg-white px-5 py-4">
+                  <div className="serif text-[19px] font-medium text-forest-900">{leader.name}</div>
+                  <div className="mt-1 text-[11px] font-bold uppercase tracking-[0.16em] text-mountain-700">{leader.role}</div>
+                  <div className="mt-0.5 text-[11.5px] uppercase tracking-[0.12em] text-muted">{leader.discipline}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </Container>
+      </section>
       <section id="grievance" className="bg-mist-50 border-t border-line py-10">
         <Container>
           <div className="rounded-card border border-line bg-white p-6 space-y-2.5 text-[14px] text-charcoal">

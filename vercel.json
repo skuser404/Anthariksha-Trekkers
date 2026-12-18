@@ -26,7 +26,7 @@
   ],
   "rewrites": [
     {
-      "source": "/:page(about|booking-policy|cancellation-refund-policy|contact|cookie-policy|data-protection|destinations|experiences|explore|faq|gallery|homestays|login|my-bookings|new-year-gokarna-2027|offers|packages|pricing|privacy-policy|profile|register|search|subprocessors|terms-and-conditions|unsubscribe|verify-certificate|wishlist|tamil-nadu|kerala|maharashtra|andhra-pradesh)",
+      "source": "/:page(about|booking-policy|cancellation-refund-policy|contact|cookie-policy|data-protection|destinations|experiences|explore|faq|gallery|homestays|login|my-bookings|new-year-gokarna-2027|offers|packages|pricing|privacy-policy|profile|register|review|search|subprocessors|terms-and-conditions|unsubscribe|verify-certificate|wishlist|tamil-nadu|kerala|maharashtra|andhra-pradesh)",
       "destination": "/index.html"
     },
     {
@@ -164,7 +164,20 @@
       ]
     },
     {
-      "source": "/:page(login|register|profile|my-bookings|account|wishlist|unsubscribe|search|verify-certificate)/:rest(.*)",
+      "source": "/review",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/:page(login|register|profile|my-bookings|account|wishlist|unsubscribe|search|verify-certificate|review)/:rest(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",

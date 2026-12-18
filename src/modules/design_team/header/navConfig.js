@@ -13,7 +13,7 @@ import { DEFAULT_SITE_SETTINGS, contactChannels } from '../../../lib/cms.js';
 export const DESTINATION_MENU = [
   { key: 'india', label: 'Explore India', to: '/destinations?view=india', icon: MapIcon, description: 'Trekking regions across India' },
   { key: 'states', label: 'Indian States & Union Territories', to: '/destinations?view=india#states-and-uts', icon: Landmark, description: 'States with listed trips and state guides' },
-  { key: 'international', label: 'International Destinations', to: '/destinations?view=international', icon: Globe2, description: 'Nepal, Bhutan, Sri Lanka and more' },
+  { key: 'international', label: 'International Destinations', to: '/destinations?view=international', icon: Globe2, description: 'Worldwide treks & custom global expeditions' },
   { key: 'popular', label: 'Popular Destinations', to: '/destinations?view=popular', icon: Star, description: 'Places with the most listed trips' }
 ];
 

@@ -124,7 +124,7 @@ export default function DestinationExplorerCards() {
             <ExploreCard
               id="international"
               icon={Globe2}
-              eyebrow={`${countries.length} countries · planned on request`}
+              eyebrow={`${countries.length}+ destinations · worldwide on request`}
               title="International Adventures"
               subtitle="Explore breathtaking trekking and travel experiences beyond India."
               cta="Explore International Trips"

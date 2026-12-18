@@ -37,8 +37,12 @@ export const BUSINESS_IDENTITY = {
   privacyEmail: '[PENDING BUSINESS CONFIRMATION — official support email]',
   grievanceOfficerName: '[PENDING BUSINESS CONFIRMATION — Grievance Officer Name]',
   grievanceOfficerContact: '+91 99027 04361 / [PENDING BUSINESS CONFIRMATION — grievance email]',
-  websiteUrl: 'https://anthariksha-trekkers.vercel.app',
-  instagramUrl: 'https://www.instagram.com/anthariksha_trekkers/'
+  websiteUrl: 'https://antharikshatrekkers.com',
+  instagramUrl: 'https://www.instagram.com/anthariksha_trekkers/',
+  leadership: [
+    { name: 'G. Sunil Kumar', role: 'Founder & CEO', discipline: 'Cybersecurity & Web Developer' },
+    { name: 'Anushka', role: 'Co-Founder', discipline: 'Data Analytics & AI' }
+  ]
 };
 
 export const LEGAL_DOCUMENTS = [

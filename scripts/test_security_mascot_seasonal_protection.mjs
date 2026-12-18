@@ -512,5 +512,29 @@ await test('12. Central seasonal runtime toggle (incl. FestivalParticles) & all 
   }
 });
 
+await test('13. Footer deduplicates state/itinerary links, preserves retained links, Kudremukh/Kyatanamakki & adds Grand Winter Twin Festival destinations', () => {
+  const footer = read('src/modules/design_team/footer/MainFooter.jsx');
+  for (const removed of ['TN Itineraries', 'Kerala Itineraries', 'MH Itineraries', 'AP Itineraries', 'STATE_GUIDE_LINKS']) {
+    assert.ok(!footer.includes(removed), `footer should not contain duplicate ${removed}`);
+  }
+  assert.match(footer, /Browse Indian States/);
+  for (const retained of ['/homestays', '/packages', '/pricing', '/gallery', '/faq', '/wishlist']) {
+    assert.ok(footer.includes(`to="${retained}"`), `footer must retain ${retained}`);
+  }
+  const navCfg = read('src/modules/design_team/header/navConfig.js');
+  assert.match(navCfg, /label:\s*'About Us',\s*to:\s*'\/about'/);
+  assert.match(navCfg, /label:\s*'Contact',\s*to:\s*'\/contact'/);
+
+  const campaignBand = read('src/modules/themes/ExperienceCampaignBand.jsx');
+  assert.match(campaignBand, /Manali & Dharamshala/);
+  assert.match(campaignBand, /to:\s*'\/experiences\/manali'/);
+  assert.match(campaignBand, /Kedarkantha/);
+  assert.match(campaignBand, /to:\s*'\/destinations\/dst-kedarkantha'/);
+
+  const seasonalCat = read('src/data/seasonalCampaignCatalog.js');
+  assert.match(seasonalCat, /Kudremukh Peak Trek/);
+  assert.match(seasonalCat, /Kyatanamakki Hill Trek/);
+});
+
 console.log(`\n${failed === 0 ? 'ALL PASSED' : 'FAILURES'}: ${passed} passed, ${failed} failed.`);
 process.exit(failed === 0 ? 0 : 1);

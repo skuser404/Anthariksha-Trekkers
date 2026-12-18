@@ -98,7 +98,7 @@ await test('Header actions: Wishlist, Login / Register and Book a Trek on deskto
   assert.match(header, /\{PRIMARY_NAV\.map\(\(item, i\) =>/, 'drawer renders the same primary navigation');
 });
 
-await test('State pages, routes and content are kept — linked from the footer and the explorer, not the header', () => {
+await test('State pages, routes and content are kept — linked from the Browse Indian States selector and the explorer, not duplicated in footer Navigate', () => {
   const router = read('src/app/AppRouter.jsx');
   for (const slug of ['tamil-nadu', 'kerala', 'maharashtra', 'andhra-pradesh']) {
     assert.match(router, new RegExp(`path="${slug}"`));
@@ -106,7 +106,9 @@ await test('State pages, routes and content are kept — linked from the footer 
     assert.ok(fs.existsSync(path.join(ROOT, 'src/data', `${slug.replace(/-([a-z])/g, (_, c) => c.toUpperCase())}Destinations.js`)), `${slug} dataset kept`);
   }
   const footer = read('src/modules/design_team/footer/MainFooter.jsx');
-  assert.match(footer, /STATE_GUIDE_LINKS\.map/);
+  assert.match(footer, /Browse Indian States/);
+  assert.match(footer, /FOOTER_INDIAN_STATES/);
+  assert.doesNotMatch(footer, /STATE_GUIDE_LINKS\.map|TN Itineraries|Kerala Itineraries|MH Itineraries|AP Itineraries/);
   const india = buildIndiaExplorer(EXPERIENCES);
   for (const slug of ['tamil-nadu', 'kerala', 'maharashtra', 'andhra-pradesh']) {
     const r = india.find((x) => x.slug === slug);

@@ -10,7 +10,7 @@ import { resolveAdminManagedStates } from '../../../lib/stateAvailability.js';
 import { useSocialLinks } from '../../../lib/useSocialLinks.js';
 import { socialIcon } from '../../../lib/socialIcons.js';
 import BrandLogo from '../header/BrandLogo.jsx';
-import { NAV_LINKS, STATE_GUIDE_LINKS, CONTACT } from '../header/navConfig.js';
+import { NAV_LINKS, CONTACT } from '../header/navConfig.js';
 import { CATEGORIES } from '../search/categoryConfig.js';
 import { Container } from '../../../design/primitives.jsx';
 import { useSiteTheme } from '../../../lib/theme.js';
@@ -121,11 +121,6 @@ export default function MainFooter() {
             <div className={heading}>Navigate</div>
             <ul className="space-y-2.5">
               {NAV_LINKS.map((l) => <li key={l.to}><Link to={l.to} className={link}>{l.label}</Link></li>)}
-              {STATE_GUIDE_LINKS.map((l) => <li key={l.to}><Link to={l.to} className={link}>{l.label}</Link></li>)}
-              <li><Link to="/tamil-nadu/itineraries" className={link}>TN Itineraries</Link></li>
-              <li><Link to="/kerala/itineraries" className={link}>Kerala Itineraries</Link></li>
-              <li><Link to="/maharashtra/itineraries" className={link}>MH Itineraries</Link></li>
-              <li><Link to="/andhra-pradesh/itineraries" className={link}>AP Itineraries</Link></li>
               <li><Link to="/homestays" className={link}>Homestays</Link></li>
               <li><Link to="/packages" className={link}>Packages</Link></li>
               <li><Link to="/pricing" className={link}>Pricing</Link></li>
@@ -276,16 +271,20 @@ export default function MainFooter() {
                 {ORGANIZATION_IP_NOTICE.fullNotice}
               </p>
             </div>
-            <div className="flex flex-wrap gap-8">
+            <div
+              data-testid="footer-leadership-attribution"
+              aria-label="Organization leadership"
+              className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-7 rounded-2xl border border-sand-100/15 bg-white/[0.03] px-5 py-4"
+            >
               <div>
-                <div className="text-[10.5px] uppercase tracking-[0.2em] text-sand-100/65">Designed by</div>
-                <div className="serif text-[15px] text-sand-100/90 mt-1">G. Sunil Kumar</div>
-                <div className="text-[10px] uppercase tracking-[0.2em] text-sand-100/65">Cybersecurity &amp; Web Developer</div>
+                <div className="serif text-[16px] font-medium text-sand-100 tracking-wide">G. Sunil Kumar</div>
+                <div className="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-sand-100/90">Founder &amp; CEO</div>
+                <div className="mt-0.5 text-[10px] uppercase tracking-[0.16em] text-sand-100/65">Cybersecurity &amp; Web Developer</div>
               </div>
-              <div>
-                <div className="text-[10.5px] uppercase tracking-[0.2em] text-sand-100/65">Alongside</div>
-                <div className="serif text-[15px] text-sand-100/90 mt-1">Anushka</div>
-                <div className="text-[10px] uppercase tracking-[0.2em] text-sand-100/65">Data Analytics &amp; AI</div>
+              <div className="border-t border-sand-100/10 pt-3 sm:border-t-0 sm:border-l sm:border-sand-100/15 sm:pl-7 sm:pt-0">
+                <div className="serif text-[16px] font-medium text-sand-100 tracking-wide">Anushka</div>
+                <div className="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-sand-100/90">Co-Founder</div>
+                <div className="mt-0.5 text-[10px] uppercase tracking-[0.16em] text-sand-100/65">Data Analytics &amp; AI</div>
               </div>
             </div>
           </div>
