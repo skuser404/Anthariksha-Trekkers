@@ -6,6 +6,16 @@
  * discount, and final payable amount are recomputed inside Supabase RPCs.
  */
 import { supabase, supabaseEnabled } from './supabase.js';
+import { assertClientBookingAllowed } from './protectionState.js';
+import {
+  PRICING_STATUS,
+  formatMoney,
+  normalizeCurrency,
+  normalizePriceUnit,
+  normalizePricingStatus,
+  priceUnitLabel,
+  pricingStatusLabel
+} from './pricingRules.js';
 
 export function inrToPaise(inr) {
   if (inr == null || Number.isNaN(Number(inr))) return null;
@@ -33,28 +43,48 @@ export function formatPaise(paise) {
 export function computeDisplayPricing({
   priceInr = null,
   offerPriceInr = null,
-  pricingTier = null
+  pricingTier = null,
+  trekRow = null
 } = {}) {
+  const rawStatus = pricingTier?.availability_status ?? trekRow?.availabilityStatus ?? trekRow?.availability_status;
   const originalPaise =
     pricingTier?.original_price_paise != null
       ? Number(pricingTier.original_price_paise)
       : inrToPaise(priceInr);
+  const currency = normalizeCurrency(pricingTier?.currency || trekRow?.currency || 'INR');
+  const priceUnit = normalizePriceUnit(pricingTier?.price_unit || trekRow?.priceUnit || trekRow?.price_unit || 'per_person');
+  const effectiveDate = pricingTier?.effective_date || trekRow?.effectiveDate || trekRow?.pricing_effective_date || null;
+  const hasPrice = originalPaise != null && originalPaise > 0;
+  const isOpen = trekRow?.isOpen !== false && trekRow?.is_open !== false;
+  const bookable = trekRow?.bookable !== false;
+  const availabilityStatus = normalizePricingStatus(rawStatus, { isOpen, hasPrice });
+  const bookingAllowed = availabilityStatus === PRICING_STATUS.AVAILABLE && isOpen && bookable;
+  const statusLabel = pricingStatusLabel(availabilityStatus);
+  const unitLabel = priceUnitLabel(priceUnit);
 
-  if (originalPaise == null) {
+  if (!hasPrice || availabilityStatus === PRICING_STATUS.CLOSED) {
+    const showConfiguredPrice = availabilityStatus === PRICING_STATUS.COMING_SOON && hasPrice;
     return {
-      hasPrice: false,
-      originalPaise: null,
-      sellingPaise: null,
+      hasPrice: showConfiguredPrice,
+      showPrice: showConfiguredPrice,
+      originalPaise: showConfiguredPrice ? originalPaise : null,
+      sellingPaise: showConfiguredPrice ? originalPaise : null,
       discountPaise: 0,
       discountPercent: 0,
       hasDiscount: false,
+      currency,
+      priceUnit,
+      unitLabel,
+      effectiveDate,
       additionalChargesPaise: Number(pricingTier?.additional_charges_paise || 0),
       taxRateBps: Number(pricingTier?.tax_rate_bps || 0),
       weekendPaise: pricingTier?.weekend_price_paise != null ? Number(pricingTier.weekend_price_paise) : null,
       seasonalPaise: pricingTier?.seasonal_price_paise != null ? Number(pricingTier.seasonal_price_paise) : null,
-      groupPaise: pricingTier?.group_price_paise != null ? Number(pricingTier.group_price_paise) : null,
+      groupPaise: pricingTier?.group_price_paise != null ? Number(pricingTier.group_price_paise) : (trekRow?.groupPrice != null ? inrToPaise(trekRow.groupPrice) : null),
       minGroupSize: pricingTier?.min_group_size || null,
-      availabilityStatus: pricingTier?.availability_status || 'available',
+      availabilityStatus,
+      statusLabel,
+      bookingAllowed,
       couponCompatible: pricingTier ? Boolean(pricingTier.coupon_compatible) : true
     };
   }
@@ -75,21 +105,30 @@ export function computeDisplayPricing({
 
   return {
     hasPrice: true,
+    showPrice: true,
     originalPaise,
     sellingPaise,
     discountPaise,
     discountPercent,
     hasDiscount: discountPaise > 0,
+    currency,
+    priceUnit,
+    unitLabel,
+    effectiveDate,
     additionalChargesPaise: Number(pricingTier?.additional_charges_paise || 0),
     taxRateBps: Number(pricingTier?.tax_rate_bps || 0),
     weekendPaise: pricingTier?.weekend_price_paise != null ? Number(pricingTier.weekend_price_paise) : null,
     seasonalPaise: pricingTier?.seasonal_price_paise != null ? Number(pricingTier.seasonal_price_paise) : null,
-    groupPaise: pricingTier?.group_price_paise != null ? Number(pricingTier.group_price_paise) : null,
+    groupPaise: pricingTier?.group_price_paise != null ? Number(pricingTier.group_price_paise) : (trekRow?.groupPrice != null ? inrToPaise(trekRow.groupPrice) : null),
     minGroupSize: pricingTier?.min_group_size || null,
-    availabilityStatus: pricingTier?.availability_status || 'available',
+    availabilityStatus,
+    statusLabel,
+    bookingAllowed,
     couponCompatible: pricingTier ? Boolean(pricingTier.coupon_compatible) : true
   };
 }
+
+export { formatMoney };
 
 function isRpcMissingError(err) {
   if (!err) return false;
@@ -103,9 +142,17 @@ function isRpcMissingError(err) {
 }
 
 /**
- * Authoritative server-side coupon validation & price preview via `preview_booking_pricing`.
+ * Authoritative server-side coupon validation & price preview via `preview_booking_pricing_variant`
+ * (or fallback to `preview_booking_pricing` before Step 84 is installed).
  */
-export async function validateCouponServer({ trekId, partySize, couponCode, category = 'trekking' }) {
+export async function validateCouponServer({
+  trekId,
+  partySize,
+  couponCode,
+  category = 'trekking',
+  variant = null,
+  departureDate = null
+}) {
   const code = String(couponCode || '').trim().toUpperCase();
   if (!code) {
     return { valid: false, reason: 'empty', message: 'Enter a coupon code first.' };
@@ -118,12 +165,23 @@ export async function validateCouponServer({ trekId, partySize, couponCode, cate
     };
   }
 
-  const { data, error } = await supabase.rpc('preview_booking_pricing', {
+  let { data, error } = await supabase.rpc('preview_booking_pricing_variant', {
     p_trek_id: trekId,
     p_party_size: partySize,
     p_coupon_code: code,
-    p_category: category || null
+    p_category: category || null,
+    p_variant: variant || null,
+    p_departure_date: departureDate || null
   });
+
+  if (error && isRpcMissingError(error)) {
+    ({ data, error } = await supabase.rpc('preview_booking_pricing', {
+      p_trek_id: trekId,
+      p_party_size: partySize,
+      p_coupon_code: code,
+      p_category: category || null
+    }));
+  }
 
   if (error) {
     if (isRpcMissingError(error)) {
@@ -157,6 +215,7 @@ export async function submitBookingRequest({
   category = 'trekking',
   clientRequestId
 }) {
+  assertClientBookingAllowed('booking');
   if (!supabaseEnabled || !supabase) {
     return { saved: false, offline: true };
   }

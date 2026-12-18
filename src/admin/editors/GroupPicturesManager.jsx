@@ -4,6 +4,7 @@ import { useAdminControl } from '../adminSessionContext.jsx';
 import {
   CONSENT_LABELS,
   GROUP_MIN_DIMENSION,
+  createTrekBatch,
   deleteGroupPicture,
   listAdminGroupPictures,
   replaceGroupPicture,
@@ -12,6 +13,7 @@ import {
   validateGroupPictureFile
 } from '../../lib/groupPictures.js';
 import ImageLightbox from '../../components/ImageLightbox.jsx';
+import AdminDialog from './AdminDialog.jsx';
 import { useTable, EditorShell, Field, TextInput, TextArea, Select, Button, EmptyState, Toggle, toast } from './_shared.jsx';
 
 const MANAGER_ROLES = ['super_admin', 'content_admin'];
@@ -89,6 +91,7 @@ export default function GroupPicturesManager() {
   const [viewer, setViewer] = useState(null);
 
   const trekName = useMemo(() => Object.fromEntries((treks.rows || []).map((t) => [t.id, t.name])), [treks.rows]);
+  const batchById = useMemo(() => Object.fromEntries((batches.rows || []).map((b) => [b.id, b])), [batches.rows]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -157,11 +160,14 @@ export default function GroupPicturesManager() {
       )}
 
       {canManage && (
-        <UploadPanel
-          treks={treks.rows || []}
-          batches={batches.rows || []}
-          onUploaded={load}
-        />
+        <>
+          <BatchCreatePanel treks={treks.rows || []} onCreated={batches.reload} />
+          <UploadPanel
+            treks={treks.rows || []}
+            batches={batches.rows || []}
+            onUploaded={load}
+          />
+        </>
       )}
 
       <div className="grid gap-3 sm:grid-cols-2 mb-6">
@@ -209,13 +215,16 @@ export default function GroupPicturesManager() {
                     <Pill tone={consented ? 'ok' : p.consent_status === 'withdrawn' ? 'bad' : 'warn'}>{CONSENT_LABELS[p.consent_status]}</Pill>
                     <Pill tone={published ? 'live' : 'muted'}>{published ? 'Public' : 'Private'}</Pill>
                     {p.share_with_participants && <Pill tone="muted">Shared with participants</Pill>}
+                    {p.is_featured && <Pill tone="live">Featured</Pill>}
                   </span>
                 </button>
 
                 <div className="p-4 flex-1 flex flex-col gap-2 text-xs">
                   <div className="text-sm font-medium text-cream truncate">{p.caption || <span className="text-cream/40">No caption</span>}</div>
                   <div className="text-cream/50">
-                    {trekName[p.trek_id] || p.trek_id}{p.trek_date ? ` · ${p.trek_date}` : ''} · {p.width}×{p.height} · {fmtBytes(p.file_size_bytes)}
+                    {trekName[p.trek_id] || p.trek_id}
+                    {(batchById[p.batch_id]?.batch_code || batchById[p.batch_id]?.date_label) ? ` · Batch ${batchById[p.batch_id]?.batch_code || batchById[p.batch_id]?.date_label}` : ''}
+                    {p.trek_date ? ` · ${p.trek_date}` : ''} · {p.width}×{p.height} · {fmtBytes(p.file_size_bytes)}
                   </div>
                   {p.moderation_reason && <div className="text-cream/45">Note: {p.moderation_reason}</div>}
                   {p.consent_notes && <div className="text-cream/45">Consent: {p.consent_notes}</div>}
@@ -320,6 +329,58 @@ function Pill({ tone, children }) {
   return <span className={`px-2 py-0.5 rounded-full text-[10px] uppercase tracking-[0.1em] backdrop-blur ${cls}`}>{children}</span>;
 }
 
+function BatchCreatePanel({ treks, onCreated }) {
+  const [trekId, setTrekId] = useState('');
+  const [batchCode, setBatchCode] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submitBatch() {
+    setBusy(true);
+    try {
+      await createTrekBatch({ trekId, batchCode, startDate, endDate: endDate || startDate });
+      toast(`Batch ${batchCode.trim().toUpperCase()} created.`);
+      setBatchCode('');
+      setStartDate('');
+      setEndDate('');
+      onCreated?.();
+    } catch (err) {
+      toast(err?.message || 'Could not create batch.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mb-5 rounded-2xl border border-cream/10 bg-cream/[0.03] p-5">
+      <h3 className="text-sm font-semibold text-cream flex items-center gap-2 mb-3">
+        <Users size={14} aria-hidden /> Create Trek Batch (e.g. AT-KUD-001, AT-KYA-001)
+      </h3>
+      <div className="grid gap-3 sm:grid-cols-4 items-end">
+        <Field label="Trek *">
+          <Select
+            value={trekId}
+            onChange={setTrekId}
+            options={[{ value: '', label: 'Select trek…' }, ...treks.map((t) => ({ value: t.id, label: t.name }))]}
+          />
+        </Field>
+        <Field label="Batch Number *">
+          <TextInput value={batchCode} onChange={(v) => setBatchCode(v.toUpperCase())} placeholder="AT-KUD-001" />
+        </Field>
+        <Field label="Start Date *">
+          <TextInput type="date" value={startDate} onChange={setStartDate} />
+        </Field>
+        <div className="flex gap-2">
+          <Button type="button" onClick={submitBatch} loading={busy} disabled={busy || !trekId || !batchCode.trim() || !startDate}>
+            Create Batch
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function UploadPanel({ treks, batches, onUploaded }) {
   const preview = useFilePreview();
   const inputRef = useRef(null);
@@ -328,24 +389,47 @@ function UploadPanel({ treks, batches, onUploaded }) {
   const [trekDate, setTrekDate] = useState('');
   const [caption, setCaption] = useState('');
   const [description, setDescription] = useState('');
+  const [isFeatured, setIsFeatured] = useState(false);
+  const [multiFiles, setMultiFiles] = useState([]);
   const [busy, setBusy] = useState(false);
 
   const trekBatches = batches.filter((b) => b.trek_id === trekId);
 
+  function handleFilePick(fileList) {
+    const files = Array.from(fileList || []);
+    setMultiFiles(files);
+    preview.choose(files[0] || null);
+  }
+
   async function upload() {
     if (!trekId) return toast('Choose the trek first.', 'error');
-    if (!preview.file) return toast('Choose a valid image first.', 'error');
+    const filesToUpload = multiFiles.length > 0 ? multiFiles : (preview.file ? [preview.file] : []);
+    if (filesToUpload.length === 0) return toast('Choose at least one valid image first.', 'error');
     setBusy(true);
+    let okCount = 0;
     try {
-      await uploadGroupPicture({ file: preview.file, trekId, batchId: batchId || null, trekDate: trekDate || null, caption, description });
-      toast('Uploaded as private + awaiting review. Approve, record consent, then publish.');
+      for (const file of filesToUpload) {
+        await uploadGroupPicture({
+          file,
+          trekId,
+          batchId: batchId || null,
+          trekDate: trekDate || null,
+          caption,
+          description,
+          isFeatured
+        });
+        okCount += 1;
+      }
+      toast(`Uploaded ${okCount} photo(s) privately. Approve & record participant consent before publishing.`);
       preview.clear();
+      setMultiFiles([]);
       if (inputRef.current) inputRef.current.value = '';
       setCaption('');
       setDescription('');
+      setIsFeatured(false);
       onUploaded();
     } catch (e) {
-      toast(e?.message || 'Upload failed', 'error');
+      toast(e?.message || `Upload stopped after ${okCount} file(s)`, 'error');
     } finally {
       setBusy(false);
     }
@@ -353,7 +437,7 @@ function UploadPanel({ treks, batches, onUploaded }) {
 
   return (
     <div className="mb-8 rounded-2xl border border-cream/10 bg-cream/[0.03] p-5">
-      <h3 className="text-sm font-semibold text-cream flex items-center gap-2 mb-4"><Upload size={14} aria-hidden /> Upload a group picture</h3>
+      <h3 className="text-sm font-semibold text-cream flex items-center gap-2 mb-4"><Upload size={14} aria-hidden /> Upload group pictures (single or batch multi-upload)</h3>
       <div className="grid gap-5 lg:grid-cols-[1fr,260px]">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Trek *">
@@ -363,7 +447,7 @@ function UploadPanel({ treks, batches, onUploaded }) {
               options={[{ value: '', label: 'Select trek…' }, ...treks.map((t) => ({ value: t.id, label: t.name }))]}
             />
           </Field>
-          <Field label="Batch (optional)" hint={trekId && trekBatches.length === 0 ? 'No batches recorded for this trek.' : undefined}>
+          <Field label="Batch (optional)" hint={trekId && trekBatches.length === 0 ? 'Create a batch above or upload by trek date.' : undefined}>
             <Select
               value={batchId}
               onChange={(v) => {
@@ -371,7 +455,7 @@ function UploadPanel({ treks, batches, onUploaded }) {
                 const b = trekBatches.find((x) => x.id === v);
                 if (b?.start_date && !trekDate) setTrekDate(b.start_date);
               }}
-              options={[{ value: '', label: 'No batch' }, ...trekBatches.map((b) => ({ value: b.id, label: b.date_label || b.start_date }))]}
+              options={[{ value: '', label: 'No batch' }, ...trekBatches.map((b) => ({ value: b.id, label: b.batch_code || b.date_label || b.start_date }))]}
               disabled={!trekId}
             />
           </Field>
@@ -384,14 +468,21 @@ function UploadPanel({ treks, batches, onUploaded }) {
           <Field label="Description (≤1000)" className="sm:col-span-2">
             <TextArea rows={2} value={description} onChange={(v) => setDescription(v.slice(0, 1000))} />
           </Field>
-          <Field label={`Image (JPEG/PNG/WebP · ≤5 MB · ≥${GROUP_MIN_DIMENSION}px)`} className="sm:col-span-2">
+          <div className="sm:col-span-2">
+            <Toggle checked={isFeatured} onChange={setIsFeatured} label="Mark as Featured on About Page (requires approval + consent + publish)" />
+          </div>
+          <Field label={`Images (Multiple supported · JPEG/PNG/WebP · ≤5 MB · ≥${GROUP_MIN_DIMENSION}px)`} className="sm:col-span-2">
             <input
               ref={inputRef}
               type="file"
+              multiple
               accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
-              onChange={(e) => preview.choose(e.target.files?.[0] || null)}
+              onChange={(e) => handleFilePick(e.target.files)}
               className="block w-full text-xs text-cream/70 file:mr-3 file:rounded-full file:border-0 file:bg-ember file:px-4 file:py-2 file:text-cream"
             />
+            {multiFiles.length > 1 && (
+              <p className="mt-1 text-[11px] text-moss">{multiFiles.length} image files queued for batch upload.</p>
+            )}
           </Field>
         </div>
         <div>
@@ -406,7 +497,9 @@ function UploadPanel({ treks, batches, onUploaded }) {
             </div>
           )}
           {preview.error && <div role="alert" className="mt-2 text-[11.5px] text-ember">{preview.error}</div>}
-          <Button onClick={upload} loading={busy} disabled={busy || !preview.file || !trekId}>Upload privately</Button>
+          <Button onClick={upload} loading={busy} disabled={busy || (!preview.file && multiFiles.length === 0) || !trekId}>
+            {multiFiles.length > 1 ? `Upload ${multiFiles.length} privately` : 'Upload privately'}
+          </Button>
         </div>
       </div>
     </div>
@@ -420,7 +513,8 @@ function EditDialog({ row, batches, busy, onCancel, onSave }) {
     trek_date: row.trek_date || '',
     batch_id: row.batch_id || '',
     display_order: row.display_order ?? 100,
-    share_with_participants: Boolean(row.share_with_participants)
+    share_with_participants: Boolean(row.share_with_participants),
+    is_featured: Boolean(row.is_featured)
   });
   return (
     <Dialog title="Edit picture details" onCancel={onCancel}>
@@ -432,11 +526,16 @@ function EditDialog({ row, batches, busy, onCancel, onSave }) {
           <Select
             value={draft.batch_id}
             onChange={(v) => setDraft({ ...draft, batch_id: v })}
-            options={[{ value: '', label: 'No batch' }, ...batches.map((b) => ({ value: b.id, label: b.date_label || b.start_date }))]}
+            options={[{ value: '', label: 'No batch' }, ...batches.map((b) => ({ value: b.id, label: b.batch_code || b.date_label || b.start_date }))]}
           />
         </Field>
         <Field label="Display order"><TextInput type="number" value={draft.display_order} onChange={(v) => setDraft({ ...draft, display_order: v })} /></Field>
       </div>
+      <Toggle
+        checked={draft.is_featured}
+        onChange={(v) => setDraft({ ...draft, is_featured: v })}
+        label="Featured photo (prioritized on About Page once published)"
+      />
       <Toggle
         checked={draft.share_with_participants}
         onChange={(v) => setDraft({ ...draft, share_with_participants: v })}
@@ -454,7 +553,8 @@ function EditDialog({ row, batches, busy, onCancel, onSave }) {
             trek_date: draft.trek_date || null,
             batch_id: draft.batch_id || null,
             display_order: Number(draft.display_order) || 100,
-            share_with_participants: draft.share_with_participants
+            share_with_participants: draft.share_with_participants,
+            is_featured: draft.is_featured
           })}
         >
           Save
@@ -530,17 +630,9 @@ function ConfirmDialog({ kind, busy, onCancel, onConfirm }) {
 }
 
 function Dialog({ title, onCancel, children }) {
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onCancel(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel]);
   return (
-    <div className="fixed inset-0 z-[210] bg-black/75 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="w-full max-w-lg rounded-2xl border border-cream/20 bg-base p-6 text-cream shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
-        <h2 className="serif text-2xl">{title}</h2>
-        {children}
-      </div>
-    </div>
+    <AdminDialog title={title} onCancel={onCancel}>
+      {children}
+    </AdminDialog>
   );
 }

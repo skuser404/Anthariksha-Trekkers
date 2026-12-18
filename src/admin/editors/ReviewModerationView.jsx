@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { BadgeCheck, Eye, EyeOff, Plus, ShieldAlert, Star } from 'lucide-react';
 import { platformClient } from '../../services/platform/platformClient.js';
 import { useAdminControl } from '../adminSessionContext.jsx';
-import { MODERATION_DECISIONS, adminDeleteReview, moderateReview, validateReviewInput } from '../../lib/reviews.js';
+import { MODERATION_DECISIONS, NOT_PUBLIC_REASONS, adminDeleteReview, describeModerationResult, moderateReview, setReviewTrek, validateReviewInput } from '../../lib/reviews.js';
+import AdminDialog from './AdminDialog.jsx';
 import { useTable, EditorShell, LiveBadge, Field, TextInput, TextArea, Select, Button, EmptyState, toast } from './_shared.jsx';
 
 const PAGE = 25;
@@ -31,6 +32,8 @@ function availableDecisions(r) {
   const isCustomer = r.source === 'customer';
   const list = [];
   if (r.moderation_status !== 'approved') list.push('approve');
+  // Editorial testimonial with written permission on file: record it and approve in one step.
+  if (!isCustomer && !r.permission_granted && r.moderation_status !== 'approved') list.push('approve_with_offline_permission');
   if (r.moderation_status === 'approved' && r.permission_granted && !r.is_published) list.push('publish');
   if (r.is_published) list.push('unpublish');
   if (isCustomer && r.moderation_status !== 'rejected' && r.moderation_status !== 'changes_requested') list.push('request_changes');
@@ -47,8 +50,9 @@ function availableDecisions(r) {
  * limited to creating editorial testimonials, which start pending and private.
  */
 export default function ReviewModerationView({ embedded = false }) {
-  const { roleKey } = useAdminControl();
-  const canModerate = MODERATOR_ROLES.includes(roleKey);
+  const { roleKey, can } = useAdminControl();
+  // Legacy roles keep access; permission tiers (e.g. "admin") get it through reviews.moderate.
+  const canModerate = MODERATOR_ROLES.includes(roleKey) || Boolean(can?.('reviews.moderate'));
   const { rows, loading, error, reload } = useTable('testimonials', { order: 'created_at', ascending: false });
   const treks = useTable('treks', { select: 'id, name', order: 'name' });
 
@@ -60,6 +64,7 @@ export default function ReviewModerationView({ embedded = false }) {
   const [busyId, setBusyId] = useState(null);
   const [reasonDialog, setReasonDialog] = useState(null); // { review, decision | 'delete' }
   const [adding, setAdding] = useState(null);
+  const [trekDialog, setTrekDialog] = useState(null); // review whose trek is being corrected
 
   const trekName = useMemo(() => Object.fromEntries((treks.rows || []).map((t) => [t.id, t.name])), [treks.rows]);
 
@@ -86,11 +91,29 @@ export default function ReviewModerationView({ embedded = false }) {
     setBusyId(review.id);
     try {
       const res = await moderateReview(review.id, decision, reason);
-      toast(`${MODERATION_DECISIONS[decision].label}: done${res.is_published ? ' · now public' : ''}`);
+      const { kind, message } = describeModerationResult(res, MODERATION_DECISIONS[decision].label);
+      toast(message, kind);
       setReasonDialog(null);
       reload();
     } catch (err) {
-      toast(err?.message || 'Moderation failed', 'error');
+      const msg = String(err?.message || '');
+      toast(/Unknown moderation decision/i.test(msg)
+        ? 'This action needs database step 45, which is not installed on this environment yet.'
+        : msg || 'Moderation failed', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function runSetTrek(review, nextTrekId, reason) {
+    setBusyId(review.id);
+    try {
+      const res = await setReviewTrek(review.id, nextTrekId, reason);
+      toast(res.unchanged ? 'Trek unchanged.' : `Trek updated to ${res.trek_name || 'no specific trek'} and logged.`);
+      setTrekDialog(null);
+      reload();
+    } catch (err) {
+      toast(err?.message || 'Could not change the trek', 'error');
     } finally {
       setBusyId(null);
     }
@@ -178,8 +201,17 @@ export default function ReviewModerationView({ embedded = false }) {
                       )}
                       {r.source !== 'customer' && <span className="text-[11px] text-cream/50">Editorial</span>}
                     </div>
-                    <div className="text-xs text-cream/50">
-                      {trekName[r.trek_id] || r.trek_id || 'No trek'} · {r.submitted_at || r.created_at ? new Date(r.submitted_at || r.created_at).toLocaleDateString('en-IN') : ''}
+                    <div className="text-xs text-cream/50 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span>
+                        Trek: <span className="text-cream/75">{r.trek_id ? (trekName[r.trek_id] || `${r.trek_id} (not in trek list)`) : 'No specific trek'}</span>
+                        {r.source === 'customer' && r.trek_id ? ' (from booking)' : ''}
+                      </span>
+                      <span>· {r.submitted_at || r.created_at ? new Date(r.submitted_at || r.created_at).toLocaleDateString('en-IN') : ''}</span>
+                      {canModerate && r.source !== 'customer' && (
+                        <button type="button" className="underline underline-offset-2 hover:text-cream" onClick={() => setTrekDialog(r)} disabled={busy}>
+                          Change trek
+                        </button>
+                      )}
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2 text-[11px]">
@@ -215,9 +247,13 @@ export default function ReviewModerationView({ embedded = false }) {
                     <Button variant="danger" onClick={() => onDecision(r, 'delete')} disabled={busy}>Delete</Button>
                   </div>
                 )}
-                {canModerate && r.moderation_status === 'approved' && !r.permission_granted && (
+                {r.moderation_status === 'approved' && !r.is_published && (
                   <p className="mt-2 text-[11px] text-amber-200/80">
-                    Approved but not public: {r.source === 'customer' ? 'the reviewer has not granted publication permission.' : 'record written permission to publish.'}
+                    Approved but not public:{' '}
+                    {!r.permission_granted
+                      ? (r.source === 'customer' ? NOT_PUBLIC_REASONS.reviewer_permission_missing : `${NOT_PUBLIC_REASONS.written_permission_not_recorded}; use “Record written permission”`)
+                      : NOT_PUBLIC_REASONS.unpublished}
+                    .
                   </p>
                 )}
               </li>
@@ -241,7 +277,7 @@ export default function ReviewModerationView({ embedded = false }) {
           description={
             reasonDialog.decision === 'delete'
               ? 'This permanently deletes the review. The deletion, your reason and the reviewer are recorded in the audit log.'
-              : reasonDialog.decision === 'record_offline_permission'
+              : ['record_offline_permission', 'approve_with_offline_permission'].includes(reasonDialog.decision)
                 ? 'Confirm you hold the reviewer’s written permission to publish, and say where it is recorded (e.g. "Email from reviewer, 2 Dec 2026").'
                 : 'Your reason is stored with the review and in the audit log. For change requests, the reviewer sees it in My Bookings.'
           }
@@ -250,6 +286,16 @@ export default function ReviewModerationView({ embedded = false }) {
           onConfirm={(reason) => (reasonDialog.decision === 'delete'
             ? runDelete(reasonDialog.review, reason)
             : runDecision(reasonDialog.review, reasonDialog.decision, reason))}
+        />
+      )}
+
+      {trekDialog && (
+        <TrekDialog
+          review={trekDialog}
+          treks={treks.rows || []}
+          busy={busyId === trekDialog.id}
+          onCancel={() => setTrekDialog(null)}
+          onConfirm={(nextTrekId, reason) => runSetTrek(trekDialog, nextTrekId, reason)}
         />
       )}
 
@@ -284,21 +330,46 @@ function ReasonDialog({ title, description, destructive, busy, onCancel, onConfi
   const [reason, setReason] = useState('');
   const valid = reason.trim().length >= 5 && reason.trim().length <= 500;
   return (
-    <div className="fixed inset-0 z-[210] bg-black/75 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="reason-title">
-      <div className="w-full max-w-md rounded-2xl border border-cream/20 bg-base p-6 text-cream shadow-2xl space-y-4">
-        <h2 id="reason-title" className="serif text-2xl">{title}</h2>
-        <p className="text-xs text-cream/65 leading-relaxed">{description}</p>
-        <Field label="Reason (5–500 characters)">
-          <TextArea rows={3} value={reason} onChange={setReason} maxLength={500} autoFocus />
-        </Field>
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
-          <Button variant={destructive ? 'danger' : 'primary'} onClick={() => onConfirm(reason.trim())} loading={busy} disabled={!valid || busy}>
-            Confirm
-          </Button>
-        </div>
+    <AdminDialog title={title} onCancel={onCancel} dismissible={!busy} maxWidthClass="max-w-md">
+      <p className="text-xs text-cream/65 leading-relaxed">{description}</p>
+      <Field label="Reason (5–500 characters)">
+        <TextArea rows={3} value={reason} onChange={setReason} maxLength={500} autoFocus />
+      </Field>
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
+        <Button variant={destructive ? 'danger' : 'primary'} onClick={() => onConfirm(reason.trim())} loading={busy} disabled={!valid || busy}>
+          Confirm
+        </Button>
       </div>
-    </div>
+    </AdminDialog>
+  );
+}
+
+function TrekDialog({ review, treks, busy, onCancel, onConfirm }) {
+  const [trek, setTrek] = useState(review.trek_id || '');
+  const [reason, setReason] = useState('');
+  const valid = reason.trim().length >= 5 && reason.trim().length <= 500;
+  return (
+    <AdminDialog title="Change trek" onCancel={onCancel} dismissible={!busy} maxWidthClass="max-w-md">
+      <p className="text-xs text-cream/65 leading-relaxed">
+        For editorial testimonials only. The change, your reason and the previous trek are recorded in the audit log. If the testimonial is public it
+        moves to the new trek's page straight away.
+      </p>
+      <Field label="Trek">
+        <Select
+          value={trek}
+          onChange={setTrek}
+          options={[{ value: '', label: 'No specific trek' }, ...treks.map((t) => ({ value: t.id, label: t.name }))]}
+        />
+      </Field>
+      <Field label="Reason (5–500 characters)">
+        <TextArea rows={2} value={reason} onChange={setReason} maxLength={500} />
+      </Field>
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
+        <Button onClick={() => onConfirm(trek, reason.trim())} loading={busy} disabled={!valid || busy}>Save trek</Button>
+      </div>
+    </AdminDialog>
   );
 }
 
@@ -323,7 +394,7 @@ function AddEditorialDialog({ treks, onCancel, onSaved }) {
         moderation_status: 'pending',
         permission_granted: false
       });
-      toast('Editorial testimonial added as pending and private. Record written permission and approve it to publish.');
+      toast('Editorial testimonial added as pending and private. Use “Approve & record written permission” to publish it.');
       onSaved();
     } catch (err) {
       toast(err?.message || 'Could not add testimonial', 'error');
@@ -333,37 +404,34 @@ function AddEditorialDialog({ treks, onCancel, onSaved }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[210] bg-black/75 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="add-ed-title">
-      <div className="w-full max-w-lg rounded-2xl border border-cream/20 bg-base p-6 text-cream shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
-        <h2 id="add-ed-title" className="serif text-2xl">Add editorial testimonial</h2>
-        <p className="text-xs text-cream/60">
-          For feedback received outside the website (e.g. WhatsApp, email). It starts pending and private, and can be published only
-          after you record the person's written permission.
-        </p>
-        <Field label="Reviewer name"><TextInput value={draft.reviewer_name} onChange={(v) => setDraft({ ...draft, reviewer_name: v })} maxLength={60} /></Field>
-        <div className="grid sm:grid-cols-2 gap-4">
-          <Field label="Trek">
-            <Select
-              value={draft.trek_id}
-              onChange={(v) => setDraft({ ...draft, trek_id: v })}
-              options={[{ value: '', label: 'No specific trek' }, ...treks.map((t) => ({ value: t.id, label: t.name }))]}
-            />
-          </Field>
-          <Field label="Rating">
-            <Select
-              value={String(draft.rating)}
-              onChange={(v) => setDraft({ ...draft, rating: Number(v) })}
-              options={[5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: `${n} star${n === 1 ? '' : 's'}` }))}
-            />
-          </Field>
-        </div>
-        <Field label="Review date (optional)"><TextInput type="date" value={draft.review_date} onChange={(v) => setDraft({ ...draft, review_date: v })} /></Field>
-        <Field label="Review text (10–600 characters)"><TextArea rows={4} value={draft.body} onChange={(v) => setDraft({ ...draft, body: v.slice(0, 600) })} /></Field>
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
-          <Button onClick={save} loading={busy}>Add as pending</Button>
-        </div>
+    <AdminDialog title="Add editorial testimonial" onCancel={onCancel} dismissible={!busy}>
+      <p className="text-xs text-cream/60">
+        For feedback received outside the website (e.g. WhatsApp, email). It starts pending and private, and can be published only
+        after you record the person's written permission.
+      </p>
+      <Field label="Reviewer name"><TextInput value={draft.reviewer_name} onChange={(v) => setDraft({ ...draft, reviewer_name: v })} maxLength={60} /></Field>
+      <div className="grid sm:grid-cols-2 gap-4">
+        <Field label="Trek">
+          <Select
+            value={draft.trek_id}
+            onChange={(v) => setDraft({ ...draft, trek_id: v })}
+            options={[{ value: '', label: 'No specific trek' }, ...treks.map((t) => ({ value: t.id, label: t.name }))]}
+          />
+        </Field>
+        <Field label="Rating">
+          <Select
+            value={String(draft.rating)}
+            onChange={(v) => setDraft({ ...draft, rating: Number(v) })}
+            options={[5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: `${n} star${n === 1 ? '' : 's'}` }))}
+          />
+        </Field>
       </div>
-    </div>
+      <Field label="Review date (optional)"><TextInput type="date" value={draft.review_date} onChange={(v) => setDraft({ ...draft, review_date: v })} /></Field>
+      <Field label="Review text (10–600 characters)"><TextArea rows={4} value={draft.body} onChange={(v) => setDraft({ ...draft, body: v.slice(0, 600) })} /></Field>
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
+        <Button onClick={save} loading={busy}>Add as pending</Button>
+      </div>
+    </AdminDialog>
   );
 }

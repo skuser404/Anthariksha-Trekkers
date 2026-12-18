@@ -10,6 +10,7 @@ import {
   inviteMember, listInvitations, listMembers, reactivateMember, removeMember, resendInvitation,
   resetMemberMfa, revokeInvitation, revokeMemberSessions, setMemberPermission, setMemberRole, suspendMember
 } from '../../lib/adminIam.js';
+import AdminDialog from '../editors/AdminDialog.jsx';
 import { LoadBlock, ReasonDialog, Section, fmtDateTime, useAsyncData, withStepUp } from './IamShared.jsx';
 
 const STEP_UP_SCOPE = 'iam_members';
@@ -95,16 +96,13 @@ function OverridesDialog({ member, callerRole, requestStepUp, onClose, onChanged
   }
 
   return (
-    <div className="fixed inset-0 z-[210] bg-black/75 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="iam-ovr-title">
-      <div className="w-full max-w-2xl rounded-2xl border border-cream/20 bg-base p-6 text-cream shadow-2xl max-h-[92vh] overflow-y-auto">
-        <div className="flex items-start justify-between gap-4 mb-4">
-          <div>
-            <h2 id="iam-ovr-title" className="serif text-2xl">Permissions</h2>
-            <p className="text-xs text-cream/60 mt-1">{member.email} · {ROLE_LABELS[member.role_key] || member.role_key}. Overrides add to or remove from the role template. Denies win.</p>
-          </div>
+    <>
+      <AdminDialog title="Permissions" onCancel={() => { if (!pending) onClose(); }} dismissible={!pending} maxWidthClass="max-w-2xl">
+        <div className="flex items-start justify-between gap-4">
+          <p className="text-xs text-cream/60">{member.email} · {ROLE_LABELS[member.role_key] || member.role_key}. Overrides add to or remove from the role template. Denies win.</p>
           <Button variant="ghost" onClick={onClose}>Close</Button>
         </div>
-        <Field label="Expiry for new grants (optional)" className="mb-4">
+        <Field label="Expiry for new grants (optional)">
           <TextInput type="datetime-local" value={expires} onChange={setExpires} />
         </Field>
         <div className="divide-y divide-cream/10 rounded-xl border border-cream/10">
@@ -130,7 +128,7 @@ function OverridesDialog({ member, callerRole, requestStepUp, onClose, onChanged
             );
           })}
         </div>
-      </div>
+      </AdminDialog>
       {pending && (
         <ReasonDialog
           title={`${pending.effect === 'clear' ? 'Reset' : pending.effect === 'grant' ? 'Grant' : 'Deny'} ${pending.key}`}
@@ -140,7 +138,7 @@ function OverridesDialog({ member, callerRole, requestStepUp, onClose, onChanged
           onConfirm={apply}
         />
       )}
-    </div>
+    </>
   );
 }
 

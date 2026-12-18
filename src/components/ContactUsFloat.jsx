@@ -43,7 +43,7 @@ export default function ContactUsFloat() {
   const option = 'flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-forest-900 hover:bg-surface-green outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30 transition-colors';
 
   return (
-    <div ref={rootRef} className="fixed bottom-5 right-5 lg:bottom-7 lg:right-7 z-40 flex flex-col items-end gap-3">
+    <div ref={rootRef} className="fixed bottom-[86px] right-4 md:bottom-6 md:right-6 z-30 flex flex-col items-end gap-3">
       <AnimatePresence>
         {open && (
           <motion.div
@@ -54,7 +54,7 @@ export default function ContactUsFloat() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.97 }}
             transition={{ duration: 0.18 }}
-            className="w-[min(18rem,calc(100vw-2.5rem))] rounded-2xl border border-line bg-white p-2 shadow-lift"
+            className="glass-surface w-[min(18rem,calc(100vw-2.5rem))] rounded-2xl p-2 shadow-lift"
           >
             <div className="px-3 pt-2 pb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-muted">Talk to our trek team</div>
             {phoneHref && (

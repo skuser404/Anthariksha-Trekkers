@@ -8,8 +8,11 @@
  * so it must not touch import.meta.env, the DOM or any browser API.
  */
 
-/** The only host that may appear in the sitemap, canonical links and og:url. */
+/** The authoritative canonical host in sitemaps, canonical links and og:url. */
 export const SITE_ORIGIN = 'https://antharikshatrekkers.com';
+
+/** Domain aliases consolidated to SITE_ORIGIN to prevent duplicate indexing. */
+export const ALTERNATE_ORIGINS = ['https://antharikshatrekkers.in'];
 
 /** Public pages with fixed paths that belong in the sitemap. */
 export const INDEXABLE_STATIC_PATHS = [
@@ -17,9 +20,11 @@ export const INDEXABLE_STATIC_PATHS = [
   '/experiences',
   '/destinations',
   '/explore',
+  '/homestays',
   '/packages',
   '/pricing',
   '/offers',
+  '/new-year-gokarna-2027',
   '/gallery',
   '/faq',
   '/about',
@@ -27,6 +32,7 @@ export const INDEXABLE_STATIC_PATHS = [
   '/privacy-policy',
   '/terms-and-conditions',
   '/cancellation-refund-policy',
+  '/booking-policy',
   '/cookie-policy',
   '/data-protection',
   '/subprocessors'
@@ -45,8 +51,9 @@ export const STATE_GUIDES = [
 
 /**
  * Private, per-visitor or utility paths. Never listed in the sitemap, marked
- * noindex in the page, and disallowed in public/robots.txt. A path matches when it
- * equals the prefix or continues with "/".
+ * noindex in the page and in the X-Robots-Tag header (vercel.json). Only the staff
+ * portals in ROBOTS_DISALLOW_PREFIXES are also disallowed in public/robots.txt.
+ * A path matches when it equals the prefix or continues with "/".
  */
 export const PRIVATE_PATH_PREFIXES = [
   '/antariksha-control-panel',
@@ -60,11 +67,21 @@ export const PRIVATE_PATH_PREFIXES = [
   '/account',
   '/wishlist',
   '/unsubscribe',
-  '/search'
+  '/search',
+  '/verify-certificate'
 ];
 
-/** Old URLs that only redirect in the app; never indexed or listed. */
-export const REDIRECT_PATHS = ['/refund-policy'];
+/**
+ * The only prefixes blocked in public/robots.txt: staff portals that are never
+ * linked from public pages. Customer pages (login, account, search …) stay
+ * crawlable on purpose: they send `X-Robots-Tag: noindex` (vercel.json) and a
+ * noindex meta tag, and a crawler can only obey noindex on a page it may fetch.
+ * Blocking them in robots.txt is what produces "Indexed, though blocked by robots.txt".
+ */
+export const ROBOTS_DISALLOW_PREFIXES = ['/antariksha-control-panel', '/control-room', '/trek-lead', '/lead-portal'];
+
+/** Old URLs; vercel.json redirects them permanently (308). Never indexed or listed. */
+export const REDIRECT_PATHS = ['/refund-policy', '/campaigns/gokarna-new-year-2027'];
 
 /** Slugs and place ids used in public URLs. */
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

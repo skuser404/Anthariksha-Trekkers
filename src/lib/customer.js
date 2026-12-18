@@ -211,7 +211,7 @@ export async function fetchMyBookings(user) {
   const bookingRows = data || [];
   const bookingIds = bookingRows.map((b) => b.id);
 
-  const [enqRes, payRes, invRes, docRes, cancRes, refRes, commRes] = await Promise.all([
+  const [enqRes, payRes, invRes, docRes, cancRes, refRes, commRes, certRes] = await Promise.all([
     supabase
       .from('booking_enquiries')
       .select('*')
@@ -255,6 +255,12 @@ export async function fetchMyBookings(user) {
           .in('booking_id', bookingIds)
           .order('created_at', { ascending: false })
       : Promise.resolve({ data: [] }),
+    supabase
+      .from('trek_certificates')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('issued_at', { ascending: false })
+      .then((r) => r, () => ({ data: [] })),
   ]);
 
   return {
@@ -266,6 +272,7 @@ export async function fetchMyBookings(user) {
     cancellations: cancRes.data || [],
     refunds: refRes.data || [],
     communications: commRes.data || [],
+    certificates: certRes?.data || [],
     migrationPending: false,
     error: null,
   };

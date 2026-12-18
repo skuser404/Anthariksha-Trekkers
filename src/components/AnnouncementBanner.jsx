@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, AlertTriangle, Info, CheckCircle2, Megaphone } from 'lucide-react';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
 import { useSiteTheme } from '../lib/theme.js';
+import { acquireScrollLock, registerOverlayLayer, restoreFocusSafely } from '../design/scrollLock.js';
 
 const DISMISSED_KEY = 'anth-ann-dismissed';
 
@@ -76,14 +77,21 @@ export default function AnnouncementBanner() {
   const banner = visible.find((a) => a.display_as === 'banner' || a.display_as === 'both') || themeBanner;
   const popup = visible.find((a) => a.display_as === 'popup' || a.display_as === 'both') || null;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const updateOffset = () => {
       const h = banner && bannerRef.current ? bannerRef.current.offsetHeight : 0;
       document.documentElement.style.setProperty('--ann-h', `${h}px`);
     };
     updateOffset();
+    let ro = null;
+    if (banner && bannerRef.current && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(updateOffset);
+      ro.observe(bannerRef.current);
+    }
+    document.fonts?.ready?.then(updateOffset).catch(() => {});
     window.addEventListener('resize', updateOffset);
     return () => {
+      if (ro) ro.disconnect();
       window.removeEventListener('resize', updateOffset);
       document.documentElement.style.setProperty('--ann-h', '0px');
     };
@@ -154,6 +162,28 @@ function Banner({ ann, onDismiss, refObj }) {
 function Popup({ ann, onClose }) {
   const style = TONE_STYLES[ann.tone] || TONE_STYLES.ember;
   const Icon = style.icon;
+  const panelRef = useRef(null);
+  const closeBtnRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    const prevFocused = document.activeElement;
+    const releaseScroll = acquireScrollLock();
+    const unregisterLayer = registerOverlayLayer({
+      panelRef,
+      dismissible: true,
+      trapTab: true,
+      onEscape: () => onCloseRef.current?.()
+    });
+    requestAnimationFrame(() => closeBtnRef.current?.focus?.());
+    return () => {
+      unregisterLayer();
+      releaseScroll();
+      restoreFocusSafely(prevFocused, panelRef.current);
+    };
+  }, []);
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -164,17 +194,22 @@ function Popup({ ann, onClose }) {
       onClick={onClose}
     >
       <motion.div
+        ref={panelRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ann-popup-title"
         initial={{ scale: 0.95, y: 30, opacity: 0 }}
         animate={{ scale: 1, y: 0, opacity: 1 }}
         exit={{ scale: 0.95, y: 20, opacity: 0 }}
         transition={{ duration: 0.5, ease: [0.7, 0, 0.2, 1] }}
-        className="relative max-w-md w-full rounded-panel bg-white text-charcoal p-7 lg:p-9 shadow-modal"
+        className="relative max-w-md w-full rounded-panel bg-white text-charcoal p-7 lg:p-9 shadow-modal outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className={`inline-flex items-center justify-center h-12 w-12 rounded-full ${style.bg} ${style.text} mb-5`}>
-          <Icon size={20} />
+          <Icon size={20} aria-hidden />
         </div>
-        <h3 className="serif text-2xl lg:text-3xl mb-3">{ann.title}</h3>
+        <h3 id="ann-popup-title" className="serif text-2xl lg:text-3xl mb-3">{ann.title}</h3>
         {ann.body && <p className="text-small text-muted">{ann.body}</p>}
         <div className="mt-6 flex items-center gap-3">
           {ann.link_url && (
@@ -185,11 +220,12 @@ function Popup({ ann, onClose }) {
           <button type="button" onClick={onClose} className="btn btn-ghost">Dismiss</button>
         </div>
         <button
+          ref={closeBtnRef}
           onClick={onClose}
           aria-label="Close"
-          className="absolute top-3 right-3 h-9 w-9 rounded-full bg-surface-green text-forest-900 hover:bg-mountain-100 grid place-items-center transition-colors"
+          className="absolute top-3 right-3 h-9 w-9 rounded-full bg-surface-green text-forest-900 hover:bg-mountain-100 grid place-items-center transition-colors outline-none focus-visible:ring-4 focus-visible:ring-sky-500/35"
         >
-          <X size={16} />
+          <X size={16} aria-hidden />
         </button>
       </motion.div>
     </motion.div>

@@ -18,7 +18,7 @@ export default function HeritageCard({ monument, index = 0, featured = false }) 
       whileInView={{ opacity: 1, y: 0 }}
       viewport={VIEWPORT_ONCE}
       transition={{ duration: 0.55, ease: EASE_EDITORIAL, delay: (index % 4) * 0.06 }}
-      className={`group relative flex h-full flex-col overflow-hidden rounded-card border border-line bg-white shadow-card transition-[transform,box-shadow] duration-base hover:-translate-y-1 hover:shadow-lift ${
+      className={`glass-card group relative flex h-full flex-col overflow-hidden rounded-card transition-[transform,box-shadow] duration-base hover:-translate-y-1 hover:shadow-lift ${
         featured ? 'sm:col-span-2 lg:col-span-2' : ''
       }`}
     >

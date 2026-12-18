@@ -1,0 +1,27 @@
+-- ============================================================================
+-- CLASSIFICATION : PRODUCTION MIGRATION PACKAGE (REQUIRES EXPLICIT OWNER APPROVAL)
+-- TARGET         : Production Supabase (nyeuhreixmpajemmhhwb)
+-- DO NOT RUN AUTOMATICALLY — review against read-only schema audit first.
+-- ============================================================================
+-- Mirrors Staging Step 43 (`43_UNIFIED_CATALOGUE_AND_PRICING_MIGRATION.sql`):
+--   1. Extends `public.treks` additively with unified catalogue columns
+--      (country, state, district, destination_name, experience_category,
+--      source_kind, bookable, availability_status, price_unit, currency,
+--      group_price, pricing_effective_date, pricing_notes, pickup_points,
+--      things_to_carry, permits_and_restrictions, image_licence_notes).
+--   2. Backfills `availability_status` safely without deleting or altering
+--      the 28 existing trek records.
+--   3. Extends `public.trek_pricing` to support (`available`, `closed`,
+--      `coming_soon`) and optional/null prices for `closed` / `coming_soon`.
+--   4. Creates immutable `public.trek_pricing_history` with strict RLS
+--      (no anon grants, admin SELECT/INSERT only).
+--   5. Installs `public.admin_save_trek_pricing(...)` (SECURITY DEFINER,
+--      search_path = 'pg_catalog, pg_temp') and updates `preview_booking_pricing`
+--      and `customer_submit_booking_enquiry` to enforce closed/coming_soon guards.
+--
+-- Execution instructions:
+--   Only after explicit owner approval, execute
+--   `ANTHARIKSHA_STAGING_SQL/43_UNIFIED_CATALOGUE_AND_PRICING_MIGRATION.sql`
+--   inside a single transaction against `nyeuhreixmpajemmhhwb`, followed by
+--   `ANTHARIKSHA_STAGING_SQL/44_UNIFIED_CATALOGUE_AND_PRICING_VERIFICATION.sql`.
+-- ============================================================================

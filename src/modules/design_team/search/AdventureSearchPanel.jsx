@@ -92,7 +92,7 @@ export default function AdventureSearchPanel({
   }
 
   return (
-    <div className={`relative rounded-[24px] sm:rounded-panel bg-white text-charcoal border border-line shadow-panel ${compact ? '' : 'pb-6 sm:pb-12'}`}>
+    <div className={`glass-surface relative rounded-[24px] sm:rounded-panel text-charcoal border border-white/75 shadow-panel ${compact ? '' : 'pb-6 sm:pb-12'}`}>
       <div className="border-b border-line pt-2">
         <AdventureCategoryTabs active={category} onChange={switchCategory} idPrefix={idPrefix} />
       </div>

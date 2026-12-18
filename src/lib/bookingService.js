@@ -1,6 +1,8 @@
 import { supabase, supabaseEnabled } from './supabase.js';
 import { BUSINESS_IDENTITY, POLICY_VERSIONS } from '../config/complianceConfig.js';
 import { generateBookingPdfDocument } from './pdfDocument.js';
+import { buildBookingRequest, isMissingRpc } from './bookingRequest.js';
+import { assertClientBookingAllowed } from './protectionState.js';
 
 export const PENDING_TREK_KEY = 'anth.pending_booking_trek.v1';
 const SIGNIN_NOTIFY_KEY = 'anth.signin_notified_user_hour.v1';
@@ -15,8 +17,17 @@ export function savePendingBookingTrek(trek, returnPath = null) {
       region: trek.region || null,
       state: trek.state || null,
       priceInr: trek.priceInr ?? null,
+      originalPriceInr: trek.originalPriceInr ?? null,
+      packageVariant: trek.packageVariant || null,
+      variantLabel: trek.variantLabel || null,
+      variantPricing: trek.variantPricing || null,
+      supportsTransportVariants: Boolean(trek.supportsTransportVariants),
+      prefilledCoupon: trek.prefilledCoupon || '',
       durationDays: trek.durationDays ?? null,
       departures: Array.isArray(trek.departures) ? trek.departures.slice(0, 6) : [],
+      // Kept so a resumed enquiry still respects "closed" / "coming soon" trips.
+      availabilityStatus: typeof trek.availabilityStatus === 'string' ? trek.availabilityStatus : null,
+      bookingAllowed: typeof trek.bookingAllowed === 'boolean' ? trek.bookingAllowed : null,
       returnPath: returnPath || `${window.location.pathname}${window.location.search}`,
       savedAt: Date.now(),
     };
@@ -164,8 +175,13 @@ export async function getSignedBookingDocumentUrl(storagePath, expiresSec = 180)
  * - Builds Enquiry Acknowledgement PDF (`enquiry_ack`)
  * - Uploads to private bucket (best effort) & fires Edge `customer_enquiry_notify`
  * - Never confirms a ticket or processes online payments
+ * - With staging step 50: calls `customer_submit_booking_enquiry_quoted`, which
+ *   prices the trip (and the optional coupon) on the server and stores that
+ *   quote on the enquiry. The browser never sends an amount. If step 50 is not
+ *   installed and no coupon was used, it falls back to the original RPC.
  */
-export async function submitCustomerEnquiry({ user, trek, form, business, clientRequestId: providedRequestId = null }) {
+export async function submitCustomerEnquiry({ user, trek, form, business, clientRequestId: providedRequestId = null, couponCode = null, contact = null }) {
+  assertClientBookingAllowed('booking');
   if (!supabaseEnabled || !supabase || !user?.id) {
     throw new Error('Please sign in before submitting a trek booking enquiry.');
   }
@@ -189,7 +205,7 @@ export async function submitCustomerEnquiry({ user, trek, form, business, client
       })
     : [];
 
-  const { data, error } = await supabase.rpc('customer_submit_booking_enquiry', {
+  const enquiryParams = {
     p_trek_id: trek?.id || null,
     p_trek_name: String(trek?.name || trek?.title || form.trekName || 'Anthariksha Trek').trim(),
     p_customer_name: form.customerName.trim(),
@@ -206,7 +222,53 @@ export async function submitCustomerEnquiry({ user, trek, form, business, client
     p_terms_version: POLICY_VERSIONS.terms,
     p_privacy_version: POLICY_VERSIONS.privacy,
     p_client_request_id: clientRequestId,
-  });
+  };
+  const cleanCoupon = String(couponCode || '').trim().toUpperCase() || null;
+
+  let data = null;
+  let error = null;
+  let structured = false;
+  const variantKey = form.packageVariant === 'without_transport' ? 'without_transport' : form.packageVariant === 'with_transport' ? 'with_transport' : null;
+  const variantLabel = variantKey === 'without_transport' ? 'Without Transport' : variantKey === 'with_transport' ? 'With Transport' : null;
+
+  // Step 84 variant-aware server pricing enquiry RPC (when variant selected & Step 84 installed)
+  if (variantKey && trek?.id) {
+    ({ data, error } = await supabase.rpc('customer_submit_booking_enquiry_variant', {
+      ...enquiryParams,
+      p_coupon_code: cleanCoupon,
+      p_package_variant: variantKey,
+    }));
+    if (error && isMissingRpc(error)) {
+      error = null;
+      data = null;
+    } else if (!error && data) {
+      structured = true;
+    }
+  }
+
+  if (!structured && !error && contact && trek?.id) {
+    ({ data, error } = await supabase.rpc('customer_submit_booking_request', {
+      p_request: buildBookingRequest({
+        trek, form, travellerDetails, clientRequestId, couponCode: cleanCoupon,
+        serviceConsent: contact.serviceConsent, marketingConsent: contact.marketingConsent,
+      }),
+    }));
+    structured = !error;
+    if (error && isMissingRpc(error)) error = null;
+  }
+  if (!structured && !error) {
+    ({ data, error } = await supabase.rpc('customer_submit_booking_enquiry_quoted', {
+      ...enquiryParams,
+      p_coupon_code: cleanCoupon,
+    }));
+  }
+  const quotedMissing = !structured && isMissingRpc(error);
+  if (quotedMissing) {
+    if (cleanCoupon) {
+      throw new Error('Coupons cannot be applied to enquiries yet. Remove the coupon to send your enquiry, or contact us.');
+    }
+    ({ data, error } = await supabase.rpc('customer_submit_booking_enquiry', enquiryParams));
+  }
 
   if (error) {
     throw new Error(error.message || 'Could not submit your booking enquiry.');
@@ -222,12 +284,16 @@ export async function submitCustomerEnquiry({ user, trek, form, business, client
     customerEmail: form.customerEmail.trim().toLowerCase(),
     contactPhone: form.contactPhone.trim(),
     trekName: String(trek?.name || trek?.title || form.trekName || 'Anthariksha Trek').trim(),
+    packageVariantLabel: variantLabel,
     departureDate: form.departureDate,
     travellerCount: Number(form.travellerCount || 1),
     pickupLocation: form.pickupLocation.trim(),
     accommodationPref: form.accommodationPref,
     transportPref: form.transportPref,
-    totalAmountPaise: trek?.priceInr ? Math.round(Number(trek.priceInr) * 100) * Number(form.travellerCount || 1) : 0,
+    // Server quote when available (step 50); otherwise the listed price, as before.
+    totalAmountPaise: data?.quote?.final_amount_paise != null
+      ? Number(data.quote.final_amount_paise)
+      : (trek?.priceInr ? Math.round(Number(trek.priceInr) * 100) * Number(form.travellerCount || 1) : 0),
     totalPaidPaise: 0,
     paymentStatus: 'unpaid',
     business,
@@ -256,6 +322,8 @@ export async function submitCustomerEnquiry({ user, trek, form, business, client
 
   return {
     ...data,
+    // true when the contact channel and consents were stored as fields (steps 68 + 70)
+    contactSaved: structured,
     pdfResult,
     storageUploaded: Boolean(uploadRes.ok),
     storagePath: uploadRes.ok ? storagePath : null,

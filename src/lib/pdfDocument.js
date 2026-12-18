@@ -153,22 +153,26 @@ function buildRawPdfFromStreams(pageStreams) {
 /**
  * Generates an Anthariksha Trekkers PDF document returning `{ bytes, blob, base64, fileName, kindMeta }`.
  */
+function resolvePdfBusinessInfo(biz = null, taxRateBps = 0, fallbackTaxLabel = null) {
+  return {
+    brandName: biz?.brand_name || 'ANTHARIKSHA TREKKERS',
+    legalName: biz?.legal_entity_name || BUSINESS_IDENTITY.legalEntityName,
+    address: biz?.registered_address || BUSINESS_IDENTITY.registeredAddress,
+    phone: biz?.support_phone || BUSINESS_IDENTITY.supportPhone,
+    email: biz?.support_email || BUSINESS_IDENTITY.supportEmail,
+    website: biz?.website_url || BUSINESS_IDENTITY.websiteUrl,
+    taxEnabled: Boolean(biz?.tax_enabled && taxRateBps > 0),
+    taxLabel: biz?.tax_label || fallbackTaxLabel || null,
+    taxRegistration: biz?.tax_registration_no || null,
+  };
+}
+
 export function generateBookingPdfDocument(payload = {}) {
   const kindMeta = DOCUMENT_KIND_META[payload.documentKind] || DOCUMENT_KIND_META.booking_confirmation;
   const isUnpaidEnquiry = kindMeta.code === 'enquiry_ack';
   const [r, g, b] = kindMeta.accentRgb;
 
-  const business = {
-    brandName: payload.business?.brand_name || 'ANTHARIKSHA TREKKERS',
-    legalName: payload.business?.legal_entity_name || BUSINESS_IDENTITY.legalEntityName,
-    address: payload.business?.registered_address || BUSINESS_IDENTITY.registeredAddress,
-    phone: payload.business?.support_phone || BUSINESS_IDENTITY.supportPhone,
-    email: payload.business?.support_email || BUSINESS_IDENTITY.supportEmail,
-    website: payload.business?.website_url || BUSINESS_IDENTITY.websiteUrl,
-    taxEnabled: Boolean(payload.business?.tax_enabled && payload.taxRateBps > 0),
-    taxLabel: payload.business?.tax_label || payload.taxLabel || null,
-    taxRegistration: payload.business?.tax_registration_no || null,
-  };
+  const business = resolvePdfBusinessInfo(payload.business, payload.taxRateBps, payload.taxLabel);
 
   const currency = payload.currency || 'INR';
   const totalPaise = Number(payload.totalAmountPaise || 0);
@@ -231,7 +235,7 @@ export function generateBookingPdfDocument(payload = {}) {
   const rightMeta = [
     [isUnpaidEnquiry ? 'Enquiry Ref' : 'Booking ID', payload.bookingCode || payload.enquiryRef || 'N/A'],
     ['Bill / Invoice ID', isUnpaidEnquiry ? 'Not Applicable (Unpaid Enquiry)' : (payload.invoiceNumber || 'N/A')],
-    ['Trek / Package', payload.trekName || 'N/A'],
+    ['Trek / Package', `${payload.trekName || 'N/A'}${payload.packageVariantLabel ? ` (${payload.packageVariantLabel})` : ''}`],
     ['Travel Dates', `${formatDateDisplay(payload.departureDate)}${payload.returnDate ? ` to ${formatDateDisplay(payload.returnDate)}` : ''}`],
     ['Travellers', `${Number(payload.travellerCount || 1)} participant(s)`],
   ];
@@ -446,6 +450,84 @@ export function generateOperationsSummaryPdf({ title = 'Operations Report', subt
   return { bytes, blob, fileName: `${safeName}-${new Date().toISOString().slice(0, 10)}.pdf` };
 }
 
+export function generateCompletionCertificatePdf({
+  certificateRef = 'AT-CERT-DRAFT',
+  participantName = 'Trekker',
+  trekName = 'Anthariksha Expedition',
+  batchCode = '',
+  trekDate = '',
+  issuedAt = new Date().toISOString(),
+  bookingCode = '',
+  verificationUrl = 'https://antharikshatrekkers.com/verify-certificate',
+}) {
+  const business = resolvePdfBusinessInfo();
+  const ops = [];
+  const text = (x, y, str, { size = 10, bold = false, rgb = [0.12, 0.14, 0.18] } = {}) => {
+    const clean = sanitizePdfText(str);
+    if (!clean) return;
+    ops.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${rgb[0]} ${rgb[1]} ${rgb[2]} rg 1 0 0 1 ${x} ${y} Tm (${clean}) Tj ET`);
+  };
+  const rect = (x, y, w, h, rgb) => {
+    ops.push(`${rgb[0]} ${rgb[1]} ${rgb[2]} rg ${x} ${y} ${w} ${h} re f`);
+  };
+  const line = (x1, y1, x2, y2, rgb = [0.76, 0.60, 0.25], width = 1.2) => {
+    ops.push(`${rgb[0]} ${rgb[1]} ${rgb[2]} RG ${width} w ${x1} ${y1} m ${x2} ${y2} l S`);
+  };
+
+  // Formal dark forest border & inner parchment frame
+  rect(24, 24, 547, 794, [0.985, 0.975, 0.945]);
+  line(28, 28, 567, 28, [0.07, 0.24, 0.19], 2.5);
+  line(28, 814, 567, 814, [0.07, 0.24, 0.19], 2.5);
+  line(28, 28, 28, 814, [0.07, 0.24, 0.19], 2.5);
+  line(567, 28, 567, 814, [0.07, 0.24, 0.19], 2.5);
+
+  rect(28, 700, 539, 114, [0.06, 0.11, 0.17]);
+  rect(28, 694, 539, 6, [0.85, 0.64, 0.22]);
+
+  rect(50, 738, 42, 42, [0.85, 0.64, 0.22]);
+  text(60, 753, 'AT', { size: 17, bold: true, rgb: [0.06, 0.11, 0.17] });
+  text(106, 770, business.brandName, { size: 19, bold: true, rgb: [1, 1, 1] });
+  text(106, 750, 'TREK EXPLORE DISCOVER', { size: 9, bold: true, rgb: [0.85, 0.64, 0.22] });
+  text(106, 733, 'OFFICIAL CERTIFICATE OF TREK COMPLETION', { size: 10.5, bold: true, rgb: [0.84, 0.90, 0.88] });
+
+  text(52, 650, 'THIS CERTIFIES THAT', { size: 11, bold: true, rgb: [0.42, 0.45, 0.48] });
+  text(52, 614, participantName || 'Verified Participant', { size: 24, bold: true, rgb: [0.06, 0.24, 0.18] });
+  line(52, 602, 540, 602, [0.85, 0.64, 0.22], 1.5);
+
+  text(52, 572, 'has successfully completed the guided expedition:', { size: 12, rgb: [0.22, 0.25, 0.29] });
+  text(52, 538, trekName || 'Anthariksha Expedition', { size: 18, bold: true, rgb: [0.06, 0.11, 0.17] });
+
+  rect(52, 405, 490, 105, [0.95, 0.97, 0.96]);
+  line(52, 510, 542, 510, [0.07, 0.24, 0.19], 1);
+  text(70, 484, 'Certificate Reference:', { size: 10, bold: true, rgb: [0.35, 0.39, 0.44] });
+  text(220, 484, certificateRef, { size: 10.5, bold: true, rgb: [0.06, 0.24, 0.18] });
+  text(70, 462, 'Batch / Expedition ID:', { size: 10, bold: true, rgb: [0.35, 0.39, 0.44] });
+  text(220, 462, batchCode || 'Standard Verified Batch', { size: 10 });
+  text(70, 440, 'Trek Departure Date:', { size: 10, bold: true, rgb: [0.35, 0.39, 0.44] });
+  text(220, 440, formatDateDisplay(trekDate), { size: 10 });
+  text(70, 418, 'Booking Reference:', { size: 10, bold: true, rgb: [0.35, 0.39, 0.44] });
+  text(220, 418, bookingCode || 'Verified Booking', { size: 10 });
+
+  text(52, 345, 'Issued Only Upon Verified Expedition Completion & Admin Audit.', { size: 9.5, bold: true, rgb: [0.18, 0.32, 0.26] });
+  text(52, 326, `Certificate Issue Date: ${formatDateDisplay(issuedAt)}`, { size: 9.5, rgb: [0.32, 0.36, 0.40] });
+
+  text(52, 240, 'ONLINE VERIFICATION:', { size: 9, bold: true, rgb: [0.35, 0.39, 0.44] });
+  text(52, 224, `${verificationUrl}${verificationUrl.includes('?') ? '&' : '?'}ref=${encodeURIComponent(certificateRef)}`, { size: 8.5, rgb: [0.08, 0.32, 0.56] });
+
+  line(52, 130, 230, 130, [0.35, 0.39, 0.44], 0.8);
+  text(52, 114, `${business.brandName} Operations Desk`, { size: 9, bold: true });
+  text(52, 100, 'Authorized Digital Completion Record', { size: 8, rgb: [0.42, 0.45, 0.48] });
+
+  line(40, 72, 555, 72, [0.80, 0.83, 0.86], 0.8);
+  text(48, 56, `${business.brandName} | Legal Entity: ${business.legalName}`, { size: 7.5, bold: true });
+  text(48, 44, `Support: ${business.phone} | Website: ${business.website}`, { size: 7.5, rgb: [0.40, 0.44, 0.50] });
+
+  const bytes = buildRawPdfFromStreams([ops.join('\n')]);
+  const blob = typeof Blob !== 'undefined' ? new Blob([bytes], { type: 'application/pdf' }) : null;
+  const safeRef = String(certificateRef || 'certificate').replace(/[^a-zA-Z0-9_-]/g, '_');
+  return { bytes, blob, fileName: `${safeRef}-completion-certificate.pdf` };
+}
+
 export function triggerPdfDownload(pdfResult) {
   if (typeof window === 'undefined' || !pdfResult?.blob) return false;
   const url = URL.createObjectURL(pdfResult.blob);
@@ -463,6 +545,7 @@ export default {
   DOCUMENT_KIND_META,
   formatInrPdf,
   generateBookingPdfDocument,
+  generateCompletionCertificatePdf,
   generateOperationsSummaryPdf,
   triggerPdfDownload,
 };

@@ -121,7 +121,7 @@ export default function FestivalSceneHero({ theme, category, onCategoryChange })
     const b = Math.min(54, Math.round(parseInt(hex.slice(4, 6), 16) * 0.55));
     return `${r}, ${g}, ${b}`;
   })();
-  const photoBgStyle = `linear-gradient(90deg, rgba(${headerRgb}, 0.94) 0%, rgba(${headerRgb}, 0.78) 44%, rgba(${headerRgb}, 0.25) 75%, rgba(${headerRgb}, 0.12) 100%)`;
+  const photoBgStyle = `linear-gradient(100deg, rgba(${headerRgb}, 0.88) 0%, rgba(${headerRgb}, 0.66) 46%, rgba(${headerRgb}, 0.22) 78%, rgba(${headerRgb}, 0.14) 100%)`;
 
   const style = {
     '--fx-ink': photoSrc ? '#FFFFFF' : look.ink,
@@ -153,9 +153,10 @@ export default function FestivalSceneHero({ theme, category, onCategoryChange })
               src={photoSrc}
               alt={`${theme?.name || 'Festival'} panoramic landscape backdrop`}
               fetchpriority="high"
-              className="absolute inset-0 -z-20 h-full w-full object-cover object-right lg:object-center"
+              className="absolute inset-0 -z-20 h-full w-full object-cover object-[72%_center] sm:object-center"
             />
-            <div className="absolute inset-0 -z-10" style={{ background: photoBgStyle }} aria-hidden="true" />
+            <div className="absolute inset-0 -z-10 sm:hidden" style={{ background: `linear-gradient(180deg, rgba(${headerRgb}, 0.42) 0%, rgba(${headerRgb}, 0.68) 48%, rgba(${headerRgb}, 0.88) 100%)` }} aria-hidden="true" />
+            <div className="absolute inset-0 -z-10 hidden sm:block" style={{ background: photoBgStyle }} aria-hidden="true" />
             <div className="absolute inset-x-0 bottom-0 h-32 -z-10 bg-gradient-to-t from-black/55 to-transparent" aria-hidden="true" />
           </>
         ) : (
@@ -249,7 +250,7 @@ export default function FestivalSceneHero({ theme, category, onCategoryChange })
       <Container className="relative pt-5">
         <ul className="fx-trust grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3" aria-label="Why trek with Anthariksha">
           {TRUST.map(({ icon: Icon, label }) => (
-            <li key={label} className="flex items-center gap-2.5 rounded-2xl border border-line bg-white px-3 py-2.5 text-[12.5px] sm:text-[13px] font-semibold text-charcoal shadow-card">
+            <li key={label} className="glass-card flex items-center gap-2.5 rounded-2xl px-3 py-2.5 text-[12px] sm:text-[13px] font-semibold text-charcoal">
               <span className="fx-trust-icon grid h-8 w-8 shrink-0 place-items-center rounded-full text-white" aria-hidden="true">
                 <Icon size={15} />
               </span>

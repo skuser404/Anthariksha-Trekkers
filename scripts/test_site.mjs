@@ -87,8 +87,20 @@ await test('Dev server: one fixed port, strictPort, both loopback addresses chec
 });
 
 await test('Vercel: SPA fallback for routes, but missing /assets files are real 404s', () => {
+  // Since report 88 the catch-all rewrite is replaced by explicit route rewrites;
+  // anything unmatched gets dist/404.html with a real 404 status (no soft 404s).
   const v = JSON.parse(read('vercel.json'));
-  assert.deepEqual(v.rewrites, [{ source: '/((?!assets/).*)', destination: '/index.html' }]);
+  const toRe = (src) => new RegExp('^' + src
+    .replace(/:[A-Za-z_]+\(([^)]*)\)/g, '($1)')
+    .replace(/:[A-Za-z_]+/g, '([^/]+)') + '$');
+  const rewritten = (p) => v.rewrites.some((r) => r.destination === '/index.html' && toRe(r.source).test(p));
+  for (const p of ['/about', '/contact', '/experiences/kudremukh', '/destinations/ka-chikkamagaluru', '/kerala/itineraries', '/control-room', '/control-room/bookings']) {
+    assert.ok(rewritten(p), `route ${p} falls back to the app`);
+  }
+  // There is no /treks/... route in AppRouter (trips live at /experiences/:slug).
+  for (const p of ['/assets/app.js', '/assets/missing-chunk.js', '/no-such-page', '/treks/kudremukh']) {
+    assert.ok(!rewritten(p), `${p} is not rewritten (real 404)`);
+  }
   assert.ok(v.headers.some((h) => h.source === '/control-room(.*)'), 'admin no-index headers kept');
 });
 
@@ -183,9 +195,11 @@ await test('Legal: booking requires an unticked Terms + Cancellation acceptance 
   assert.match(bm, /checked=\{privacyAccepted\}/);
   assert.match(bm, /document_type: 'privacy', document_version: POLICY_VERSIONS\.privacy, source: 'booking'/);
   assert.match(bm, /await recordLegalAcceptances\(user, \[[\s\S]{0,400}\]\);\s*const res = await submitCustomerEnquiry\(/, 'acceptances recorded before the enquiry is sent');
-  const acc = read('src/modules/design_team/pages/AccountPages.jsx');
+  // Registration (on /register and in the booking sign-in modal) is the shared CustomerAuthPanel.
+  const acc = read('src/components/auth/CustomerAuthPanel.jsx');
   assert.match(acc, /const \[legalAccepted, setLegalAccepted\] = useState\(false\);/, 'registration acceptance starts unticked');
   assert.match(acc, /promotional_emails: false, trekking_offers: false, travel_updates: false, newsletters: false/, 'marketing separate and off');
+  assert.match(read('src/modules/design_team/pages/AccountPages.jsx'), /<CustomerAuthPanel[\s>]/, '/register uses the shared panel');
 });
 
 await test('Legal: no analytics or marketing trackers; optional categories default off and can be withdrawn', async () => {

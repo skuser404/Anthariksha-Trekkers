@@ -45,6 +45,7 @@ export const LEGAL_DOCUMENTS = [
   { key: 'privacy', path: '/privacy-policy', title: 'Privacy Policy', version: POLICY_VERSIONS.privacy },
   { key: 'terms', path: '/terms-and-conditions', title: 'Terms & Conditions', version: POLICY_VERSIONS.terms },
   { key: 'refund', path: '/cancellation-refund-policy', title: 'Cancellation & Refund Policy', version: POLICY_VERSIONS.refund },
+  { key: 'booking', path: '/booking-policy', title: 'Booking Policy', version: POLICY_VERSIONS.terms },
   { key: 'cookies', path: '/cookie-policy', title: 'Cookie Policy', version: POLICY_VERSIONS.cookies },
   { key: 'data_protection', path: '/data-protection', title: 'Data Protection & Retention', version: POLICY_VERSIONS.dataProtection },
   { key: 'subprocessors', path: '/subprocessors', title: 'Subprocessor Register', version: POLICY_VERSIONS.subprocessors }

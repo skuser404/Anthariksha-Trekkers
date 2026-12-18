@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Search, X, SlidersHorizontal, MapPin } from 'lucide-react';
 import { DESTINATION_CATEGORIES, getGeoFilterOptions } from '../data/destinationAdapter.js';
+import { acquireScrollLock, registerOverlayLayer, restoreFocusSafely } from '../../../design/scrollLock.js';
 
 /**
  * Search, category pills, and Country → State/Region → District → City → Destination
@@ -60,7 +61,7 @@ export default function DestinationFilters({
         <button
           type="button"
           onClick={() => setMobileOpen(true)}
-          className="lg:hidden inline-flex h-12 items-center justify-center gap-2 rounded-field border border-line-field bg-white px-4 text-[14px] font-bold text-forest-900 shadow-card outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30"
+          className="lg:hidden inline-flex w-full sm:w-auto h-12 items-center justify-center gap-2 rounded-field border border-line-field bg-white px-4 text-[14px] font-bold text-forest-900 shadow-card outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30"
         >
           <SlidersHorizontal size={16} aria-hidden />
           Geographic filters
@@ -167,24 +168,32 @@ function GeoSelectGrid({ filters, geoOptions, setGeo, vertical = false }) {
 
 function MobileFilterDrawer({ open, onClose, onReset, activeCount, children }) {
   const closeBtnRef = useRef(null);
+  const panelRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
-    if (!open) return;
-    closeBtnRef.current?.focus();
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    if (!open) return undefined;
+    const prevFocused = document.activeElement;
+    const releaseScroll = acquireScrollLock();
+    const unregisterLayer = registerOverlayLayer({
+      panelRef,
+      dismissible: true,
+      trapTab: true,
+      onEscape: () => onCloseRef.current?.()
+    });
+    requestAnimationFrame(() => closeBtnRef.current?.focus?.());
     return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prevOverflow;
+      unregisterLayer();
+      releaseScroll();
+      restoreFocusSafely(prevFocused, panelRef.current);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Geographic destination filters">
+    <div ref={panelRef} tabIndex={-1} className="fixed inset-0 z-50 lg:hidden outline-none" role="dialog" aria-modal="true" aria-label="Geographic destination filters">
       <div className="fixed inset-0 bg-forest-950/55" onClick={onClose} aria-hidden />
       <div className="fixed inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-panel bg-white p-5 shadow-modal" data-lenis-prevent>
         <div className="flex items-center justify-between pb-4 border-b border-line">

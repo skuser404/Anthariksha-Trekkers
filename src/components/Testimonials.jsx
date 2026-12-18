@@ -111,34 +111,39 @@ export default function Testimonials() {
       ) : items.length === 0 ? (
         <div className="max-w-[1400px] mx-auto px-6 lg:px-10 text-sm text-muted">No reviews in this category yet.</div>
       ) : (
-        <div className="overflow-x-auto pl-6 lg:pl-10 pb-4" style={{ scrollbarWidth: 'none' }}>
-          <ul className="flex gap-6 lg:gap-8 w-max pr-6 lg:pr-10">
+        <div className="max-w-[1400px] mx-auto px-6 lg:px-10">
+          <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 lg:gap-6">
             {items.map((r, i) => (
               <motion.li
                 key={r.id}
-                initial={{ opacity: 0, y: 40 }}
+                initial={{ opacity: 0, y: 24 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: '-50px' }}
-                transition={{ duration: 0.7, ease: [0.7, 0, 0.2, 1], delay: (i % 4) * 0.08 }}
-                className="w-[88vw] sm:w-[440px] lg:w-[460px] flex-shrink-0 flex flex-col border border-line rounded-card p-7 lg:p-9 bg-mist-50 hover:bg-surface-green transition-colors"
+                transition={{ duration: 0.55, ease: [0.2, 0.8, 0.2, 1], delay: (i % 3) * 0.06 }}
+                className="glass-card flex flex-col rounded-card p-6 lg:p-8 hover:bg-surface-green/70 transition-colors"
               >
                 <figure className="flex flex-col flex-1">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <StarDisplay value={r.rating} size={14} />
-                    <Quote size={22} className="text-mountain-600/70" strokeWidth={1.4} aria-hidden />
+                    <Quote size={20} className="text-mountain-600/70 shrink-0" strokeWidth={1.4} aria-hidden />
                   </div>
-                  <blockquote className="mt-6 text-[15.5px] leading-relaxed text-charcoal flex-1">"{r.body}"</blockquote>
-                  <figcaption className="mt-8 pt-5 border-t border-line flex items-center justify-between gap-3">
+                  <blockquote className="mt-5 text-[15px] leading-relaxed text-charcoal flex-1">"{r.body}"</blockquote>
+                  <figcaption className="mt-6 pt-4 border-t border-line flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="font-medium text-sm flex items-center gap-1.5">
-                        {r.name}
+                      <div className="font-semibold text-sm flex flex-wrap items-center gap-1.5 text-forest-900">
+                        <span>{r.name}</span>
                         {r.verified && (
                           <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-mountain-700">
                             <BadgeCheck size={13} aria-hidden /> Verified trekker
                           </span>
                         )}
                       </div>
-                      <div className="eyebrow text-muted mt-1 truncate">{r.trek}</div>
+                      <Link
+                        to={r.trekId ? `/experiences/${r.trekId}` : '/experiences'}
+                        className="eyebrow text-mountain-700 hover:underline mt-1 block truncate"
+                      >
+                        {r.trek}
+                      </Link>
                     </div>
                     <span className="text-xs text-muted shrink-0">{r.date}</span>
                   </figcaption>

@@ -35,7 +35,7 @@ export default function HomeHero({ category, onCategoryChange }) {
             srcSet={heroOverride ? undefined : `${HERO_SMALL} 800w, ${HERO} 1600w`}
             sizes="100vw"
             alt="Western Ghats emerald mountain ridgeline rising above swirling morning clouds"
-            fetchPriority="high"
+            fetchpriority="high"
             className={`h-full w-full object-cover object-center ${reduce ? '' : 'animate-hero-zoom'}`}
           />
         </motion.div>

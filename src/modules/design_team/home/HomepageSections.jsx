@@ -240,7 +240,7 @@ export function FeaturedHomestays({ experiences }) {
             intro="Standalone homestay bookings open once our partner listings are verified. Until then, these trips already include a night at a local homestay."
           />
           <div className="flex flex-wrap gap-2.5">
-            <ButtonLink to="/search?cat=homestays" variant="dark"><Home size={16} aria-hidden /> Search homestays</ButtonLink>
+            <ButtonLink to="/homestays" variant="dark"><Home size={16} aria-hidden /> Explore homestays</ButtonLink>
             <ButtonLink to="/contact?topic=homestay-partner" variant="outline"><Handshake size={16} aria-hidden /> List your homestay</ButtonLink>
           </div>
         </div>

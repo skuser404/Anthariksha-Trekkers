@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { Compass, MapPin } from 'lucide-react';
 import { getNearbyPlaces } from '../lib/explorePlaces.js';
+import DriveImage from './DriveImage.jsx';
 
 /**
  * Compact "Nearby Explore" strip rendered inside TrekModal.
@@ -32,11 +33,11 @@ export default function NearbyExplore({ trekId }) {
             className="group relative overflow-hidden rounded-xl bg-mist-50 border border-line hover:border-mountain-600/50 transition-colors duration-500"
           >
             <div className="relative aspect-[5/4] overflow-hidden bg-mist-50">
-              <img
+              <DriveImage
                 src={p.image}
                 alt={p.name}
-                loading="lazy"
-                decoding="async"
+                width={800}
+                sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 320px"
                 className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1000ms] group-hover:scale-[1.06]"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />

@@ -63,3 +63,12 @@ Every asset below was queried via Wikimedia Commons API (`commons.wikimedia.org/
 | `/images/treks/gokarna.jpg` | Om Beach Rocky Coastline, Gokarna | `https://commons.wikimedia.org/wiki/File:PXL_20260103_101009613_People_and_Beach_Om_Beach_Gokarna,_Karnataka_02.jpg` | Sourabh.biswas003 | `CC BY-SA 4.0` | Om Beach, Gokarna — Photo by Sourabh.biswas003 (CC BY-SA 4.0), Wikimedia Commons | `1200×675` / `299,993` B | `2026-12-06` | No (real photo) |
 | `/images/web/*.webp` | 33 optimized 800w & 1600w Karnataka Western Ghats, Kodagu, Chikkamagaluru, Kalasa, Heritage Monuments & Trek Activity assets mapped uniquely across all 25 catalogue treks (`src/data/trekCatalog.js`) | Existing verified repository media (`public/images/web/`) | Anthariksha Trekkers archive | Repository WebP archive | Verified local repository photography (`public/images/web/`) | Pre-existing WebP assets | Pre-existing | No |
 | Additional State Ledgers | `tamilNaduImages.js`, `keralaImages.js`, `maharashtraImages.js`, `andhraPradeshImages.js` | Wikimedia Commons API extmetadata-verified ledgers | Per-record creator (`extmetadata`) | `CC0` / `PD` / `CC BY` / `CC BY-SA` | Inline per-record `attribution_text` fields in state data modules | In state data modules | `2026-12-02`–`03` | No |
+
+## 3. Destination Explorer Photography (`public/images/destinations/explorer/`)
+
+The destination explorer and the two homepage explorer cards use a separate set of 46 Wikimedia Commons photographs (55 WebP files at 800 px, plus 1080–1600 px versions for large cards). None are AI-generated. Each photo's creator, licence, licence link, source page and alt text are recorded in `src/modules/destination_discovery/data/destinationPhotos.js` and credited on screen. The full per-asset table is in `docs/enterprise/DESTINATION_EXPLORER_AND_ADMIN_ACCESS_REPORT.md` §7.
+
+Two entries in §2A do not show the subject recorded for them, so the explorer does not use them:
+
+- `/images/destinations/kashmir.jpg` shows trout on river stones, not the Pahalgam valley.
+- `/images/destinations/meghalaya.jpg` shows the Nohkalikai Falls viewpoint signboard in fog; the falls are not visible.

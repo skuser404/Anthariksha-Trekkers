@@ -311,11 +311,20 @@ export function UnifiedCmsManagerView() {
   const faqs = useTable('faqs', { order: 'display_order' });
   const destinations = useTable('destinations', { order: 'display_order' });
   const banners = useTable('promotional_banners', { order: 'display_order' });
+  const treksList = useTable('treks', { select: 'id, name', order: 'name' });
 
   const [settingsForm, setSettingsForm] = useState(DEFAULT_SITE_SETTINGS);
-  const [newFaq, setNewFaq] = useState({ category: 'Logistics & Pickups', question: '', answer: '' });
-  const [newBanner, setNewBanner] = useState({ title: '', kicker: 'Campaign', body: '', cta_url: '/offers', tone: 'forest' });
-  const [newDest, setNewDest] = useState({ id: '', slug: '', name: '', region: 'Karnataka', scope: 'domestic', short_description: '' });
+  const [editingFaqId, setEditingFaqId] = useState(null);
+  const [newFaq, setNewFaq] = useState({ category: 'Logistics & Pickups', trek_id: '', destination_id: '', question: '', answer: '', publication_status: 'published' });
+  const [faqSearch, setFaqSearch] = useState('');
+  const [editingBannerId, setEditingBannerId] = useState(null);
+  const [newBanner, setNewBanner] = useState({ title: '', kicker: 'Campaign', body: '', cta_url: '/offers', tone: 'forest', is_active: true });
+  const [editingDestId, setEditingDestId] = useState(null);
+  const [newDest, setNewDest] = useState({
+    id: '', slug: '', name: '', state_name: '', country_code: 'in', region: 'Karnataka',
+    scope: 'domestic', short_description: '', best_season: '', seo_title: '', seo_description: '',
+    publication_status: 'published'
+  });
 
   useEffect(() => {
     if (site.rows[0]) setSettingsForm({ ...DEFAULT_SITE_SETTINGS, ...site.rows[0] });
@@ -341,65 +350,134 @@ export function UnifiedCmsManagerView() {
     }
   }
 
-  async function createFaq(e) {
+  async function saveFaq(e) {
     e.preventDefault();
     if (!canMutate()) return toast('Read-only auditor cannot modify FAQs.', 'error');
-    if (!newFaq.question.trim() || !newFaq.answer.trim()) return toast('Question & answer required.', 'error');
+    const q = newFaq.question.trim();
+    const a = newFaq.answer.trim();
+    if (!q || !a) return toast('Question & answer required.', 'error');
+    const dup = faqs.rows.find(
+      (f) => f.id !== editingFaqId
+        && String(f.question || '').trim().toLowerCase() === q.toLowerCase()
+        && String(f.trek_id || '') === String(newFaq.trek_id || '')
+    );
+    if (dup) return toast('Duplicate FAQ question already exists for this scope.', 'error');
     try {
-      await platformClient.repository.insert('faqs', {
-        slug: `faq-${Date.now()}`,
+      const payload = {
         category: newFaq.category,
-        question: newFaq.question.trim(),
-        answer: newFaq.answer.trim(),
-        publication_status: 'published'
-      });
-      setNewFaq({ category: 'Logistics & Pickups', question: '', answer: '' });
-      toast('FAQ published.');
+        trek_id: newFaq.trek_id || null,
+        destination_id: newFaq.destination_id || null,
+        question: q,
+        answer: a,
+        publication_status: newFaq.publication_status || 'published'
+      };
+      if (editingFaqId) {
+        await platformClient.repository.update('faqs', editingFaqId, payload);
+        toast('FAQ updated.');
+      } else {
+        await platformClient.repository.insert('faqs', {
+          slug: `faq-${Date.now()}`,
+          ...payload
+        });
+        toast('FAQ saved.');
+      }
+      setEditingFaqId(null);
+      setNewFaq({ category: 'Logistics & Pickups', trek_id: '', destination_id: '', question: '', answer: '', publication_status: 'published' });
       faqs.reload();
     } catch (err) {
-      toast(err?.message || 'Stage 5 migration needed for faqs.', 'error');
+      toast(err?.message || 'Could not save FAQ.', 'error');
     }
   }
 
-  async function createBanner(e) {
+  async function toggleFaqPub(f) {
+    if (!canMutate()) return toast('Read-only role cannot edit FAQs.', 'error');
+    try {
+      const next = f.publication_status === 'published' ? 'draft' : 'published';
+      await platformClient.repository.update('faqs', f.id, { publication_status: next });
+      toast(`FAQ ${next === 'published' ? 'published' : 'moved to draft'}.`);
+      faqs.reload();
+    } catch (err) {
+      toast(err?.message || 'Could not update FAQ status.', 'error');
+    }
+  }
+
+  async function deleteFaq(f) {
+    if (!canMutate()) return toast('Read-only role cannot delete FAQs.', 'error');
+    if (!window.confirm(`Delete FAQ "${f.question}"?`)) return;
+    try {
+      await platformClient.repository.remove('faqs', f.id);
+      toast('FAQ deleted.');
+      faqs.reload();
+    } catch (err) {
+      toast(err?.message || 'Could not delete FAQ.', 'error');
+    }
+  }
+
+  async function saveBanner(e) {
     e.preventDefault();
-    if (!canMutate()) return toast('Read-only auditor cannot create banners.', 'error');
+    if (!canMutate()) return toast('Read-only auditor cannot modify banners.', 'error');
     if (!newBanner.title.trim()) return toast('Banner title required.', 'error');
     try {
-      await platformClient.repository.insert('promotional_banners', {
-        slug: `promo-${Date.now()}`,
-        ...newBanner,
-        publication_status: 'published',
-        is_active: true
-      });
-      setNewBanner({ title: '', kicker: 'Campaign', body: '', cta_url: '/offers', tone: 'forest' });
-      toast('Promotional banner added.');
+      if (editingBannerId) {
+        await platformClient.repository.update('promotional_banners', editingBannerId, {
+          ...newBanner
+        });
+        toast('Promotional banner updated.');
+      } else {
+        await platformClient.repository.insert('promotional_banners', {
+          slug: `promo-${Date.now()}`,
+          ...newBanner,
+          publication_status: 'published',
+          is_active: true
+        });
+        toast('Promotional banner added.');
+      }
+      setEditingBannerId(null);
+      setNewBanner({ title: '', kicker: 'Campaign', body: '', cta_url: '/offers', tone: 'forest', is_active: true });
       banners.reload();
     } catch (err) {
-      toast(err?.message || 'Stage 5 migration needed for promotional_banners.', 'error');
+      toast(err?.message || 'Could not save banner.', 'error');
     }
   }
 
-  async function createDestination(e) {
+  async function saveDestination(e) {
     e.preventDefault();
-    if (!canMutate()) return toast('Read-only auditor cannot create destinations.', 'error');
+    if (!canMutate()) return toast('Read-only auditor cannot modify destinations.', 'error');
     if (!newDest.name.trim()) return toast('Destination name required.', 'error');
     const slug = (newDest.slug || newDest.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     try {
-      await platformClient.repository.insert('destinations', {
-        id: newDest.id.trim() || slug,
+      const payload = {
         slug,
         name: newDest.name.trim(),
-        region: newDest.region.trim(),
+        state_name: newDest.state_name.trim() || null,
+        country_code: (newDest.country_code || 'in').trim().toLowerCase(),
+        region: newDest.region.trim() || null,
         scope: newDest.scope,
-        short_description: newDest.short_description.trim(),
+        short_description: newDest.short_description.trim() || null,
+        best_season: newDest.best_season.trim() || null,
+        seo_title: newDest.seo_title.trim() || null,
+        seo_description: newDest.seo_description.trim() || null,
+        publication_status: newDest.publication_status || 'published'
+      };
+      if (editingDestId) {
+        await platformClient.repository.update('destinations', editingDestId, payload);
+        toast('Destination updated.');
+      } else {
+        await platformClient.repository.insert('destinations', {
+          id: newDest.id.trim() || slug,
+          ...payload
+        });
+        toast('Destination created.');
+      }
+      setEditingDestId(null);
+      setNewDest({
+        id: '', slug: '', name: '', state_name: '', country_code: 'in', region: 'Karnataka',
+        scope: 'domestic', short_description: '', best_season: '', seo_title: '', seo_description: '',
         publication_status: 'published'
       });
-      setNewDest({ id: '', slug: '', name: '', region: 'Karnataka', scope: 'domestic', short_description: '' });
-      toast('Destination created.');
       destinations.reload();
     } catch (err) {
-      toast(err?.message || 'Stage 5 migration needed for destinations.', 'error');
+      toast(err?.message || 'Could not save destination.', 'error');
     }
   }
 
@@ -447,19 +525,67 @@ export function UnifiedCmsManagerView() {
 
       {tab === 'faqs' && (
         <div className="grid lg:grid-cols-12 gap-6">
-          <form onSubmit={createFaq} className="lg:col-span-5 rounded-2xl border border-cream/10 bg-cream/[0.03] p-5 space-y-3">
-            <h3 className="text-sm font-semibold text-cream flex items-center gap-2"><Plus size={14} /> Add Public FAQ</h3>
-            <Field label="Category"><TextInput value={newFaq.category} onChange={(v) => setNewFaq({ ...newFaq, category: v })} /></Field>
+          <form onSubmit={saveFaq} className="lg:col-span-5 rounded-2xl border border-cream/10 bg-cream/[0.03] p-5 space-y-3 h-fit">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-cream flex items-center gap-2"><Plus size={14} /> {editingFaqId ? 'Edit FAQ' : 'Add Public FAQ'}</h3>
+              {editingFaqId && (
+                <button type="button" onClick={() => { setEditingFaqId(null); setNewFaq({ category: 'Logistics & Pickups', trek_id: '', destination_id: '', question: '', answer: '', publication_status: 'published' }); }} className="text-xs text-cream/60 hover:text-cream">Cancel</button>
+              )}
+            </div>
+            <Field label="Category"><TextInput value={newFaq.category} onChange={(v) => setNewFaq({ ...newFaq, category: v })} placeholder="Booking / Safety / Pickups / Payments / Destination" /></Field>
+            <Field label="Linked Trek (optional)">
+              <select
+                value={newFaq.trek_id}
+                onChange={(e) => setNewFaq({ ...newFaq, trek_id: e.target.value })}
+                className="w-full rounded-xl bg-base/80 border border-cream/15 px-3 py-2 text-xs text-cream"
+              >
+                <option value="">General / All Treks</option>
+                {treksList.rows.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </Field>
+            <Field label="Linked Destination (optional)">
+              <select
+                value={newFaq.destination_id}
+                onChange={(e) => setNewFaq({ ...newFaq, destination_id: e.target.value })}
+                className="w-full rounded-xl bg-base/80 border border-cream/15 px-3 py-2 text-xs text-cream"
+              >
+                <option value="">None</option>
+                {destinations.rows.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+            </Field>
             <Field label="Question"><TextInput value={newFaq.question} onChange={(v) => setNewFaq({ ...newFaq, question: v })} /></Field>
             <Field label="Answer"><TextArea rows={3} value={newFaq.answer} onChange={(v) => setNewFaq({ ...newFaq, answer: v })} /></Field>
-            <Button type="submit">Publish FAQ</Button>
+            <Field label="Status">
+              <select
+                value={newFaq.publication_status}
+                onChange={(e) => setNewFaq({ ...newFaq, publication_status: e.target.value })}
+                className="w-full rounded-xl bg-base/80 border border-cream/15 px-3 py-2 text-xs text-cream"
+              >
+                <option value="published">Published (Live)</option>
+                <option value="draft">Draft (Needs Review)</option>
+              </select>
+            </Field>
+            <Button type="submit">{editingFaqId ? 'Save Changes' : 'Save FAQ'}</Button>
           </form>
           <div className="lg:col-span-7 space-y-3">
-            {faqs.rows.map((f) => (
-              <div key={f.id} className="rounded-xl border border-cream/10 bg-cream/[0.03] p-4">
-                <div className="text-[11px] uppercase tracking-wider text-ember">{f.category}</div>
+            <TextInput value={faqSearch} onChange={setFaqSearch} placeholder="Filter FAQs by question, category, or trek..." />
+            {faqs.rows
+              .filter((f) => !faqSearch.trim() || `${f.question} ${f.category} ${f.trek_id || ''}`.toLowerCase().includes(faqSearch.toLowerCase()))
+              .slice(0, 60)
+              .map((f) => (
+              <div key={f.id} className="rounded-xl border border-cream/10 bg-cream/[0.03] p-4 flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] uppercase tracking-wider text-ember">
+                    {f.category} {f.trek_id ? `· ${f.trek_id}` : ''} · <span className={f.publication_status === 'published' ? 'text-emerald-300' : 'text-amber-300'}>{f.publication_status}</span>
+                  </div>
+                  <div className="flex gap-2 text-xs">
+                    <button type="button" onClick={() => { setEditingFaqId(f.id); setNewFaq({ category: f.category || 'general', trek_id: f.trek_id || '', destination_id: f.destination_id || '', question: f.question, answer: f.answer, publication_status: f.publication_status || 'published' }); }} className="text-cream/80 hover:underline">Edit</button>
+                    <button type="button" onClick={() => toggleFaqPub(f)} className="text-sky-300 hover:underline">{f.publication_status === 'published' ? 'Unpublish' : 'Approve & Publish'}</button>
+                    <button type="button" onClick={() => deleteFaq(f)} className="text-rose-300 hover:underline">Delete</button>
+                  </div>
+                </div>
                 <div className="font-medium text-cream mt-0.5">{f.question}</div>
-                <p className="text-xs text-cream/65 mt-1">{f.answer}</p>
+                <p className="text-xs text-cream/65">{f.answer}</p>
               </div>
             ))}
           </div>
@@ -468,20 +594,31 @@ export function UnifiedCmsManagerView() {
 
       {tab === 'banners' && (
         <div className="grid lg:grid-cols-12 gap-6">
-          <form onSubmit={createBanner} className="lg:col-span-5 rounded-2xl border border-cream/10 bg-cream/[0.03] p-5 space-y-3">
-            <h3 className="text-sm font-semibold text-cream">New Promotional Banner</h3>
+          <form onSubmit={saveBanner} className="lg:col-span-5 rounded-2xl border border-cream/10 bg-cream/[0.03] p-5 space-y-3 h-fit">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-cream">{editingBannerId ? 'Edit Promotional Banner' : 'New Promotional Banner'}</h3>
+              {editingBannerId && (
+                <button type="button" onClick={() => { setEditingBannerId(null); setNewBanner({ title: '', kicker: 'Campaign', body: '', cta_url: '/offers', tone: 'forest', is_active: true }); }} className="text-xs text-cream/60 hover:text-cream">Cancel</button>
+              )}
+            </div>
             <Field label="Kicker"><TextInput value={newBanner.kicker} onChange={(v) => setNewBanner({ ...newBanner, kicker: v })} /></Field>
             <Field label="Title"><TextInput value={newBanner.title} onChange={(v) => setNewBanner({ ...newBanner, title: v })} /></Field>
             <Field label="Copy"><TextArea rows={2} value={newBanner.body} onChange={(v) => setNewBanner({ ...newBanner, body: v })} /></Field>
             <Field label="CTA URL"><TextInput value={newBanner.cta_url} onChange={(v) => setNewBanner({ ...newBanner, cta_url: v })} /></Field>
-            <Button type="submit">Add Campaign Banner</Button>
+            <Button type="submit">{editingBannerId ? 'Update Banner' : 'Add Campaign Banner'}</Button>
           </form>
           <div className="lg:col-span-7 space-y-3">
             {banners.rows.map((b) => (
-              <div key={b.id} className="rounded-xl border border-cream/10 bg-cream/[0.03] p-4">
-                <div className="text-xs text-ember">{b.kicker}</div>
-                <div className="font-semibold text-cream">{b.title}</div>
-                <div className="text-xs text-cream/70 mt-1">{b.body}</div>
+              <div key={b.id} className="rounded-xl border border-cream/10 bg-cream/[0.03] p-4 flex justify-between items-start gap-3">
+                <div>
+                  <div className="text-xs text-ember">{b.kicker} · {b.is_active ? 'Active' : 'Inactive'}</div>
+                  <div className="font-semibold text-cream">{b.title}</div>
+                  <div className="text-xs text-cream/70 mt-1">{b.body}</div>
+                </div>
+                <div className="flex gap-2 text-xs shrink-0">
+                  <button type="button" onClick={() => { setEditingBannerId(b.id); setNewBanner({ title: b.title || '', kicker: b.kicker || '', body: b.body || '', cta_url: b.cta_url || '/offers', tone: b.tone || 'forest', is_active: b.is_active !== false }); }} className="text-cream/80 hover:underline">Edit</button>
+                  <button type="button" onClick={async () => { await platformClient.repository.update('promotional_banners', b.id, { is_active: !b.is_active }); banners.reload(); }} className="text-sky-300 hover:underline">{b.is_active ? 'Pause' : 'Activate'}</button>
+                </div>
               </div>
             ))}
           </div>
@@ -490,19 +627,48 @@ export function UnifiedCmsManagerView() {
 
       {tab === 'destinations' && (
         <div className="grid lg:grid-cols-12 gap-6">
-          <form onSubmit={createDestination} className="lg:col-span-5 rounded-2xl border border-cream/10 bg-cream/[0.03] p-5 space-y-3">
-            <h3 className="text-sm font-semibold text-cream">Create CMS Destination</h3>
-            <Field label="Name"><TextInput value={newDest.name} onChange={(v) => setNewDest({ ...newDest, name: v })} /></Field>
-            <Field label="Region"><TextInput value={newDest.region} onChange={(v) => setNewDest({ ...newDest, region: v })} /></Field>
+          <form onSubmit={saveDestination} className="lg:col-span-5 rounded-2xl border border-cream/10 bg-cream/[0.03] p-5 space-y-3 h-fit">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-cream">{editingDestId ? 'Edit CMS Destination' : 'Create CMS Destination'}</h3>
+              {editingDestId && (
+                <button type="button" onClick={() => { setEditingDestId(null); setNewDest({ id: '', slug: '', name: '', state_name: '', country_code: 'in', region: 'Karnataka', scope: 'domestic', short_description: '', best_season: '', seo_title: '', seo_description: '', publication_status: 'published' }); }} className="text-xs text-cream/60 hover:text-cream">Cancel</button>
+              )}
+            </div>
+            <Field label="Name *"><TextInput value={newDest.name} onChange={(v) => setNewDest({ ...newDest, name: v })} /></Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="State / Province"><TextInput value={newDest.state_name} onChange={(v) => setNewDest({ ...newDest, state_name: v })} placeholder="Karnataka" /></Field>
+              <Field label="Country Code"><TextInput value={newDest.country_code} onChange={(v) => setNewDest({ ...newDest, country_code: v })} placeholder="in / np / bt" /></Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Geographic Region"><TextInput value={newDest.region} onChange={(v) => setNewDest({ ...newDest, region: v })} /></Field>
+              <Field label="Best Season"><TextInput value={newDest.best_season} onChange={(v) => setNewDest({ ...newDest, best_season: v })} placeholder="Oct–Feb" /></Field>
+            </div>
             <Field label="Short Description"><TextArea rows={2} value={newDest.short_description} onChange={(v) => setNewDest({ ...newDest, short_description: v })} /></Field>
-            <Button type="submit">Save Destination</Button>
+            <Field label="SEO Title"><TextInput value={newDest.seo_title} onChange={(v) => setNewDest({ ...newDest, seo_title: v })} /></Field>
+            <Field label="Publication Status">
+              <select
+                value={newDest.publication_status}
+                onChange={(e) => setNewDest({ ...newDest, publication_status: e.target.value })}
+                className="w-full rounded-xl bg-base/80 border border-cream/15 px-3 py-2 text-xs text-cream"
+              >
+                <option value="published">Published</option>
+                <option value="draft">Draft</option>
+                <option value="archived">Archived</option>
+              </select>
+            </Field>
+            <Button type="submit">{editingDestId ? 'Update Destination' : 'Save Destination'}</Button>
           </form>
           <div className="lg:col-span-7 space-y-3">
-            {destinations.rows.map((d) => (
-              <div key={d.id} className="rounded-xl border border-cream/10 bg-cream/[0.03] p-4 flex justify-between gap-3">
+            {destinations.rows.slice(0, 80).map((d) => (
+              <div key={d.id} className="rounded-xl border border-cream/10 bg-cream/[0.03] p-4 flex justify-between items-start gap-3">
                 <div>
                   <div className="font-semibold text-cream">{d.name}</div>
-                  <div className="text-xs text-cream/60">{d.region} · {d.scope} · {d.publication_status}</div>
+                  <div className="text-xs text-cream/60">{[d.state_name || d.region, d.country_code?.toUpperCase(), d.scope, d.publication_status].filter(Boolean).join(' · ')}</div>
+                  {d.short_description && <div className="text-xs text-cream/50 mt-1 line-clamp-2">{d.short_description}</div>}
+                </div>
+                <div className="flex gap-2 text-xs shrink-0">
+                  <button type="button" onClick={() => { setEditingDestId(d.id); setNewDest({ id: d.id, slug: d.slug || '', name: d.name || '', state_name: d.state_name || '', country_code: d.country_code || 'in', region: d.region || '', scope: d.scope || 'domestic', short_description: d.short_description || '', best_season: d.best_season || '', seo_title: d.seo_title || '', seo_description: d.seo_description || '', publication_status: d.publication_status || 'published' }); }} className="text-cream/80 hover:underline">Edit</button>
+                  <button type="button" onClick={async () => { await platformClient.repository.update('destinations', d.id, { publication_status: d.publication_status === 'published' ? 'draft' : 'published' }); destinations.reload(); }} className="text-sky-300 hover:underline">{d.publication_status === 'published' ? 'Disable' : 'Enable'}</button>
                 </div>
               </div>
             ))}

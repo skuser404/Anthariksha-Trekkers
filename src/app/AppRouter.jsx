@@ -6,12 +6,14 @@ import { Loader2, AlertTriangle, Phone, MessageCircle, RefreshCw } from 'lucide-
 import AnnouncementBanner from '../components/AnnouncementBanner.jsx';
 import ContactUsFloat from '../components/ContactUsFloat.jsx';
 import BookingModal from '../components/BookingModal.jsx';
+import CampaignPopup from '../components/CampaignPopup.jsx';
 import CustomerAuthModal from '../components/CustomerAuthModal.jsx';
 import { ThemeAtmosphereOverlay } from '../modules/themes/ThemeDecorations.jsx';
 import { useSiteTheme } from '../lib/theme.js';
 import CookieConsent from '../components/CookieConsent.jsx';
 import MainHeader from '../modules/design_team/header/MainHeader.jsx';
 import MainFooter from '../modules/design_team/footer/MainFooter.jsx';
+import MobileBottomNav from '../modules/design_team/navigation/MobileBottomNav.jsx';
 import { CONTACT } from '../modules/design_team/header/navConfig.js';
 import { ThemeProvider } from '../lib/theme.js';
 import { CmsProvider } from '../lib/cms.js';
@@ -19,6 +21,7 @@ import { CatalogProvider } from '../lib/catalog.js';
 import { useSession } from '../lib/auth.js';
 import ScrollManager from './ScrollManager.jsx';
 import SeoManager from './SeoManager.jsx';
+import AuthReturnForwarder from './AuthReturnForwarder.jsx';
 import HomePage from '../modules/design_team/pages/HomePage.jsx';
 
 // Inner pages are code-split; the homepage ships in the main bundle.
@@ -27,6 +30,8 @@ const ExperiencesPage = lazy(() => import('../modules/design_team/pages/Experien
 const DestinationsPage = lazy(() => import('../modules/destination_discovery/pages/DestinationsRoutePage.jsx'));
 const ExplorePage = lazy(() => import('../modules/design_team/pages/ExplorePage.jsx'));
 const OffersPage = lazy(() => import('../modules/design_team/pages/OffersPage.jsx'));
+const GokarnaNewYearPage = lazy(() => import('../modules/design_team/pages/GokarnaNewYearPage.jsx'));
+const CertificateVerifyPage = lazy(() => import('../modules/design_team/pages/CertificateVerifyPage.jsx'));
 const AboutPage = lazy(() => import('../modules/design_team/pages/InfoPages.jsx').then((m) => ({ default: m.AboutPage })));
 const ContactPage = lazy(() => import('../modules/design_team/pages/InfoPages.jsx').then((m) => ({ default: m.ContactPage })));
 const WishlistPage = lazy(() => import('../modules/design_team/pages/AccountPages.jsx').then((m) => ({ default: m.WishlistPage })));
@@ -40,9 +45,11 @@ const FaqPage = lazy(() => import('../modules/design_team/pages/PublicCmsPages.j
 const GalleryPage = lazy(() => import('../modules/design_team/pages/PublicCmsPages.jsx').then((m) => ({ default: m.GalleryPage })));
 const PricingPage = lazy(() => import('../modules/design_team/pages/PublicCmsPages.jsx').then((m) => ({ default: m.PricingPage })));
 const PackagesPage = lazy(() => import('../modules/design_team/pages/PublicCmsPages.jsx').then((m) => ({ default: m.PackagesPage })));
+const HomestaysPage = lazy(() => import('../modules/design_team/pages/HomestaysPage.jsx'));
 const PrivacyPolicyPage = lazy(() => import('../modules/legal/LegalPages.jsx').then((m) => ({ default: m.PrivacyPolicyPage })));
 const TermsConditionsPage = lazy(() => import('../modules/legal/LegalPages.jsx').then((m) => ({ default: m.TermsConditionsPage })));
 const RefundPolicyPage = lazy(() => import('../modules/legal/LegalPages.jsx').then((m) => ({ default: m.RefundPolicyPage })));
+const BookingPolicyPage = lazy(() => import('../modules/legal/LegalPages.jsx').then((m) => ({ default: m.BookingPolicyPage })));
 const CookiePolicyPage = lazy(() => import('../modules/legal/LegalPages.jsx').then((m) => ({ default: m.CookiePolicyPage })));
 const DataProtectionPage = lazy(() => import('../modules/legal/LegalPages.jsx').then((m) => ({ default: m.DataProtectionPage })));
 const SubprocessorsPage = lazy(() => import('../modules/legal/LegalPages.jsx').then((m) => ({ default: m.SubprocessorsPage })));
@@ -117,7 +124,7 @@ function PublicLayout() {
   const { currentTheme } = useSiteTheme();
   return (
     <div className="relative min-h-screen bg-mist-50 text-charcoal [color-scheme:light]">
-      <ThemeAtmosphereOverlay effect={currentTheme?.experience?.animationEffect} />
+      <ThemeAtmosphereOverlay effect={currentTheme?.experience?.animationEffect} themeSlug={currentTheme?.slug} />
       <AnnouncementBanner />
       <MainHeader />
       <main id="main" tabIndex={-1} className="outline-none">
@@ -131,8 +138,10 @@ function PublicLayout() {
         </PublicErrorBoundary>
       </main>
       <MainFooter />
+      <MobileBottomNav />
       <ContactUsFloat />
       <BookingModal />
+      <CampaignPopup />
       <CustomerAuthModal />
       <CookieConsent />
     </div>
@@ -147,6 +156,7 @@ export default function AppRouter() {
         <ThemeProvider>
           <CmsProvider>
             <CatalogProvider>
+            <AuthReturnForwarder />
             <ScrollManager />
             <SeoManager />
             <Routes>
@@ -174,11 +184,15 @@ export default function AppRouter() {
                 <Route path="andhra-pradesh/itineraries" element={<StateItinerariesPage stateCode="AP" />} />
                 <Route path="andhra-pradesh/itineraries/:slug" element={<StateItineraryDetailPage stateCode="AP" />} />
                 <Route path="packages" element={<PackagesPage />} />
+                <Route path="homestays" element={<HomestaysPage />} />
                 <Route path="pricing" element={<PricingPage />} />
                 <Route path="gallery" element={<GalleryPage />} />
                 <Route path="faq" element={<FaqPage />} />
                 <Route path="explore" element={<ExplorePage />} />
                 <Route path="offers" element={<OffersPage />} />
+                <Route path="new-year-gokarna-2027" element={<GokarnaNewYearPage />} />
+                <Route path="verify-certificate" element={<CertificateVerifyPage />} />
+                <Route path="campaigns/gokarna-new-year-2027" element={<Navigate to="/new-year-gokarna-2027" replace />} />
                 <Route path="about" element={<AboutPage />} />
                 <Route path="contact" element={<ContactPage />} />
                 <Route path="wishlist" element={<WishlistPage />} />
@@ -188,6 +202,7 @@ export default function AppRouter() {
                 <Route path="privacy-policy" element={<PrivacyPolicyPage />} />
                 <Route path="terms-and-conditions" element={<TermsConditionsPage />} />
                 <Route path="cancellation-refund-policy" element={<RefundPolicyPage />} />
+                <Route path="booking-policy" element={<BookingPolicyPage />} />
                 <Route path="refund-policy" element={<Navigate to="/cancellation-refund-policy" replace />} />
                 <Route path="cookie-policy" element={<CookiePolicyPage />} />
                 <Route path="data-protection" element={<DataProtectionPage />} />

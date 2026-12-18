@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { platformClient } from '../../services/platform/platformClient.js';
 
-// ----- shared toast (success / error messages) -----
+// ----- shared toast (success / warning / error messages) -----
 let toastListeners = [];
 export function toast(message, kind = 'success') {
   toastListeners.forEach((fn) => fn({ id: Date.now() + Math.random(), message, kind }));
@@ -14,7 +14,8 @@ export function ToastHost() {
   useEffect(() => {
     const fn = (t) => {
       setItems((arr) => [...arr, t]);
-      setTimeout(() => setItems((arr) => arr.filter((i) => i.id !== t.id)), 2600);
+      // Warnings and errors explain what to do next, so they stay readable for longer.
+      setTimeout(() => setItems((arr) => arr.filter((i) => i.id !== t.id)), t.kind === 'success' ? 2600 : 7000);
     };
     toastListeners.push(fn);
     return () => { toastListeners = toastListeners.filter((l) => l !== fn); };
@@ -32,10 +33,12 @@ export function ToastHost() {
             className={`pointer-events-auto flex items-center gap-3 px-5 py-3 rounded-full backdrop-blur-xl border shadow-2xl text-sm ${
               t.kind === 'error'
                 ? 'bg-ember/15 border-ember/40 text-cream'
-                : 'bg-moss/15 border-moss/40 text-cream'
+                : t.kind === 'warning'
+                  ? 'bg-amber-500/15 border-amber-400/40 text-cream'
+                  : 'bg-moss/15 border-moss/40 text-cream'
             }`}
           >
-            {t.kind === 'error' ? <AlertCircle size={16} /> : <CheckCircle2 size={16} />}
+            {t.kind === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
             {t.message}
           </motion.div>
         ))}

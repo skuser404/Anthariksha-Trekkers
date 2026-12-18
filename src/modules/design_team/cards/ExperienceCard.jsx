@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Heart, MapPin, Clock, Route, Star, CalendarDays, ArrowRight } from 'lucide-react';
 import DriveImage from '../../../components/DriveImage.jsx';
-import { computeDisplayPricing, formatPaise } from '../../../lib/pricing.js';
+import { computeDisplayPricing, formatMoney, formatPaise } from '../../../lib/pricing.js';
 import { DIFFICULTY } from '../../../lib/catalog.js';
 import { useWishlist } from '../../../lib/wishlist.js';
 import { useSiteTheme } from '../../../lib/theme.js';
@@ -38,7 +38,14 @@ export default function ExperienceCard({ exp, index = 0 }) {
   const isFestivalActive = Boolean(currentTheme?.slug && currentTheme.slug !== 'forest-standard');
   const saved = has(exp.slug);
   const href = `/experiences/${exp.slug}`;
-  const priceView = exp.pricing || computeDisplayPricing({ priceInr: exp.price, offerPriceInr: exp.offerPrice });
+  const priceView = exp.pricing || computeDisplayPricing({ priceInr: exp.price, offerPriceInr: exp.offerPrice, pricingTier: exp.pricingTier, trekRow: exp.raw || exp });
+  const fmtAmount = (paise) => {
+    if (paise == null) return '';
+    if (!priceView.currency || priceView.currency === 'INR') return formatPaise(paise);
+    return formatMoney(Math.round(paise / 100), priceView.currency);
+  };
+  const isClosed = priceView.availabilityStatus === 'closed';
+  const isComingSoon = priceView.availabilityStatus === 'coming_soon';
 
   return (
     <motion.article
@@ -47,7 +54,7 @@ export default function ExperienceCard({ exp, index = 0 }) {
       viewport={{ once: true, margin: '-40px' }}
       transition={{ duration: 0.55, ease: [0.2, 0.8, 0.2, 1], delay: (index % 4) * 0.06 }}
       data-card-theme={currentTheme?.slug || 'forest-standard'}
-      className="group relative h-full flex flex-col rounded-card bg-white border border-line overflow-hidden shadow-card hover:shadow-lift hover:-translate-y-1 transition-[transform,box-shadow] duration-base"
+      className="glass-card group relative h-full flex flex-col rounded-card overflow-hidden hover:shadow-lift hover:-translate-y-1 transition-[transform,box-shadow] duration-base"
     >
       {isFestivalActive && (
         <div
@@ -65,11 +72,14 @@ export default function ExperienceCard({ exp, index = 0 }) {
         <div className="absolute inset-0 bg-gradient-to-t from-forest-950/45 via-transparent to-transparent" aria-hidden />
         <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
           {exp.difficulty && <DifficultyBadge level={exp.difficulty} label={exp.difficultyLabel} />}
-          {exp.offerPrice != null && (
+          {!isClosed && !isComingSoon && exp.offerPrice != null && (
             <span className="inline-flex items-center rounded-full bg-forest-900 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-white">Offer</span>
           )}
-          {!exp.isOpen && (
+          {isClosed && (
             <span className="inline-flex items-center rounded-full bg-charcoal/85 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-white">Closed</span>
+          )}
+          {isComingSoon && (
+            <span className="inline-flex items-center rounded-full bg-amber-900/90 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-amber-50">Coming Soon</span>
           )}
         </div>
         <button
@@ -118,17 +128,37 @@ export default function ExperienceCard({ exp, index = 0 }) {
 
         <div className="mt-auto pt-4 flex items-end justify-between gap-3">
           <div>
-            {priceView.hasPrice ? (
+            {isClosed ? (
+              <>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted whitespace-nowrap">Availability</div>
+                <div className="text-[14px] font-bold text-charcoal">Bookings Closed</div>
+                <div className="text-[11px] text-muted">Currently unavailable</div>
+              </>
+            ) : isComingSoon ? (
+              priceView.hasPrice ? (
+                <>
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-amber-800 whitespace-nowrap">Coming Soon · Est.</div>
+                  <div className="text-[18px] font-extrabold text-forest-900">{fmtAmount(priceView.sellingPaise)}</div>
+                  <div className="text-[11px] text-muted">{priceView.unitLabel || 'per person'}</div>
+                </>
+              ) : (
+                <>
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-amber-800 whitespace-nowrap">Upcoming</div>
+                  <div className="text-[14px] font-bold text-forest-900">Coming Soon</div>
+                  <div className="text-[11px] text-muted">Price &amp; dates TBA</div>
+                </>
+              )
+            ) : priceView.hasPrice ? (
               <>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted whitespace-nowrap">Starts from</div>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-[19px] font-extrabold text-forest-900">{formatPaise(priceView.sellingPaise)}</span>
-                  {priceView.hasDiscount && <span className="text-[12.5px] text-muted line-through">{formatPaise(priceView.originalPaise)}</span>}
+                  <span className="text-[19px] font-extrabold text-forest-900">{fmtAmount(priceView.sellingPaise)}</span>
+                  {priceView.hasDiscount && <span className="text-[12.5px] text-muted line-through">{fmtAmount(priceView.originalPaise)}</span>}
                 </div>
-                <div className="text-[11px] text-muted">per person</div>
+                <div className="text-[11px] text-muted">{priceView.unitLabel || 'per person'}</div>
               </>
             ) : (
-              <div className="text-[13px] font-semibold text-muted">Price on request</div>
+              <div className="text-[13px] font-semibold text-muted">Coming Soon</div>
             )}
           </div>
           {/* A real link to the same href as the title/image. It sits above the

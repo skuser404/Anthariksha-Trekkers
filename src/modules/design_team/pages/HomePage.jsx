@@ -3,6 +3,10 @@ import { useSearchParams } from 'react-router-dom';
 import ExperienceHero from '../../themes/ThemeHeroLayouts.jsx';
 import ExperienceCampaignBand from '../../themes/ExperienceCampaignBand.jsx';
 import { FestivalCategoryCards, FestivalStateBand } from '../../themes/FestivalHomeSections.jsx';
+import MobileHomeDiscovery from '../home/MobileHomeDiscovery.jsx';
+import TrendingSeasonalTreks from '../home/TrendingSeasonalTreks.jsx';
+import NewYear2027CampaignSection from '../home/NewYear2027CampaignSection.jsx';
+import GokarnaNewYearCampaignBanner from '../home/GokarnaNewYearCampaignBanner.jsx';
 import {
   TrendingDestinations, PopularTreks, WeekendGetaways, AdventureActivities, SightseeingDestinations,
   FeaturedHomestays, InternationalAdventures, SpecialOffers, CustomerReviews, TravelGuides, HomepageFaqs, Newsletter
@@ -16,7 +20,7 @@ import { EXPLORER_SECTION_KEY, placeExplorerSection } from '../../../lib/themeCa
 import { usePageTitle } from '../../../app/usePageTitle.js';
 
 const DEFAULT_HOME_KEYS = [
-  'hero', 'destination_explorer', 'trending', 'popular', 'weekend', 'activities', 'sightseeing',
+  'hero', 'destination_explorer', 'trending', 'ny27_treks', 'gokarna_ny27', 'trending_seasonal', 'popular', 'weekend', 'activities', 'sightseeing',
   'homestays', 'international', 'offers', 'reviews', 'guides', 'faqs', 'newsletter'
 ];
 
@@ -27,6 +31,28 @@ function withExplorerSection(ordered) {
   const at = placeExplorerSection(ordered.map((s) => s.key)).indexOf(EXPLORER_SECTION_KEY);
   const out = [...ordered];
   out.splice(at, 0, { key: EXPLORER_SECTION_KEY, visible: true });
+  return out;
+}
+
+function withSeasonalSpotlightSections(ordered, hiddenSet = new Set()) {
+  const out = [...ordered];
+  const insertBeforeKey = (key, targetKey) => {
+    if (out.some((s) => s.key === key)) return;
+    const idx = out.findIndex((s) => s.key === targetKey);
+    const entry = { key, visible: !hiddenSet.has(key) };
+    if (idx >= 0) out.splice(idx, 0, entry);
+    else out.push(entry);
+  };
+  const anchor = out.some((s) => s.key === 'popular') ? 'popular' : out.some((s) => s.key === 'trending') ? 'trending' : null;
+  if (anchor) {
+    insertBeforeKey('ny27_treks', anchor);
+    insertBeforeKey('gokarna_ny27', anchor);
+    insertBeforeKey('trending_seasonal', anchor);
+  } else {
+    insertBeforeKey('ny27_treks', 'newsletter');
+    insertBeforeKey('gokarna_ny27', 'newsletter');
+    insertBeforeKey('trending_seasonal', 'newsletter');
+  }
   return out;
 }
 
@@ -57,11 +83,13 @@ export default function HomePage() {
         seen.add(k);
         ordered.push({ key: k, visible: !hiddenByTheme.has(k) });
       }
+      const withExp = withExplorerSection(ordered);
       const placed = withExplorerSection(ordered);
+      const result = withSeasonalSpotlightSections(withExp || placed, hiddenByTheme);
       for (const k of DEFAULT_HOME_KEYS) {
-        if (!placed.some((s) => s.key === k)) placed.push({ key: k, visible: !hiddenByTheme.has(k) });
+        if (!result.some((s) => s.key === k)) result.push({ key: k, visible: !hiddenByTheme.has(k) });
       }
-      return placed;
+      return result;
     }
 
     const cmsSections = Array.isArray(homeConfig?.sections) ? homeConfig.sections : null;
@@ -76,19 +104,33 @@ export default function HomePage() {
       ordered.push({ key: sec.key, visible: sec.visible !== false, layout: sec.layout });
     }
     const placed = withExplorerSection(ordered);
+    const result = withSeasonalSpotlightSections(placed);
     for (const k of DEFAULT_HOME_KEYS) {
-      if (!placed.some((s) => s.key === k)) placed.push({ key: k, visible: true });
+      if (!result.some((s) => s.key === k)) result.push({ key: k, visible: true });
     }
-    return placed;
+    return result;
   }, [homeConfig, currentTheme]);
 
+  const gokarnaNyExperience = useMemo(
+    () => experiences.find((x) => x.slug === 'gokarna-beachside-new-year-2027' || x.id === 'gokarna-beachside-new-year-2027') || null,
+    [experiences]
+  );
+
   const sectionsMap = {
-    hero: <ExperienceHero key="hero" category={tab} onCategoryChange={onCategoryChange} />,
+    hero: (
+      <div key="hero">
+        <ExperienceHero category={tab} onCategoryChange={onCategoryChange} />
+        <MobileHomeDiscovery />
+      </div>
+    ),
     festival_campaign: <ExperienceCampaignBand key="festival_campaign" id="festival-campaign" />,
+    ny27_treks: <NewYear2027CampaignSection key="ny27_treks" experiences={experiences} />,
+    gokarna_ny27: <GokarnaNewYearCampaignBanner key="gokarna_ny27" experience={gokarnaNyExperience} homepageOnly />,
     destination_explorer: <DestinationExplorerCards key="destination_explorer" />,
     // Festival-only sections (render nothing unless a festival design is live)
     category_cards: <FestivalCategoryCards key="category_cards" />,
     state_band: <FestivalStateBand key="state_band" />,
+    trending_seasonal: <TrendingSeasonalTreks key="trending_seasonal" experiences={experiences} loading={loading} />,
     trending: <TrendingDestinations key="trending" experiences={experiences} />,
     popular: <PopularTreks key="popular" experiences={experiences} loading={loading} />,
     weekend: <WeekendGetaways key="weekend" experiences={experiences} loading={loading} />,

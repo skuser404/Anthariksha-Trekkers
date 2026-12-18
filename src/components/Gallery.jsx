@@ -4,6 +4,7 @@ import { X, ChevronLeft, ChevronRight, Play } from 'lucide-react';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
 import { toDriveImageURL, extractDriveId } from '../lib/drive.js';
 import { optimizedSrc } from '../lib/media.js';
+import { acquireScrollLock, registerOverlayLayer, restoreFocusSafely } from '../design/scrollLock.js';
 
 function toDriveVideoURL(url) {
   const id = extractDriveId(url);
@@ -222,9 +223,35 @@ function GalleryTile({ shot, index, onOpen }) {
 function Lightbox({ shots, index, onClose, onPrev, onNext }) {
   const s = shots[index];
   const isVideo = s.media_type === 'video';
+  const panelRef = useRef(null);
+  const closeBtnRef = useRef(null);
+  const live = useRef({ onClose, onPrev, onNext });
+  live.current = { onClose, onPrev, onNext };
+
+  useEffect(() => {
+    const prev = document.activeElement;
+    const releaseScroll = acquireScrollLock();
+    const unregisterLayer = registerOverlayLayer({
+      panelRef,
+      dismissible: true,
+      trapTab: true,
+      onEscape: () => live.current.onClose?.(),
+      onKeyDown: (e) => {
+        if (e.key === 'ArrowLeft') live.current.onPrev?.();
+        else if (e.key === 'ArrowRight') live.current.onNext?.();
+      }
+    });
+    requestAnimationFrame(() => closeBtnRef.current?.focus?.());
+    return () => {
+      unregisterLayer();
+      releaseScroll();
+      restoreFocusSafely(prev, panelRef.current);
+    };
+  }, []);
 
   return (
     <motion.div
+      ref={panelRef}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -232,11 +259,14 @@ function Lightbox({ shots, index, onClose, onPrev, onNext }) {
       className="fixed inset-0 z-[120] bg-forest-950/95"
       role="dialog"
       aria-modal="true"
+      aria-label={s.caption || 'Gallery media viewer'}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <button
+        ref={closeBtnRef}
         onClick={onClose}
         aria-label="Close gallery"
-        className="absolute top-5 right-5 h-12 w-12 rounded-full bg-white/10 text-white hover:bg-mountain-600 hover:text-white grid place-items-center transition-colors z-10"
+        className="absolute top-5 right-5 h-12 w-12 rounded-full bg-white/10 text-white hover:bg-mountain-600 hover:text-white grid place-items-center transition-colors z-10 outline-none focus-visible:ring-2 focus-visible:ring-white"
       >
         <X size={20} />
       </button>

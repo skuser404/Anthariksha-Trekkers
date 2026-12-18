@@ -110,11 +110,17 @@ await test('1. Branded Email Templates: all 29 auth, booking, payment, cancellat
 await test('2. Password Reset UX, Safe Redirect, Cooldown & Password-Changed Alert', () => {
   const acc = read('src/modules/design_team/pages/AccountPages.jsx');
   const cam = read('src/components/CustomerAuthModal.jsx');
+  // The reset form (page and booking modal) is the shared CustomerAuthPanel; expired-link
+  // handling is src/lib/authFlow.js parseAuthCallback.
+  const panel = read('src/components/auth/CustomerAuthPanel.jsx');
+  const flow = read('src/lib/authFlow.js');
   assert.match(acc, /triggerCustomerPasswordChangedNotification/);
-  assert.match(acc, /resetCooldownUntil/);
-  assert.match(acc, /otp_expired/);
-  assert.match(cam, /mode === 'forgot'/);
-  assert.match(cam, /Send Reset Password Link/);
+  assert.match(panel, /resetCooldownUntil = Date\.now\(\) \+ 60_000/);
+  assert.match(flow, /otp_expired/);
+  assert.match(acc, /parseAuthCallback\(location\.search, location\.hash\)/);
+  assert.match(cam, /<CustomerAuthPanel[\s>]/);
+  assert.match(panel, /mode === 'forgot'/);
+  assert.match(panel, /Send reset link/);
 });
 
 await test('3. Edge Email Dispatcher: bounded retry backoff, status lifecycle & Trek Lead Auth invite (zero passwords)', async () => {

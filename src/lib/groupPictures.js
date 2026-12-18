@@ -91,14 +91,43 @@ export async function validateGroupPictureFile(file) {
   return validateImageFile(file, { minWidth: GROUP_MIN_DIMENSION, minHeight: GROUP_MIN_DIMENSION });
 }
 
-export async function uploadGroupPicture({ file, trekId, batchId = null, trekDate = null, caption = '', description = '' }) {
+export async function createTrekBatch({ trekId, batchCode, startDate, endDate = null }) {
+  if (!trekId) throw new Error('Choose a trek for the batch.');
+  const code = String(batchCode || '').trim().toUpperCase();
+  if (!/^[A-Z0-9][A-Z0-9-]{2,31}$/.test(code)) {
+    throw new Error('Enter a valid batch number (e.g. AT-KUD-001 or AT-KYA-001).');
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(startDate || ''))) {
+    throw new Error('Select a valid start date.');
+  }
+  try {
+    return await platformClient.repository.rpc('admin_create_trek_batch', {
+      p_trek_id: trekId,
+      p_batch_code: code,
+      p_start_date: startDate,
+      p_end_date: endDate || startDate,
+    });
+  } catch (err) {
+    const msg = String(err?.message || '');
+    if (!/admin_create_trek_batch|PGRST202|could not find the function/i.test(msg)) throw err;
+    return platformClient.repository.insert('batches', {
+      trek_id: trekId,
+      start_date: startDate,
+      end_date: endDate || startDate,
+      date_label: code,
+      is_active: true,
+    });
+  }
+}
+
+export async function uploadGroupPicture({ file, trekId, batchId = null, trekDate = null, caption = '', description = '', isFeatured = false }) {
   if (!trekId) throw new Error('Choose the trek this picture belongs to.');
   const meta = await validateGroupPictureFile(file);
   const path = buildGroupPicturePath(trekId, meta.ext, trekDate);
 
   await platformClient.storage.uploadToPath(GROUP_BUCKET, path, file, meta.mime);
   try {
-    return await platformClient.repository.insert('trek_group_pictures', {
+    const baseRow = {
       trek_id: trekId,
       batch_id: batchId || null,
       trek_date: trekDate || null,
@@ -109,7 +138,17 @@ export async function uploadGroupPicture({ file, trekId, batchId = null, trekDat
       height: meta.height,
       caption: caption.trim().slice(0, 160) || null,
       description: description.trim().slice(0, 1000) || null
-    });
+    };
+    if (isFeatured) baseRow.is_featured = true;
+    try {
+      return await platformClient.repository.insert('trek_group_pictures', baseRow);
+    } catch (colErr) {
+      if (baseRow.is_featured && /is_featured|PGRST204|column/i.test(String(colErr?.message || ''))) {
+        const { is_featured: _drop, ...fallbackRow } = baseRow;
+        return await platformClient.repository.insert('trek_group_pictures', fallbackRow);
+      }
+      throw colErr;
+    }
   } catch (insertErr) {
     try {
       await platformClient.storage.removeObject(GROUP_BUCKET, path);
@@ -166,7 +205,7 @@ export async function deleteGroupPicture(row) {
 const EDITABLE = new Set([
   'caption', 'description', 'batch_id', 'trek_date', 'display_order',
   'moderation_status', 'moderation_reason', 'consent_status', 'consent_notes',
-  'share_with_participants', 'publication_status'
+  'share_with_participants', 'publication_status', 'is_featured'
 ]);
 
 export async function updateGroupPicture(id, patch) {

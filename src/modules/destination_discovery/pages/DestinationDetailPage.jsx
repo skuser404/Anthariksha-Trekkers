@@ -27,7 +27,15 @@ export default function DestinationDetailPage({ placeId }) {
     [detail, allRecords]
   );
 
-  usePageTitle(detail ? `${detail.place.name} — Destinations` : 'Destination not found');
+  usePageTitle(
+    detail ? `${detail.place.name} — Destinations` : 'Destination not found',
+    detail
+      ? {
+          description: `${detail.place.name} (${detail.typeLabel}) trekking & travel guide — trails, nearby stops, departures, and planning with Anthariksha Trekkers.`,
+          image: detail.heroImage || undefined
+        }
+      : null
+  );
 
   if (!detail) {
     return (

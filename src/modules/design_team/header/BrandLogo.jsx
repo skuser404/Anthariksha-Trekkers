@@ -19,7 +19,9 @@ export default function BrandLogo({ tone = 'dark', onClick, size = 'md' }) {
         alt=""
         width="44"
         height="44"
-        className={`${size === 'sm' ? 'h-9 w-9' : 'h-10 w-10 lg:h-11 lg:w-11'} rounded-full object-cover ring-1 ${onDark ? 'ring-white/25' : 'ring-forest-900/10'} transition-transform duration-slow group-hover:rotate-[6deg]`}
+        decoding="sync"
+        loading="eager"
+        className={`${size === 'sm' ? 'h-9 w-9' : 'h-10 w-10 lg:h-11 lg:w-11'} rounded-full object-cover ring-1 ${onDark ? 'bg-forest-950/60 ring-white/25' : 'bg-surface-green ring-forest-900/10'} transition-transform duration-slow group-hover:rotate-[6deg]`}
       />
       <span className="leading-none">
         <span className={`serif block text-[17px] lg:text-[19px] font-semibold tracking-tight ${onDark ? 'text-white' : 'text-forest-900'}`}>

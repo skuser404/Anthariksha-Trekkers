@@ -30,12 +30,18 @@ await test('SEC-01 Login return path: only same-site paths survive (open-redirec
 });
 
 await test('SEC-01 Login page, Google sign-in and password reset all use the shared same-site check', () => {
+  // Return paths go through resolveReturnPath (src/lib/authFlow.js), which is the shared
+  // safeInternalPath check plus "never back to /login or /register".
   const page = read('src/modules/design_team/pages/AccountPages.jsx');
-  assert.match(page, /const safeFrom = safeInternalPath\(rawFrom, '\/'\);/);
+  assert.match(page, /const from = resolveReturnPath\(nextQuery \|\| location\.state\?\.from, '\/'\);/);
   assert.ok(!/rawFrom\.startsWith\('\/'\)/.test(page), 'old prefix-only check removed');
+  const flow = read('src/lib/authFlow.js');
+  assert.match(flow, /const path = safeInternalPath\(raw, fallback\);/);
+  assert.match(flow, /const safe = next \? resolveReturnPath\(next, null\) : null;/, 'callback URLs only carry a checked next=');
   const auth = read('src/lib/auth.js');
-  assert.match(auth, /safeInternalPath\(redirectPath, '\/login'\)/);
-  assert.match(auth, /safeInternalPath\(returnPath, null\)/);
+  assert.match(auth, /redirectTo: authCallbackUrl\(window\.location\.origin, \{ next: redirectPath \}\)/, 'Google');
+  assert.match(auth, /emailRedirectTo: authCallbackUrl\(window\.location\.origin, \{ next: returnPath \}\)/, 'sign-up confirmation');
+  assert.match(auth, /safeInternalPath\(returnPath, null\)/, 'password reset');
 });
 
 await test('SEC-06 Lead-form errors never expose database text; rate limits get a clear message', () => {

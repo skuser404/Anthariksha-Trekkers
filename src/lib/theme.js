@@ -450,7 +450,7 @@ export function ThemeProvider({ children }) {
   return createElement(ThemeContext.Provider, { value }, children, bar);
 }
 
-const BAR_CLASS = 'fixed bottom-4 left-1/2 -translate-x-1/2 z-[120] max-w-[calc(100vw-24px)] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full bg-charcoal/95 backdrop-blur-sm border border-white/15 text-white text-[13px] px-4 py-2 shadow-lift';
+const BAR_CLASS = 'fixed bottom-[144px] md:bottom-4 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-max sm:max-w-[calc(100vw-32px)] z-[35] flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-2xl sm:rounded-full bg-charcoal/95 backdrop-blur-md border border-white/15 text-white text-[12px] sm:text-[13px] px-3.5 py-2 shadow-lift';
 
 function PreviewBar({ theme, onExit }) {
   return createElement(
@@ -481,11 +481,27 @@ export function useSiteTheme() {
 }
 
 /**
+ * Synchronizes the local cached theme state (`anth-theme-cache`) immediately
+ * after a Theme Studio query or live mutation so browser refreshes in the same
+ * session never flicker back to an older cached theme before the RPC returns.
+ */
+export function syncThemeStateCache(json, receivedAt = Date.now()) {
+  if (!json) return false;
+  const snap = serverThemeSnapshot(json, receivedAt);
+  if (!snap) return false;
+  writeCachedState(json, receivedAt);
+  return true;
+}
+
+/**
  * Ask the provider to fetch the live decision again (e.g. after a Theme Studio
  * change): in this tab and in the other open tabs of this browser. Visitors'
  * browsers pick the change up on their own (5-minute re-check, tab focus).
  */
 export function requestThemeRefresh() {
+  stateFunctionMissing = false;
+  sharedRequest = null;
+  sharedRequestAt = 0;
   try {
     window.dispatchEvent(new Event(THEME_REFRESH_EVENT));
   } catch {

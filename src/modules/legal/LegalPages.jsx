@@ -1026,3 +1026,46 @@ export function SubprocessorsPage() {
     </LegalDocumentLayout>
   );
 }
+
+// ── 7. Booking Policy (/booking-policy) ────────────────────────────────────
+export function BookingPolicyPage() {
+  const sections = [
+    { id: 'enquiry-model', title: 'Enquiry Request & Batch Confirmation' },
+    { id: 'pricing-coupons', title: 'Authoritative Pricing, Statuses & Coupons' },
+    { id: 'pickups-permits', title: 'Pickups, Permits & Participant Conduct' }
+  ];
+
+  return (
+    <LegalDocumentLayout
+      docKey="booking"
+      title="Booking Policy"
+      subtitle="How trip enquiries, authoritative pricing statuses, permits, and seat confirmations work on Anthariksha Trekkers."
+      version={POLICY_VERSIONS.terms}
+      sections={sections}
+    >
+      <SectionBlock id="enquiry-model" num={1} title="Enquiry Request & Batch Confirmation">
+        <InShort>submitting a booking request logs your preferred trip and headcount without charging online; coordinators verify slots and confirm departures officially.</InShort>
+        <Ul>
+          <li>All public requests create an authenticated booking enquiry tied to your account inside <Link to="/my-bookings" className={A}>My Bookings</Link>.</li>
+          <li>A booking request is confirmed only after seat availability, pickup coordination, and payment confirmation are recorded by our operations desk.</li>
+          <li>Adult participants (18+) must self-register; minor bookings require verified guardian consent recorded per our <Link to="/privacy-policy#children" className={A}>Privacy Policy</Link>.</li>
+        </Ul>
+      </SectionBlock>
+
+      <SectionBlock id="pricing-coupons" num={2} title="Authoritative Pricing, Statuses & Coupons">
+        <Ul>
+          <li>Trips display live authoritative statuses: <strong>Available</strong> (open for enquiry with listed tariff), <strong>Coming Soon</strong> (upcoming trips whose tariff may be optional), or <strong>Closed</strong> (new bookings paused).</li>
+          <li>Every coupon code and total estimate is recalculated and validated server-side before submission.</li>
+          <li>Cancellations, reschedules, and refunds follow the schedule published in our <Link to="/cancellation-refund-policy" className={A}>Cancellation &amp; Refund Policy</Link>.</li>
+        </Ul>
+      </SectionBlock>
+
+      <SectionBlock id="pickups-permits" num={3} title="Pickups, Permits & Participant Conduct">
+        <Ul>
+          <li>Final Bangalore pickup points and departure timings are communicated 4–6 hours prior to departure via verified coordinator channels.</li>
+          <li>Reserved forest routes require compliance with Forest Department permits, government photo ID verification, reusable lunchbox rules, and trek-specific <Link to="/explore#guidelines" className={A}>Safety Guidelines</Link>.</li>
+        </Ul>
+      </SectionBlock>
+    </LegalDocumentLayout>
+  );
+}

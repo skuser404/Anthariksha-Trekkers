@@ -104,7 +104,7 @@ export default function TrekReviews({ trekId, trekName }) {
         <>
           <ul className="mt-6 grid gap-4 sm:grid-cols-2">
             {rows.map((r) => (
-              <li key={r.id} className="rounded-card border border-line bg-white p-5">
+              <li key={r.id} className="glass-card rounded-card p-5">
                 <div className="flex items-center justify-between gap-2">
                   <StarDisplay value={r.rating} size={13} />
                   <span className="text-xs text-muted">{fmtMonth(r.review_date || r.created_at)}</span>

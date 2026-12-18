@@ -18,3 +18,15 @@ enabled = true
 
 [functions.admin-secure-ops]
 verify_jwt = true
+
+# Prepared, not deployed. The payment provider's webhook cannot send a Supabase JWT, so the gateway
+# verifies customer access tokens itself (auth.getUser) and webhooks by HMAC signature.
+# Online payments stay OFF until PAYMENTS_ENABLED and provider secrets are set (see the function README).
+[functions.payment-gateway]
+verify_jwt = false
+
+# Prepared, not deployed. Meta's webhook cannot send a Supabase JWT, so the function checks the
+# X-Hub-Signature-256 signature (webhook), the verify token (subscription check) and its own dispatch
+# token (outbox sender). Sending stays OFF until WHATSAPP_ENABLED and the secrets are set (see the README).
+[functions.whatsapp-messaging]
+verify_jwt = false

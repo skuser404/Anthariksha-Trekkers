@@ -42,7 +42,7 @@ export default function AdventureCategoryTabs({ active, onChange, idPrefix, tone
         role="tablist"
         aria-label="Adventure categories"
         onKeyDown={onKeyDown}
-        className="flex gap-1 lg:gap-2 overflow-x-auto scrollbar-none px-2 sm:px-3 lg:px-4 md:justify-center"
+        className="grid grid-cols-3 md:flex gap-1.5 md:gap-1 lg:gap-2 px-2 sm:px-3 lg:px-4 md:justify-center pb-2 md:pb-0"
       >
         {CATEGORIES.map((c) => {
           const selected = c.key === active;
@@ -58,12 +58,12 @@ export default function AdventureCategoryTabs({ active, onChange, idPrefix, tone
               aria-controls={`${idPrefix}-panel`}
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(c.key)}
-              className={`group relative snap-start shrink-0 flex flex-col items-center gap-1.5 min-w-[84px] md:min-w-0 lg:min-w-[104px] px-2.5 md:px-2 lg:px-3 pt-3 pb-3.5 rounded-field outline-none transition-colors duration-fast focus-visible:ring-4 focus-visible:ring-sky-500/30 ${
-                dark ? 'hover:bg-white/5' : 'hover:bg-mist-50'
-              }`}
+              className={`group relative flex flex-col items-center justify-center gap-1.5 min-w-0 md:min-w-[84px] lg:min-w-[104px] px-1.5 md:px-2 lg:px-3 pt-2.5 pb-3 md:pt-3 md:pb-3.5 rounded-field outline-none transition-colors duration-fast focus-visible:ring-4 focus-visible:ring-sky-500/30 ${
+                selected ? (dark ? 'bg-white/10 md:bg-transparent' : 'bg-surface-green/75 md:bg-transparent') : ''
+              } ${dark ? 'hover:bg-white/5' : 'hover:bg-mist-50'}`}
             >
               <span
-                className={`h-11 w-11 grid place-items-center rounded-full transition-colors duration-base ${
+                className={`h-10 w-10 md:h-11 md:w-11 grid place-items-center rounded-full transition-colors duration-base ${
                   selected
                     ? 'bg-forest-900 text-white shadow-[0_8px_18px_-8px_rgba(20,37,30,0.55)]'
                     : dark
@@ -71,10 +71,10 @@ export default function AdventureCategoryTabs({ active, onChange, idPrefix, tone
                       : 'bg-surface-green text-mountain-600 group-hover:bg-mountain-100'
                 }`}
               >
-                <Icon size={20} strokeWidth={1.9} aria-hidden />
+                <Icon size={19} strokeWidth={1.9} aria-hidden />
               </span>
               <span
-                className={`text-[11px] lg:text-[12px] font-bold tracking-[0.08em] lg:tracking-[0.12em] whitespace-nowrap transition-colors ${
+                className={`text-[10px] sm:text-[11px] lg:text-[12px] font-bold tracking-[0.06em] lg:tracking-[0.12em] whitespace-nowrap transition-colors ${
                   selected ? (dark ? 'text-white' : 'text-forest-900') : dark ? 'text-sand-100/75' : 'text-muted group-hover:text-forest-900'
                 }`}
               >
@@ -83,7 +83,7 @@ export default function AdventureCategoryTabs({ active, onChange, idPrefix, tone
               {selected && (
                 <motion.span
                   layoutId={`${idPrefix}-tab-underline`}
-                  className="absolute left-4 right-4 bottom-0 h-[3px] rounded-full bg-mountain-600"
+                  className="hidden md:block absolute left-4 right-4 bottom-0 h-[3px] rounded-full bg-mountain-600"
                   transition={{ type: 'spring', stiffness: 500, damping: 40 }}
                   aria-hidden
                 />

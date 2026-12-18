@@ -10,6 +10,7 @@ import ImageLightbox from '../../../components/ImageLightbox.jsx';
 import {
   fetchStateDestination,
   formatAttributionLine,
+  getLocalStateDestinationSync,
   getStateConfig,
   TOURISM_CATEGORY_MAP
 } from '../../../lib/stateTourism.js';
@@ -19,12 +20,16 @@ import StateEnquiryForm from '../components/StateEnquiryForm.jsx';
 export default function StateDestinationDetailPage({ stateCode = 'TN' }) {
   const cfg = getStateConfig(stateCode);
   const { slug } = useParams();
-  const [state, setState] = useState({ loading: true, destination: null, relatedItineraries: [], nearbyDestinations: [] });
+  const [state, setState] = useState(() => {
+    const local = getLocalStateDestinationSync(cfg.code, slug);
+    return { loading: !local.destination, ...local };
+  });
   const [lightboxIdx, setLightboxIdx] = useState(-1);
 
   useEffect(() => {
     let alive = true;
-    setState((p) => ({ ...p, loading: true }));
+    const local = getLocalStateDestinationSync(cfg.code, slug);
+    setState({ loading: !local.destination, ...local });
     fetchStateDestination(cfg.code, slug).then((res) => {
       if (alive) setState({ loading: false, ...res });
     });
@@ -32,7 +37,15 @@ export default function StateDestinationDetailPage({ stateCode = 'TN' }) {
   }, [cfg.code, slug]);
 
   const { loading, destination, relatedItineraries, nearbyDestinations } = state;
-  usePageTitle(destination ? `${destination.name}, ${destination.district} — ${cfg.name}` : `${cfg.name} Destination`);
+  usePageTitle(
+    destination ? `${destination.name}, ${destination.district} — ${cfg.name}` : `${cfg.name} Destination`,
+    destination
+      ? {
+          description: destination.short_summary || `${destination.name} in ${destination.district}, ${cfg.name} — travel guide, best season, access details & curated circuits.`,
+          image: destination.primary_image?.image_url || undefined
+        }
+      : null
+  );
 
   if (loading) {
     return (

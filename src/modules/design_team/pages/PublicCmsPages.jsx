@@ -195,35 +195,51 @@ export function PricingPage() {
                       </td>
                       <td className="p-4 text-muted whitespace-nowrap">{exp.durationLabel || '—'}</td>
                       <td className="p-4 font-bold text-forest-900 whitespace-nowrap">
-                        {pricing.hasPrice ? `${formatPaise(pricing.sellingPaise)} / person` : 'Price on request'}
-                        {pricing.weekendPaise != null && (
+                        {pricing.availabilityStatus === 'closed'
+                          ? 'Unavailable (Closed)'
+                          : pricing.hasPrice
+                            ? `${formatPaise(pricing.sellingPaise)} / ${pricing.priceUnit === 'per_group' ? 'group' : 'person'}`
+                            : 'Coming Soon'}
+                        {pricing.weekendPaise != null && pricing.availabilityStatus !== 'closed' && (
                           <div className="text-[11.5px] font-normal text-muted">
                             Weekend: {formatPaise(pricing.weekendPaise)}
                           </div>
                         )}
                       </td>
                       <td className="p-4 whitespace-nowrap">
-                        {pricing.hasDiscount ? (
+                        {pricing.hasDiscount && pricing.availabilityStatus !== 'closed' ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-mountain-100 px-2.5 py-0.5 text-[12px] font-bold text-forest-900">
                             <Tag size={12} aria-hidden /> Save {pricing.discountPercent}% (was {formatPaise(pricing.originalPaise)})
                           </span>
                         ) : (
-                          <span className="text-muted text-[13px]">Standard rate</span>
+                          <span className="text-muted text-[13px]">{pricing.availabilityStatus === 'coming_soon' ? 'TBA' : 'Standard rate'}</span>
                         )}
                       </td>
                       <td className="p-4 whitespace-nowrap">
-                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11.5px] font-bold ${exp.isOpen ? 'bg-success-50 text-success' : 'bg-mist-50 text-muted'}`}>
-                          {exp.isOpen ? 'Open' : 'On request'}
+                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11.5px] font-bold ${
+                          pricing.availabilityStatus === 'closed'
+                            ? 'bg-error-50 text-error'
+                            : pricing.availabilityStatus === 'coming_soon'
+                              ? 'bg-warning-50 text-warning-700'
+                              : 'bg-success-50 text-success'
+                        }`}>
+                          {pricing.statusLabel || (exp.isOpen ? 'Available' : 'Closed')}
                         </span>
                       </td>
                       <td className="p-4 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => openBooking({ id: exp.id || exp.slug, name: exp.title, price: exp.price, offerPrice: exp.offerPrice })}
-                          className="btn btn-primary btn-sm"
-                        >
-                          Book <ArrowRight size={13} aria-hidden />
-                        </button>
+                        {pricing.bookingAllowed ? (
+                          <button
+                            type="button"
+                            onClick={() => openBooking({ id: exp.id || exp.slug, name: exp.title, price: exp.price, offerPrice: exp.offerPrice, availabilityStatus: pricing.availabilityStatus, bookingAllowed: true })}
+                            className="btn btn-primary btn-sm"
+                          >
+                            Book <ArrowRight size={13} aria-hidden />
+                          </button>
+                        ) : (
+                          <button type="button" disabled className="btn btn-secondary btn-sm opacity-55 cursor-not-allowed">
+                            {pricing.availabilityStatus === 'closed' ? 'Closed' : 'Coming Soon'}
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}

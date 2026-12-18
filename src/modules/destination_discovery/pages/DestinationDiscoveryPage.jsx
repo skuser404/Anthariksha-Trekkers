@@ -149,7 +149,7 @@ export default function DestinationDiscoveryPage() {
         </div>
       </PageHero>
 
-      <section className="bg-mist-50 py-10 lg:py-14" aria-labelledby="discovery-heading">
+      <section className="overflow-x-clip bg-mist-50 py-10 lg:py-14" aria-labelledby="discovery-heading">
         <Container>
           {/* Demo dataset transparency banner */}
           {GEO_SOURCE.status === 'DEMO' && (

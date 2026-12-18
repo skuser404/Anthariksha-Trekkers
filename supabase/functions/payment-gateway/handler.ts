@@ -1,0 +1,226 @@
+/**
+ * Core HTTP handler for the Supabase Edge Function `payment-gateway`.
+ * Shared by the Deno entry point (index.ts) and local Node tests (same pattern as admin-secure-ops).
+ *
+ * Routes
+ *   POST /payment-gateway            customer actions (Authorization: Bearer <customer access token>)
+ *        { action: 'config' }
+ *        { action: 'create_order', booking_id, request_id }
+ *        { action: 'verify_checkout', provider_order_id, provider_payment_id, signature }
+ *   POST /payment-gateway/webhook    provider notifications (HMAC signature, no JWT)
+ *
+ * Rules
+ *   - OFF unless PAYMENTS_ENABLED=true AND provider secrets are set AND the database switch
+ *     (payment_gateway_settings.online_payments_enabled) is on.
+ *   - The amount is always the booking's outstanding balance from the database. Any amount
+ *     sent by the browser is ignored.
+ *   - A booking is marked paid only by the database function svc_payment_record_event, and only for a
+ *     signature-verified provider event (webhook) or a signature-verified checkout that the server
+ *     re-confirmed with the provider's API. A browser redirect alone changes nothing.
+ *   - Secrets are read from the environment and never returned or logged.
+ */
+import * as razorpay from './razorpay.ts';
+
+const ALLOWED_HEADERS = 'authorization, x-client-info, apikey, content-type';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const REQUEST_ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
+const MAX_BODY = 256_000;
+
+export function paymentConfig(getEnv) {
+  const enabled = String(getEnv('PAYMENTS_ENABLED') || '').trim().toLowerCase() === 'true';
+  const provider = String(getEnv('PAYMENT_PROVIDER') || 'razorpay').trim().toLowerCase();
+  const keyId = String(getEnv('RAZORPAY_KEY_ID') || '').trim();
+  const keySecret = String(getEnv('RAZORPAY_KEY_SECRET') || '').trim();
+  const webhookSecret = String(getEnv('RAZORPAY_WEBHOOK_SECRET') || '').trim();
+  const missing = [];
+  if (!keyId) missing.push('RAZORPAY_KEY_ID');
+  if (!keySecret) missing.push('RAZORPAY_KEY_SECRET');
+  if (!webhookSecret) missing.push('RAZORPAY_WEBHOOK_SECRET');
+  return {
+    enabled,
+    provider,
+    keyId,
+    keySecret,
+    webhookSecret,
+    missing,
+    checkoutReady: enabled && provider === 'razorpay' && missing.length === 0
+  };
+}
+
+export function corsHeadersFor(origin, allowedRaw) {
+  const trim = (v) => String(v).replace(/\/+$/, '');
+  const allowed = String(allowedRaw || '').split(',').map((s) => trim(s.trim())).filter(Boolean);
+  if (!allowed.length) return { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': ALLOWED_HEADERS };
+  const ok = origin && allowed.includes(trim(origin));
+  return { 'Access-Control-Allow-Origin': ok ? origin : allowed[0], 'Access-Control-Allow-Headers': ALLOWED_HEADERS, Vary: 'Origin' };
+}
+
+const json = (body, status = 200, extra = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra } });
+
+function serviceClient(deps) {
+  const url = deps.getEnv('SUPABASE_URL') || '';
+  const key = deps.getEnv('SUPABASE_SERVICE_ROLE_KEY') || '';
+  if (!url || !key) return null;
+  return deps.createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+export async function handlePaymentGatewayRequest(req, deps) {
+  const url = new URL(req.url);
+  if (/\/webhook\/?$/.test(url.pathname)) return handleWebhook(req, deps);
+
+  const allowedRaw = deps.getEnv('ALLOWED_ORIGINS');
+  const origin = req.headers.get('Origin');
+  const cors = corsHeadersFor(origin, allowedRaw);
+  if (allowedRaw && origin && cors['Access-Control-Allow-Origin'] !== origin) return json({ error: 'Origin not allowed.' }, 403, cors);
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method !== 'POST') return json({ error: 'POST required.' }, 405, cors);
+  if (Number(req.headers.get('Content-Length') || 0) > MAX_BODY) return json({ error: 'Payload too large.' }, 413, cors);
+
+  const res = await handleCustomer(req, deps);
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(cors)) headers.set(k, v);
+  return new Response(res.body, { status: res.status, headers });
+}
+
+async function handleCustomer(req, deps) {
+  const cfg = paymentConfig(deps.getEnv);
+  const auth = req.headers.get('Authorization') || '';
+  if (!auth.startsWith('Bearer ')) return json({ error: 'Sign in to continue.' }, 401);
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: 'Invalid JSON body.' }, 400);
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'JSON object body required.' }, 400);
+
+  const action = String(body.action || '');
+  if (action === 'config') {
+    // The Razorpay Key ID is a publishable identifier used by the checkout widget; the secret is never returned.
+    return json({ configured: cfg.checkoutReady, provider: cfg.checkoutReady ? cfg.provider : null, key_id: cfg.checkoutReady ? cfg.keyId : null });
+  }
+  if (action !== 'create_order' && action !== 'verify_checkout') return json({ error: 'Unknown action.' }, 400);
+  if (!cfg.checkoutReady) return json({ configured: false, code: 'payments_not_configured', error: 'Online payment is not available yet. Our team will share payment details.' }, 503);
+
+  const supabaseUrl = deps.getEnv('SUPABASE_URL') || '';
+  const anonKey = deps.getEnv('SUPABASE_ANON_KEY') || '';
+  const token = auth.slice(7).trim();
+  const userClient = deps.createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } });
+  const { data: userData, error: userErr } = await userClient.auth.getUser(token);
+  const user = userData?.user;
+  if (userErr || !user?.id) return json({ error: 'Sign in to continue.' }, 401);
+  if (deps.checkRateLimit && !deps.checkRateLimit(`pay:${user.id}`, 10, 60_000)) return json({ error: 'Too many requests. Try again in a minute.' }, 429);
+
+  const admin = serviceClient(deps);
+  if (!admin) return json({ error: 'Payment service is not configured.' }, 503);
+  const creds = { keyId: cfg.keyId, keySecret: cfg.keySecret };
+
+  if (action === 'create_order') {
+    const bookingId = String(body.booking_id || '');
+    const requestId = String(body.request_id || '');
+    if (!UUID_RE.test(bookingId) || !REQUEST_ID_RE.test(requestId)) return json({ error: 'booking_id (uuid) and request_id are required.' }, 400);
+    // body.amount / body.amount_paise are deliberately ignored.
+    const { data: prep, error: prepErr } = await admin.rpc('svc_payment_prepare_order', {
+      p_user_id: user.id, p_booking_id: bookingId, p_idempotency_key: `${user.id}:${requestId}`
+    });
+    if (prepErr) {
+      const notFound = prepErr.code === 'P0002';
+      return json({ error: notFound ? 'Booking not found.' : 'Could not start the payment.' }, notFound ? 404 : 400);
+    }
+    if (!prep?.ok) return json({ code: prep?.code || 'not_payable', error: prep?.message || 'This booking cannot be paid online right now.' }, 409);
+    if (prep.status === 'paid') return json({ code: 'nothing_due', error: 'This booking is already paid.' }, 409);
+    if (prep.status !== 'created' && prep.status !== 'attempted') {
+      return json({ code: 'order_closed', error: 'This payment attempt has closed. Start a new payment.' }, 409);
+    }
+
+    let providerOrderId = prep.provider_order_id;
+    if (!providerOrderId) {
+      let order;
+      try {
+        order = await razorpay.createOrder(deps.fetch, creds, {
+          amount: prep.amount_paise, currency: prep.currency, receipt: prep.receipt, notes: { receipt: prep.receipt }
+        });
+      } catch {
+        return json({ error: 'The payment provider is not responding. Please try again.' }, 502);
+      }
+      const { data: att, error: attErr } = await admin.rpc('svc_payment_attach_provider_order', {
+        p_order_id: prep.order_id, p_provider_order_id: order.id, p_amount_paise: order.amount, p_currency: order.currency
+      });
+      if (attErr || !att?.ok) return json({ error: 'The payment could not be prepared. Our team has been notified.' }, 409);
+      providerOrderId = order.id;
+    }
+    return json({
+      configured: true, provider: 'razorpay', key_id: cfg.keyId, provider_order_id: providerOrderId,
+      amount_paise: prep.amount_paise, currency: prep.currency, receipt: prep.receipt
+    });
+  }
+
+  // verify_checkout: signature check, then a server-to-server lookup before anything is recorded.
+  const orderId = String(body.provider_order_id || '');
+  const paymentId = String(body.provider_payment_id || '');
+  const signature = String(body.signature || '');
+  if (!(await razorpay.verifyCheckoutSignature(orderId, paymentId, signature, cfg.keySecret))) {
+    return json({ verified: false, error: 'Payment could not be verified.' }, 400);
+  }
+  const { data: own } = await admin.from('payment_gateway_orders').select('user_id').eq('provider_order_id', orderId).maybeSingle();
+  if (!own || own.user_id !== user.id) return json({ verified: false, error: 'Payment not found.' }, 404);
+  let pay;
+  try {
+    pay = await razorpay.fetchPayment(deps.fetch, creds, paymentId);
+  } catch {
+    return json({ verified: true, status: 'pending', message: 'Payment received by the provider; confirmation will follow shortly.' }, 202);
+  }
+  if (pay.order_id !== orderId) return json({ verified: false, error: 'Payment does not belong to this order.' }, 400);
+  if (pay.status !== 'captured') {
+    return json({ verified: true, status: 'pending', message: 'Payment is being confirmed by the provider.' }, 202);
+  }
+  const { data: rec, error: recErr } = await admin.rpc('svc_payment_record_event', {
+    p_provider: 'razorpay', p_event_id: `checkout:${pay.id}`, p_event_type: 'checkout.verified',
+    p_provider_order_id: pay.order_id, p_provider_payment_id: pay.id, p_amount_paise: pay.amount, p_currency: pay.currency,
+    p_payment_status: pay.status, p_signature_verified: true,
+    p_payload_sha256: await razorpay.sha256Hex(JSON.stringify(pay))
+  });
+  if (recErr) return json({ verified: true, status: 'pending', message: 'Payment received; confirmation will follow shortly.' }, 202);
+  const outcome = rec?.outcome;
+  const paid = outcome === 'applied' || outcome === 'already_applied';
+  return json({ verified: true, status: paid ? 'paid' : 'review', outcome: paid ? 'paid' : 'needs_review' }, paid ? 200 : 202);
+}
+
+async function handleWebhook(req, deps) {
+  if (req.method !== 'POST') return json({ error: 'POST required.' }, 405);
+  const cfg = paymentConfig(deps.getEnv);
+  // The webhook stays active whenever its secret is set, even if new checkouts are switched off,
+  // so a payment already in flight is still recorded.
+  if (!cfg.webhookSecret) return json({ error: 'Webhook not configured.' }, 503);
+  if (Number(req.headers.get('Content-Length') || 0) > MAX_BODY) return json({ error: 'Payload too large.' }, 413);
+  const raw = await req.text();
+  if (raw.length > MAX_BODY) return json({ error: 'Payload too large.' }, 413);
+
+  const signature = req.headers.get('X-Razorpay-Signature') || '';
+  if (!(await razorpay.verifyWebhookSignature(raw, signature, cfg.webhookSecret))) {
+    // Not stored: an unsigned message must never claim a provider event id.
+    return json({ error: 'Invalid signature.' }, 401);
+  }
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return json({ error: 'Invalid JSON.' }, 400);
+  }
+  const payloadSha = await razorpay.sha256Hex(raw);
+  const headerId = String(req.headers.get('X-Razorpay-Event-Id') || '').trim();
+  const eventId = /^[A-Za-z0-9_:-]{3,200}$/.test(headerId) ? headerId : `sha256:${payloadSha}`;
+  const evt = razorpay.parseWebhookEvent(body);
+
+  const admin = serviceClient(deps);
+  if (!admin) return json({ error: 'Payment service is not configured.' }, 503);
+  const { data, error } = await admin.rpc('svc_payment_record_event', {
+    p_provider: 'razorpay', p_event_id: eventId, p_event_type: evt.type, p_provider_order_id: evt.orderId,
+    p_provider_payment_id: evt.paymentId, p_amount_paise: evt.amount, p_currency: evt.currency,
+    p_payment_status: evt.status, p_signature_verified: true, p_payload_sha256: payloadSha
+  });
+  // A database error returns 500 so the provider retries; the event id makes the retry safe.
+  if (error) return json({ received: false }, 500);
+  return json({ received: true, outcome: data?.outcome || null });
+}

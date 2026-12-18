@@ -804,11 +804,17 @@ await test('Admin password reset returns to /control-room and applies the admin 
   const acc = fs.readFileSync(path.join(ROOT, 'src/modules/design_team/pages/AccountPages.jsx'), 'utf8');
   assert.match(acc, /adminReturn = from === '\/control-room'/);
   assert.match(acc, /passwordProblems\(form\.password/);
-  assert.match(acc, /otp_expired/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'src/lib/authFlow.js'), 'utf8'), /otp_expired/);
   assert.match(acc, /opened in a different browser/);
-  assert.ok(acc.includes('safeInternalPath(rawFrom, '), 'no protocol-relative / backslash open redirect');
+  assert.ok(acc.includes("resolveReturnPath(nextQuery || location.state?.from, '/')"), 'no protocol-relative / backslash open redirect');
+  assert.match(fs.readFileSync(path.join(ROOT, 'src/lib/authFlow.js'), 'utf8'), /const path = safeInternalPath\(raw, fallback\);/);
   const { safeInternalPath } = await import('../src/lib/safeRedirect.js');
-  for (const bad of ['//evil.example', '/\\evil.example', '/\t/evil.example']) assert.equal(safeInternalPath(bad, '/'), '/', bad);
+  const { resolveReturnPath } = await import('../src/lib/authFlow.js');
+  for (const bad of ['//evil.example', '/\\evil.example', '/\t/evil.example']) {
+    assert.equal(safeInternalPath(bad, '/'), '/', bad);
+    assert.equal(resolveReturnPath(bad, '/'), '/', bad);
+  }
+  assert.equal(resolveReturnPath('/control-room', '/'), '/control-room');
 });
 
 await test('Control Room sign-in errors are accurate, non-enumerating and never log secrets', async () => {
@@ -865,10 +871,12 @@ await test('Admin session start can never hang on "Starting secure admin session
 await test('Customer auth links: each code is exchanged once and removed from the address bar', () => {
   const acc = fs.readFileSync(path.join(ROOT, 'src/modules/design_team/pages/AccountPages.jsx'), 'utf8');
   assert.match(acc, /const consumedAuthCodes = new Set\(\);/);
-  const i = acc.indexOf('if (consumedAuthCodes.has(code)) return;');
-  const j = acc.indexOf('supabase.auth.exchangeCodeForSession(code)');
+  const h = acc.indexOf('stripAuthParams(location.search)');
+  const i = acc.indexOf('if (consumedAuthCodes.has(parsed.code)) return;');
+  const j = acc.indexOf('supabase.auth.exchangeCodeForSession(parsed.code)');
   assert.ok(i > 0 && j > i, 'guard runs before the exchange');
-  assert.ok(acc.slice(i, j).includes("clean.delete('code')"), 'code removed before exchange');
+  assert.ok(h > 0 && h < i, 'code removed from the address bar before exchange');
+  assert.match(fs.readFileSync(path.join(ROOT, 'src/lib/authFlow.js'), 'utf8'), /const AUTH_PARAM_KEYS = \['code',/);
 });
 
 await test('Production admin-recovery SQL package is generated from the reviewed sources and is fail-closed', async () => {

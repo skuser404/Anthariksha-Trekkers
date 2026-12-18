@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { SearchX } from 'lucide-react';
@@ -22,11 +22,6 @@ const FILTERS = [
 
 const rank = (x) => { const i = PRIORITY_IDS.indexOf(x.slug); return i === -1 ? 99 : i; };
 
-function lockScroll(locked) {
-  if (locked) { window.__lenis?.stop(); document.body.style.overflow = 'hidden'; }
-  else { document.body.style.overflow = ''; window.__lenis?.start(); }
-}
-
 /**
  * /experiences            — full catalogue with filters
  * /experiences/:slug      — same page with the existing trek detail modal
@@ -48,12 +43,17 @@ export default function ExperiencesPage() {
   );
 
   const detail = slug ? findExperience(experiences, slug) : null;
-  usePageTitle(detail ? detail.title : 'Experiences');
-
-  useEffect(() => {
-    lockScroll(!!detail);
-    return () => lockScroll(false);
-  }, [detail]);
+  usePageTitle(
+    detail ? detail.title : 'Experiences',
+    detail
+      ? {
+          description: `${detail.title} (${detail.duration || ''}${detail.difficulty ? `, ${detail.difficulty}` : ''}) in ${detail.region || 'India'} — highlights, day-wise itinerary, inclusions, and departure dates with Anthariksha Trekkers.`,
+          image: detail.image
+        }
+      : {
+          description: 'Browse all curated treks, weekend getaways, homestays, waterfalls, and mountain expeditions across Karnataka, Kerala, the Himalayas, and beyond.'
+        }
+  );
 
   function closeDetail() {
     // Go back if we came from inside the site; otherwise land on the listing.

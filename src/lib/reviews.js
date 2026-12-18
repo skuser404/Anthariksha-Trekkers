@@ -8,6 +8,9 @@
  */
 import { useEffect, useState } from 'react';
 import { platformClient } from '../services/platform/platformClient.js';
+import { NOT_PUBLIC_REASONS, describeModerationResult } from './reviewModeration.js';
+
+export { NOT_PUBLIC_REASONS, describeModerationResult };
 
 export const REVIEW_MIN_CHARS = 10;
 export const REVIEW_MAX_CHARS = 600;
@@ -166,6 +169,7 @@ export async function deleteMyReview(reviewId) {
 
 export const MODERATION_DECISIONS = {
   approve: { label: 'Approve', needsReason: false },
+  approve_with_offline_permission: { label: 'Approve & record written permission', needsReason: true },
   publish: { label: 'Publish', needsReason: false },
   unpublish: { label: 'Unpublish', needsReason: false },
   request_changes: { label: 'Request changes', needsReason: true },
@@ -181,6 +185,18 @@ export async function moderateReview(reviewId, decision, reason) {
     p_reason: reason ? String(reason).trim() : null
   }, 'Moderation failed.');
   if (!res?.ok) throw new Error('The server did not confirm the moderation decision.');
+  invalidateRatingSummaries();
+  return res;
+}
+
+/** Correct the trek of an editorial testimonial (booking-verified reviews stay on their booking's trek). */
+export async function setReviewTrek(reviewId, trekId, reason) {
+  const res = await rpc('admin_set_review_trek', {
+    p_review_id: reviewId,
+    p_trek_id: trekId || null,
+    p_reason: String(reason || '').trim()
+  }, 'Could not change the trek.');
+  if (!res?.ok) throw new Error('The server did not confirm the trek change.');
   invalidateRatingSummaries();
   return res;
 }

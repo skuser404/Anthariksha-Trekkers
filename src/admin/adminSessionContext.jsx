@@ -19,8 +19,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { supabase } from '../lib/supabase.js';
 import { platformClient } from '../services/platform/platformClient.js';
 import { toast } from './editors/_shared.jsx';
-import { capabilityAllowed, ROLE_TIERS } from './iamPolicy.js';
+import { capabilityAllowed, roleGatedCapability, ROLE_TIERS } from './iamPolicy.js';
 import { endMyAdminSession, touchAdminSession } from '../lib/adminIam.js';
+import { acquireScrollLock, registerOverlayLayer, restoreFocusSafely } from '../design/scrollLock.js';
 
 export { VALID_ADMIN_ROLES } from './adminAccess.js';
 
@@ -31,9 +32,9 @@ const ROLE_CAPABILITIES = {
   super_admin: ['*'],
   root_infra_admin: ['overview', 'cloud', 'migration', 'database', 'backup', 'email', 'security', 'audit', 'roles', 'settings', 'iam'],
   security_admin: ['overview', 'security', 'audit', 'roles', 'privacy', 'migration', 'backup', 'iam'],
-  content_admin: ['overview', 'cms', 'page_builder', 'destinations', 'treks', 'packages', 'pricing', 'itineraries', 'media', 'reviews', 'group_pictures', 'themes', 'revisions', 'settings'],
-  booking_admin: ['overview', 'bookings', 'customers', 'planning', 'messages'],
-  finance_admin: ['overview', 'pricing', 'coupons', 'finance', 'bookings', 'revisions'],
+  content_admin: ['overview', 'cms', 'page_builder', 'destinations', 'treks', 'packages', 'pricing', 'itineraries', 'media', 'reviews', 'group_pictures', 'themes', 'revisions', 'settings', 'states', 'campaigns', 'homestays', 'trek_extras'],
+  booking_admin: ['overview', 'bookings', 'customers', 'planning', 'messages', 'coupons'],
+  finance_admin: ['overview', 'pricing', 'coupons', 'finance', 'bookings', 'revisions', 'campaigns'],
   support_admin: ['overview', 'customers', 'bookings', 'messages', 'planning', 'privacy'],
   read_only_auditor: ['overview', 'audit', 'security', 'revisions', 'privacy', 'cloud', 'backup', 'bookings', 'finance']
 };
@@ -139,7 +140,7 @@ export function AdminControlProvider({ user, assignment, access, sessionInfo, ch
       // Identity & Access is self-service for every admin (own MFA + recovery
       // codes); its other tabs are filtered by permission and enforced server-side.
       if (moduleKey === 'iam') return isTier || Boolean(ROLE_CAPABILITIES[roleKey]);
-      if (isTier) return capabilityAllowed(moduleKey, permissions);
+      if (isTier) return capabilityAllowed(moduleKey, permissions) || roleGatedCapability(moduleKey, roleKey);
       const caps = ROLE_CAPABILITIES[roleKey] || [];
       return caps.includes('*') || caps.includes(moduleKey);
     },
@@ -332,11 +333,29 @@ function SessionGuard({ initial, onEnded }) {
     return () => clearInterval(id);
   }, [info, end, touch]);
 
+  const warnPanelRef = useRef(null);
+
+  useEffect(() => {
+    if (!warning) return undefined;
+    const prev = document.activeElement;
+    const releaseScroll = acquireScrollLock();
+    const unregisterLayer = registerOverlayLayer({
+      panelRef: warnPanelRef,
+      dismissible: false,
+      trapTab: true
+    });
+    return () => {
+      unregisterLayer();
+      releaseScroll();
+      restoreFocusSafely(prev, warnPanelRef.current);
+    };
+  }, [warning]);
+
   if (!warning) return null;
   const maxAt = info?.expires_at ? new Date(info.expires_at) : null;
   return (
     <div className="fixed inset-0 z-[230] bg-black/70 flex items-center justify-center p-4" role="alertdialog" aria-modal="true" aria-labelledby="session-warn-title">
-      <div className="w-full max-w-sm rounded-2xl border border-cream/20 bg-base p-6 text-cream shadow-2xl space-y-3">
+      <div ref={warnPanelRef} className="w-full max-w-sm rounded-2xl border border-cream/20 bg-base p-6 text-cream shadow-2xl space-y-3">
         <h2 id="session-warn-title" className="serif text-2xl">
           {warning === 'idle' ? 'Still there?' : 'Session ending soon'}
         </h2>
@@ -376,6 +395,25 @@ function StepUpAuthDialog({ user, scope, requireMfa, onSuccess, onCancel }) {
   const [statusError, setStatusError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const stepUpPanelRef = useRef(null);
+  const stateRef = useRef({ busy, onCancel });
+  stateRef.current = { busy, onCancel };
+
+  useEffect(() => {
+    const prev = document.activeElement;
+    const releaseScroll = acquireScrollLock();
+    const unregisterLayer = registerOverlayLayer({
+      panelRef: stepUpPanelRef,
+      dismissible: true,
+      trapTab: true,
+      onEscape: () => { if (!stateRef.current.busy) stateRef.current.onCancel?.(); }
+    });
+    return () => {
+      unregisterLayer();
+      releaseScroll();
+      restoreFocusSafely(prev, stepUpPanelRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -430,8 +468,14 @@ function StepUpAuthDialog({ user, scope, requireMfa, onSuccess, onCancel }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[220] bg-black/75 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="stepup-title">
-      <div className="w-full max-w-md rounded-2xl border border-cream/20 bg-base p-6 text-cream shadow-2xl space-y-4">
+    <div
+      className="fixed inset-0 z-[220] bg-black/75 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="stepup-title"
+      onClick={(e) => { if (e.target === e.currentTarget && !busy) onCancel?.(); }}
+    >
+      <div ref={stepUpPanelRef} className="w-full max-w-md rounded-2xl border border-cream/20 bg-base p-6 text-cream shadow-2xl space-y-4">
         <div>
           <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-ember">Privileged step-up</span>
           <h2 id="stepup-title" className="serif text-2xl mt-1">Confirm it's you</h2>
