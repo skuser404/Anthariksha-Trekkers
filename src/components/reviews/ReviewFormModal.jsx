@@ -4,7 +4,6 @@ import { Button } from '../../design/primitives.jsx';
 import { StarInput } from './StarRating.jsx';
 import {
   REVIEW_MAX_CHARS,
-  REVIEW_MIN_CHARS,
   submitReview,
   updateMyReview,
   validateReviewInput
@@ -34,7 +33,7 @@ export default function ReviewFormModal({ mode = 'create', booking, review, trek
   async function onSubmit(e) {
     e.preventDefault();
     if (busy) return;
-    const problem = validateReviewInput({ rating, body });
+    const problem = validateReviewInput({ rating, body, requireBody: false });
     if (problem) {
       setError(problem);
       return;
@@ -76,7 +75,7 @@ export default function ReviewFormModal({ mode = 'create', booking, review, trek
 
         <div className="mt-6">
           <label htmlFor={textId} className="text-[12px] font-bold uppercase tracking-[0.1em] text-muted">
-            Your review
+            Your review (optional)
           </label>
           <textarea
             id={textId}
@@ -90,8 +89,8 @@ export default function ReviewFormModal({ mode = 'create', booking, review, trek
             placeholder="How was the trail, the trek leaders, food and stay? What should others know?"
             className="mt-2 w-full rounded-field border border-line-field bg-white px-3.5 py-3 text-[15px] text-charcoal outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-500/15"
           />
-          <div id={`${textId}-count`} className={`mt-1 text-right text-xs ${len > 0 && len < REVIEW_MIN_CHARS ? 'text-error' : 'text-muted'}`}>
-            {len}/{REVIEW_MAX_CHARS} characters{len < REVIEW_MIN_CHARS ? ` · minimum ${REVIEW_MIN_CHARS}` : ''}
+          <div id={`${textId}-count`} className="mt-1 text-right text-xs text-muted">
+            {len}/{REVIEW_MAX_CHARS} characters · optional
           </div>
         </div>
 
@@ -124,10 +123,9 @@ export default function ReviewFormModal({ mode = 'create', booking, review, trek
                   className="mt-1 h-4 w-4 accent-mountain-600"
                 />
                 <span className="text-small text-charcoal leading-relaxed">
-                  I give Anthariksha Trekkers permission to publish this review, my display name and rating on the website.
+                  May Anthariksha Trekkers display your name alongside your review on its public website?
                   <span className="block mt-1 text-xs text-muted">
-                    Optional and separate from submitting. Without it, your review is used only internally. You can change this any time
-                    from My Bookings.
+                    Optional and unchecked by default. Leave unchecked to display "Anonymous" publicly while keeping your identity private for moderation. You can change this any time from My Bookings.
                   </span>
                 </span>
               </label>

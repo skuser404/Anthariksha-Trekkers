@@ -273,9 +273,9 @@ export function ThemeHeaderStrip({ variant = 'standard' }) {
   if (variant === 'holly_ribbon' || variant === 'grand_holiday_ribbon') {
     return (
       <div
-        className="h-[4px] w-full"
+        className="h-[2px] w-full"
         aria-hidden="true"
-        style={{ background: 'repeating-linear-gradient(90deg, #9E2A2B 0 18px, #21573E 18px 36px, #E2B857 36px 42px)' }}
+        style={{ background: 'linear-gradient(90deg, rgba(183,28,28,0.45) 0%, rgba(245,197,66,0.92) 35%, rgba(255,244,200,0.98) 50%, rgba(245,197,66,0.92) 65%, rgba(33,87,62,0.45) 100%)' }}
       />
     );
   }

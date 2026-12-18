@@ -11,6 +11,8 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
  * One Indian state or union territory in the explorer.
  * Shows only verified figures: published catalogue trips and the verified
  * places / itineraries of a state guide. Everything else is "Planned on request".
+ * A state the admin marked unavailable shows "Currently Unavailable" and no
+ * links or planning action.
  *
  * guideState: 'loading' | 'ready' | 'error' (state-guide counts load on demand)
  */
@@ -90,14 +92,22 @@ export default function RegionCard({ region, index = 0, festive = false, guideSt
           {region.status === 'request' && (
             <li className="rounded-full border border-line bg-mist-50 px-2.5 py-1 text-forest-900">Planned on request</li>
           )}
+          {region.status === 'unavailable' && (
+            <li className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-amber-800" data-state-unavailable="true">
+              Currently Unavailable
+            </li>
+          )}
         </ul>
+        {region.status === 'unavailable' && region.unavailableMessage && region.unavailableMessage !== 'Currently Unavailable' && (
+          <p className="mt-2 text-[12.5px] leading-relaxed text-muted">{region.unavailableMessage}</p>
+        )}
 
         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
           {primary ? (
             <span className="inline-flex items-center gap-1 text-[13px] font-bold text-sky-700 group-hover:underline" aria-hidden="true">
               {primary.label} <ArrowRight size={14} />
             </span>
-          ) : (
+          ) : region.status === 'unavailable' ? null : (
             <button
               type="button"
               onClick={planTrip}

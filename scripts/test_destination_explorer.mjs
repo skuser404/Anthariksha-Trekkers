@@ -98,7 +98,7 @@ await test('Header actions: Wishlist, Login / Register and Book a Trek on deskto
   assert.match(header, /\{PRIMARY_NAV\.map\(\(item, i\) =>/, 'drawer renders the same primary navigation');
 });
 
-await test('State pages, routes and content are kept — linked from the footer and the explorer, not the header', () => {
+await test('State pages, routes and content are kept — linked from the Browse Indian States selector and the explorer, not duplicated in footer Navigate', () => {
   const router = read('src/app/AppRouter.jsx');
   for (const slug of ['tamil-nadu', 'kerala', 'maharashtra', 'andhra-pradesh']) {
     assert.match(router, new RegExp(`path="${slug}"`));
@@ -106,7 +106,9 @@ await test('State pages, routes and content are kept — linked from the footer 
     assert.ok(fs.existsSync(path.join(ROOT, 'src/data', `${slug.replace(/-([a-z])/g, (_, c) => c.toUpperCase())}Destinations.js`)), `${slug} dataset kept`);
   }
   const footer = read('src/modules/design_team/footer/MainFooter.jsx');
-  assert.match(footer, /STATE_GUIDE_LINKS\.map/);
+  assert.match(footer, /Browse Indian States/);
+  assert.match(footer, /FOOTER_INDIAN_STATES/);
+  assert.doesNotMatch(footer, /STATE_GUIDE_LINKS\.map|TN Itineraries|Kerala Itineraries|MH Itineraries|AP Itineraries/);
   const india = buildIndiaExplorer(EXPERIENCES);
   for (const slug of ['tamil-nadu', 'kerala', 'maharashtra', 'andhra-pradesh']) {
     const r = india.find((x) => x.slug === slug);
@@ -232,13 +234,14 @@ await test('Explorer shows only states / UTs with tourism content (trips or a st
   assert.equal(INDIA_REGIONS.length, 36, 'reference data kept');
   // Page: filtered list, no "On request" filter, region chips only for regions shown.
   const page = read('src/modules/destination_discovery/pages/DestinationExplorerPage.jsx');
-  assert.match(page, /availableIndiaRegions\(buildIndiaExplorer\(experiences, guides\.data\)\)/);
+  // Step 50: the admin's state settings (hidden / always shown / unavailable) are applied before filtering.
+  assert.match(page, /availableIndiaRegions\(applyStateSettings\(buildIndiaExplorer\(experiences, guides\.data\), stateSettings\)\)/);
   assert.ok(!/key: 'request'/.test(page), 'no "On request" filter');
   assert.match(page, /\{zonesShown\.map\(/);
   assert.ok(!/All 28 states/.test(page));
   // Homepage card and Destinations menu no longer promise all 36.
   const cards = read('src/modules/design_team/home/DestinationExplorerCards.jsx');
-  assert.match(cards, /availableIndiaRegions\(buildIndiaExplorer\(experiences\)\)/);
+  assert.match(cards, /availableIndiaRegions\(applyStateSettings\(buildIndiaExplorer\(experiences\), stateSettings\)\)/);
   assert.ok(!/INDIA_STATES\.length|North-East/.test(cards));
   assert.ok(!/All 28 states/.test(read('src/modules/design_team/header/navConfig.js')));
 });

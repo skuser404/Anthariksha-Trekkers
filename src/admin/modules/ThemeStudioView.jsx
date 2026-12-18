@@ -54,7 +54,8 @@ import {
   validateScheduleWindow,
   validateThemeUploadFile
 } from '../../lib/themeCore.js';
-import { requestThemeRefresh, storeThemePreview } from '../../lib/theme.js';
+import { requestThemeRefresh, storeThemePreview, syncThemeStateCache } from '../../lib/theme.js';
+import { describeEnvironment } from '../../lib/environment.js';
 import { ThemeArtworkMotif, ThemeHeaderStrip } from '../../modules/themes/ThemeIllustrations.jsx';
 import FestivalSceneArt from '../../modules/themes/FestivalScene.jsx';
 import { heroTreatment } from '../../modules/themes/festival/sceneColours.js';
@@ -180,7 +181,7 @@ function formFrom(source, preset) {
     recurrence: p.recurrence_rule ?? p.recurrence ?? catalogPreset?.recurrence ?? { timezone: 'Asia/Kolkata', mode: 'manual', dateRequiresConfirmation: false },
     description: p.description ?? catalogPreset?.description ?? '',
     tokens: { ...(catalogPreset?.tokens || DEFAULT_THEME.tokens), ...(p.tokens || {}) },
-    bannerMessage: p.banner_message ?? p.bannerMessage ?? catalogPreset?.bannerMessage ?? '',
+    bannerMessage: (p.banner_message ?? p.bannerMessage) || catalogPreset?.bannerMessage || '',
     heroImage: p.hero_image_override ?? p.heroImage ?? catalogPreset?.heroImage ?? null,
     css: p.sanitized_css ?? p.sanitizedCss ?? '',
     experience: exp
@@ -219,19 +220,26 @@ export default function ThemeStudioView() {
   const [previewing, setPreviewing] = useState(false);
   const [pinnedB, setPinnedB] = useState(null);
 
-  // Automatic scheduler (staging step 41): the server's answer + admin-only tables.
+  // Automatic scheduler (step 41): the server's answer + admin-only tables.
   const [serverState, setServerState] = useState(null);
   const [stateIssue, setStateIssue] = useState('loading');
+  const [stateError, setStateError] = useState(null);
   const [clockOffset, setClockOffset] = useState(0);
   const [calendarReady, setCalendarReady] = useState(false);
   const [calendarRows, setCalendarRows] = useState([]);
   const [eventDates, setEventDates] = useState([]);
 
+  const envInfo = useMemo(
+    () => describeEnvironment({ url: typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SUPABASE_URL : null }),
+    []
+  );
+  const envSummary = envInfo.maskedRef ? `${envInfo.label} (${envInfo.maskedRef})` : envInfo.label;
+
   const load = useCallback(async () => {
     const [themes, draftRes, histRes, stateRes, calRes, datesRes] = await Promise.all([
       platformClient.repository.list('site_themes', { select: '*', orderBy: 'updated_at', ascending: false, limit: 150 }),
       platformClient.repository.list('site_theme_drafts', { select: 'slug, payload, updated_at', limit: 150 }),
-      platformClient.repository.list('theme_activation_history', { select: '*', orderBy: 'effective_at', ascending: false, limit: 25 }).catch(() => ({ data: [], error: { message: 'missing' } })),
+      platformClient.repository.list('theme_activation_history', { select: '*', orderBy: 'effective_at', ascending: false, limit: 25 }).catch((error) => ({ data: [], error })),
       platformClient.repository.rpc('get_site_theme_state', {}).then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
       platformClient.repository.list('site_theme_calendar', { select: '*', orderBy: 'slug', limit: 200 }).catch((error) => ({ data: [], error })),
       platformClient.repository.list('site_theme_event_dates', { select: '*', orderBy: 'starts_at', limit: 500 }).catch((error) => ({ data: [], error }))
@@ -240,7 +248,7 @@ export default function ThemeStudioView() {
     const rowList = themes.data || [];
     const draftMap = Object.fromEntries((draftRes.data || []).map((d) => [d.slug, d]));
     setRows(rowList);
-    setStep20(!draftRes.error);
+    setStep20(!draftRes.error || !isMissingStep20(draftRes.error));
     setDrafts(draftMap);
     if (!histRes.error) {
       setHistory(histRes.data || []);
@@ -251,8 +259,12 @@ export default function ThemeStudioView() {
 
     // Server decision + clock offset (validation and defaults use the server clock).
     const parsed = stateRes.error ? null : parseServerThemeState(stateRes.data);
+    if (parsed && stateRes.data) {
+      syncThemeStateCache(stateRes.data);
+    }
     setServerState(parsed);
     setClockOffset(parsed ? parsed.serverNow - Date.now() : 0);
+    setStateError(stateRes.error?.message || null);
     setStateIssue(parsed ? null : stateRes.error && isMissingObject(stateRes.error) ? 'missing' : 'error');
     setCalendarReady(!calRes.error);
     setCalendarRows(calRes.error ? [] : calRes.data || []);
@@ -383,14 +395,15 @@ export default function ThemeStudioView() {
   const draftBlockedByMigration = !step20 || !step37Ready;
   const publishBlockedByMigration = !step20 || !step37Ready || stateIssue === 'missing';
   const migrationBlockHint = missingMigrations.length
-    ? `Disabled until Staging migrations are installed: ${missingMigrations.join(' · ')}. Local previews remain enabled.`
+    ? `Disabled until ${envSummary} migrations are installed: ${missingMigrations.join(' · ')}. Local previews remain enabled.`
     : '';
 
   function ensureMigrationsReady(requireStep41 = true) {
     const blocked = requireStep41 ? publishBlockedByMigration : draftBlockedByMigration;
     if (!blocked) return true;
+    const isProdEnv = envInfo.key === 'production';
     toast(
-      `Action disabled — missing Staging database migration(s): ${missingMigrations.join('; ')}. Run Staging SQL migrations in dependency order before saving, publishing or activating themes.`,
+      `Action disabled on ${envSummary} — missing database migration(s): ${missingMigrations.join('; ')}. ${isProdEnv ? 'Prepare an approved Production migration package before writing.' : 'Install Staging SQL Steps 37 → 42 or refresh schema cache before saving, publishing or activating themes.'}`,
       'error'
     );
     return false;
@@ -903,6 +916,8 @@ export default function ThemeStudioView() {
         state={serverState}
         rows={rows}
         stateIssue={stateIssue}
+        stateError={stateError}
+        envInfo={envInfo}
         fallbackName={`${themeName(liveSlug)}${liveIsDefault ? ' (default)' : ''}`}
         themeName={themeName}
         selected={{ slug: form.slug, name: form.name || themeName(form.slug) }}
@@ -958,10 +973,14 @@ export default function ThemeStudioView() {
               <AlertTriangle size={15} className="shrink-0 mt-0.5 text-amber-300" />
               <div className="space-y-1">
                 <div>
-                  <strong>Staging Migration Required — Live Writes Disabled:</strong> Missing {missingMigrations.join('; ')}.
+                  <strong>{envInfo.key === 'production' ? 'Production Migration Required — Live Writes Disabled:' : 'Staging Migration Required — Live Writes Disabled:'}</strong> Missing {missingMigrations.join('; ')}. ({envSummary})
                 </div>
                 <div className="text-amber-100/85">
-                  Save Draft, Publish Draft, Schedule, Rollback, and Activate Live (7-day override) are safely disabled until the pending Staging SQL migrations are installed in dependency order (see <code className="text-[11px]">ANTHARIKSHA_STAGING_SQL/00_README_EXECUTION_GUIDE.md</code> / Steps 37 → 42). <strong>Local previews</strong> (Live Session Preview, Desktop/Tablet/Mobile, Compare A | B) continue working safely in this browser.
+                  Save Draft, Publish Draft, Schedule, Rollback, and Activate Live (7-day override) are safely disabled on {envSummary} until the pending SQL migrations are installed in dependency order
+                  {envInfo.key === 'production'
+                    ? ' via an owner-approved Production migration package (never execute Staging SQL directly on Production).'
+                    : ' (see ANTHARIKSHA_STAGING_SQL/00_README_EXECUTION_GUIDE.md / Steps 37 → 42).'}
+                  {' '}<strong>Local previews</strong> (Live Session Preview, Desktop/Tablet/Mobile, Compare A | B) continue working safely in this browser.
                 </div>
               </div>
             </div>
@@ -1473,16 +1492,26 @@ export default function ThemeStudioView() {
                 className="p-6 text-white relative overflow-hidden"
                 style={{
                   backgroundColor: rgb('--anth-c-forest-950'),
-                  backgroundImage: form.heroImage ? `linear-gradient(rgba(10,18,16,.72),rgba(10,18,16,.58)), url("${encodeURI(form.heroImage)}")` : undefined,
+                  backgroundImage: form.heroImage ? `linear-gradient(90deg, rgba(8,18,36,.84) 0%, rgba(10,18,16,.58) 60%, rgba(10,18,16,.35) 100%), url("${encodeURI(form.heroImage)}")` : undefined,
                   backgroundSize: 'cover',
                   backgroundPosition: 'center'
                 }}
               >
                 <div className={`flex ${form.experience.layoutArchetype === 'centered_celebration_countdown' ? 'flex-col items-center text-center' : 'items-center justify-between gap-4'}`}>
                   <div className="max-w-md">
-                    <div className="text-[10px] uppercase tracking-[0.16em] text-amber-200">{form.experience.heroEyebrow}</div>
-                    <div className="serif text-2xl sm:text-3xl font-semibold mt-1.5">{form.experience.heroHeadline}</div>
-                    <p className="text-[11.5px] text-white/80 mt-2">{form.experience.heroSubline}</p>
+                    {form.experience.heroEyebrow && (
+                      <div
+                        className="inline-block rounded px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-white mb-2"
+                        style={{ backgroundColor: fDesign ? fVars['--anth-fest-ribbon'] : rgb('--anth-mountain-600') }}
+                      >
+                        {form.experience.heroEyebrow}
+                      </div>
+                    )}
+                    <div className="serif text-2xl sm:text-3xl font-semibold mt-0.5 leading-tight">{form.experience.heroHeadline}</div>
+                    {form.experience.heroHeadlineAccent && (
+                      <div className="serif text-xl sm:text-2xl font-semibold leading-tight text-amber-200">{form.experience.heroHeadlineAccent}</div>
+                    )}
+                    <p className="text-[11.5px] text-white/85 mt-2">{form.experience.heroSubline}</p>
                     <div className="mt-4 flex flex-wrap gap-2">
                       <span
                         className={`px-4 py-1.5 rounded-full text-[11px] font-bold ${fDesign ? 'text-white' : 'bg-white text-[#14251E]'}`}
@@ -1492,6 +1521,11 @@ export default function ThemeStudioView() {
                       </span>
                       <span className="px-3.5 py-1.5 rounded-full text-[11px] font-semibold border border-white/40 text-white">{form.experience.heroCtaSecondary}</span>
                     </div>
+                    {form.experience.signText && (
+                      <div className="mt-3 inline-block rounded-lg border border-amber-200/40 bg-black/45 px-3 py-1 text-[10.5px] font-semibold text-amber-100">
+                        {form.experience.signText}
+                      </div>
+                    )}
                   </div>
                   {form.experience.motif !== 'none' && (
                     <ThemeArtworkMotif motif={form.experience.motif} className="w-24 h-24 shrink-0 text-amber-100 hidden sm:block" />

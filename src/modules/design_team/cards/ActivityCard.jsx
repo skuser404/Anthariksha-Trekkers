@@ -20,7 +20,7 @@ export default function ActivityCard({ item, countLabel, index = 0 }) {
     >
       <Link
         to={item.to}
-        className="group relative flex h-full flex-col overflow-hidden rounded-card border border-line bg-white shadow-card transition-[transform,box-shadow,border-color] duration-base hover:-translate-y-1 hover:border-mountain-600 hover:shadow-lift outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30"
+        className="glass-card group relative flex h-full flex-col overflow-hidden rounded-card transition-[transform,box-shadow,border-color] duration-base hover:-translate-y-1 hover:border-mountain-600 hover:shadow-lift outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30"
       >
         <div className="relative aspect-[16/10] overflow-hidden bg-forest-900">
           <DriveImage

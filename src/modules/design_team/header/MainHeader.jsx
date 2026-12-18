@@ -15,6 +15,7 @@ import { socialIcon } from '../../../lib/socialIcons.js';
 import { useContactChannels } from '../../../lib/cms.js';
 import { festivalDesignById } from '../../../lib/festivalDesigns.js';
 import { FestivalGarland } from '../../themes/festival/ornaments.jsx';
+import { acquireScrollLock, registerOverlayLayer, restoreFocusSafely } from '../../../design/scrollLock.js';
 
 // Routes that belong to a dropdown parent for the "current section" highlight.
 const SECTION_PATHS = {
@@ -99,13 +100,16 @@ export default function MainHeader() {
   return (
     <>
       <header
-        style={{ top: 'var(--ann-h, 0px)' }}
+        style={{
+          top: 'var(--ann-h, 0px)',
+          ...(festive ? { backgroundColor: 'var(--anth-fest-header, #0B1A33)' } : {})
+        }}
         data-header-variant={headerVariant}
         data-festive={festive ? 'true' : undefined}
-        className={`fixed inset-x-0 z-50 border-b transition-[box-shadow,border-color,top] duration-base ${
+        className={`fixed inset-x-0 z-50 border-b transition-[box-shadow,border-color] duration-base ${
           festive
-            ? `fx-header text-white border-white/10 ${scrolled ? 'shadow-[0_10px_28px_-16px_rgba(0,0,0,0.55)]' : ''}`
-            : `bg-white ${scrolled ? 'border-line shadow-[0_8px_24px_-18px_rgba(20,37,30,0.45)]' : 'border-line/80'}`
+            ? `fx-header glass-header-festive text-white border-white/10 ${scrolled ? 'shadow-[0_10px_28px_-16px_rgba(0,0,0,0.55)]' : ''}`
+            : `glass-header ${scrolled ? 'border-line shadow-[0_8px_24px_-18px_rgba(20,37,30,0.45)]' : 'border-line/80'}`
         }`}
       >
         <ThemeHeaderStrip variant={headerVariant} />
@@ -170,15 +174,34 @@ export default function MainHeader() {
             </Link>
 
             {user ? (
-              <div className="hidden sm:block"><ProfileMenu user={user} onDark={festive} /></div>
+              <>
+                <Link
+                  to="/profile"
+                  aria-label={`Account: ${displayName(user)}`}
+                  className={`sm:hidden ${iconBtn}`}
+                >
+                  <UserRound size={18} aria-hidden />
+                </Link>
+                <div className="hidden sm:block"><ProfileMenu user={user} onDark={festive} /></div>
+              </>
             ) : (
-              <Link
-                to="/login"
-                state={{ from: pathname }}
-                className={`hidden sm:inline-flex btn h-10 px-3.5 text-[13px] whitespace-nowrap shrink-0 ${festive ? 'border border-white/40 text-white hover:bg-white/10' : 'btn-secondary'}`}
-              >
-                <LogIn size={15} aria-hidden /> Login / Register
-              </Link>
+              <>
+                <Link
+                  to="/login"
+                  state={{ from: pathname }}
+                  aria-label="Login or register"
+                  className={`sm:hidden ${iconBtn}`}
+                >
+                  <LogIn size={18} aria-hidden />
+                </Link>
+                <Link
+                  to="/login"
+                  state={{ from: pathname }}
+                  className={`hidden sm:inline-flex btn h-10 px-3.5 text-[13px] whitespace-nowrap shrink-0 ${festive ? 'border border-white/40 text-white hover:bg-white/10' : 'btn-secondary'}`}
+                >
+                  <LogIn size={15} aria-hidden /> Login / Register
+                </Link>
+              </>
             )}
 
             <Link
@@ -380,31 +403,25 @@ function MobileNavDrawer({ onClose, user, count }) {
     return current ? current.key : null;
   });
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     const opener = document.activeElement;
     closeRef.current?.focus();
-    window.__lenis?.stop();
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
-      if (e.key === 'Tab' && panelRef.current) {
-        // Keep focus inside the drawer
-        const f = panelRef.current.querySelectorAll('a[href], button:not([disabled])');
-        const first = f[0];
-        const last = f[f.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-      }
-    };
-    window.addEventListener('keydown', onKey);
+    const releaseScroll = acquireScrollLock();
+    const unregisterLayer = registerOverlayLayer({
+      panelRef,
+      dismissible: true,
+      trapTab: true,
+      onEscape: () => onCloseRef.current?.()
+    });
     return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prev;
-      window.__lenis?.start();
-      if (opener && typeof opener.focus === 'function') opener.focus();
+      unregisterLayer();
+      releaseScroll();
+      restoreFocusSafely(opener, panelRef.current);
     };
-  }, [onClose]);
+  }, []);
 
   const tile = 'flex flex-col items-center gap-1 py-2.5 rounded-field bg-surface-green text-forest-900 text-[12px] font-semibold hover:bg-mountain-100';
   const row = (active) => `flex items-center gap-3 px-3 py-3.5 rounded-field text-[16px] font-semibold outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30 ${

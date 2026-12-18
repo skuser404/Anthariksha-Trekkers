@@ -8,7 +8,8 @@ import { useSiteTheme } from '../../../lib/theme.js';
 import { useCatalog } from '../../../lib/catalog.js';
 import ExplorerPhoto, { PhotoCredit } from '../../destination_discovery/components/ExplorerPhoto.jsx';
 import { destinationPhoto } from '../../destination_discovery/data/destinationPhotos.js';
-import { availableIndiaRegions, buildIndiaExplorer, internationalCountryNames } from '../../destination_discovery/data/explorerData.js';
+import { applyStateSettings, availableIndiaRegions, buildIndiaExplorer, internationalCountryNames } from '../../destination_discovery/data/explorerData.js';
+import { useCatalogueStates } from '../../../lib/catalogueStates.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -76,8 +77,9 @@ export default function DestinationExplorerCards() {
   const festivalDesign = currentTheme?.slug && currentTheme.slug !== 'forest-standard' ? currentTheme?.experience?.festivalDesign || '' : '';
   const countries = internationalCountryNames();
   const { experiences } = useCatalog();
+  const stateSettings = useCatalogueStates();
   const india = useMemo(() => {
-    const regions = availableIndiaRegions(buildIndiaExplorer(experiences));
+    const regions = availableIndiaRegions(applyStateSettings(buildIndiaExplorer(experiences), stateSettings));
     const states = regions.filter((r) => r.type === 'state').length;
     const uts = regions.length - states;
     return {
@@ -85,9 +87,9 @@ export default function DestinationExplorerCards() {
         .filter(Boolean)
         .join(' · '),
       // Most listed trips first, then the state guides.
-      chips: [...regions].sort((a, b) => b.tripCount - a.tripCount).slice(0, 4).map((r) => r.name)
+      chips: regions.filter((r) => r.status !== 'unavailable').sort((a, b) => b.tripCount - a.tripCount).slice(0, 4).map((r) => r.name)
     };
-  }, [experiences]);
+  }, [experiences, stateSettings]);
 
   return (
     <section
@@ -122,7 +124,7 @@ export default function DestinationExplorerCards() {
             <ExploreCard
               id="international"
               icon={Globe2}
-              eyebrow={`${countries.length} countries · planned on request`}
+              eyebrow={`${countries.length}+ destinations · worldwide on request`}
               title="International Adventures"
               subtitle="Explore breathtaking trekking and travel experiences beyond India."
               cta="Explore International Trips"

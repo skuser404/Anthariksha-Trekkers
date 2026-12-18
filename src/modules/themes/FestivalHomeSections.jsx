@@ -14,7 +14,7 @@ import { festivalDesignById } from '../../lib/festivalDesigns.js';
 import { useSiteTheme } from '../../lib/theme.js';
 
 export const FESTIVAL_STATES = [
-  { name: 'Karnataka', to: '/destinations?place=in-ka', image: '/images/web/green-ridge-800.webp', blurb: 'Western Ghats ridges, coffee valleys & cloud peaks' },
+  { name: 'Karnataka', to: '/destinations?place=in-ka', image: '/images/destinations/explorer/karnataka-800.webp', blurb: 'Western Ghats ridges, coffee valleys & cloud peaks' },
   { name: 'Tamil Nadu', to: '/tamil-nadu', image: '/images/destinations/tamil-nadu.jpg', blurb: 'Nilgiris, Kodaikanal hills & Chola temple trails' },
   { name: 'Kerala', to: '/kerala', image: '/images/destinations/kerala.jpg', blurb: 'Backwaters, Munnar tea estates & rainforest peaks' },
   { name: 'Maharashtra', to: '/maharashtra', image: '/images/destinations/maharashtra.jpg', blurb: 'Sahyadri forts, Konkan Kada & monsoon drops' },
@@ -79,17 +79,18 @@ export function FestivalCategoryCards() {
     <section aria-labelledby="festival-categories-title" className="fx-categories relative bg-mist-50 pt-8 pb-4 lg:pt-10" data-festival-design={exp.festivalDesign}>
       <Container>
         <h2 id="festival-categories-title" className="sr-only">Browse trips by type</h2>
-        <ul className="flex overflow-x-auto snap-x snap-mandatory gap-2.5 pb-2 scrollbar-none lg:grid lg:grid-cols-8 lg:overflow-visible lg:pb-0 sm:gap-3">
-          {cards.map((card) => {
+        {/* Fixed 3-column mobile grid (no horizontal scrolling sliders); 4-col tablet; 8-col desktop */}
+        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-8">
+          {cards.slice(0, 6).map((card, idx) => {
             const isActive = selectedLabel ? selectedLabel === card.label : Boolean(card.featured);
             const tone = CATEGORY_ICON_TONES[card.icon];
             return (
-              <li key={`${card.label}-${card.to}`} className="min-w-[116px] shrink-0 snap-start lg:min-w-0">
+              <li key={`${card.label}-${card.to}`} className={idx >= 6 ? 'hidden sm:block' : ''}>
                 <Link
                   to={card.to}
                   onClick={() => setSelectedLabel(card.label)}
                   aria-current={isActive ? 'true' : undefined}
-                  className={`fx-cat group flex h-full flex-col items-center gap-2 rounded-2xl border px-2 py-3.5 sm:py-4 text-center text-[12px] sm:text-[13px] font-semibold leading-tight transition-colors duration-base ${isActive ? 'fx-cat-featured' : ''}`}
+                  className={`fx-cat glass-card group flex h-full flex-col items-center justify-center gap-1.5 sm:gap-2 rounded-2xl border px-2 py-3 sm:py-4 text-center text-[11.5px] sm:text-[13px] font-semibold leading-tight transition-all duration-base hover:-translate-y-0.5 ${isActive ? 'fx-cat-featured' : ''}`}
                 >
                   <span
                     className="fx-cat-icon grid h-10 w-10 sm:h-11 sm:w-11 place-items-center rounded-full transition-transform duration-base group-hover:scale-105"
@@ -98,7 +99,30 @@ export function FestivalCategoryCards() {
                   >
                     <FestivalIcon name={card.icon} size={19} />
                   </span>
-                  {card.label}
+                  <span className="line-clamp-2">{card.label}</span>
+                </Link>
+              </li>
+            );
+          })}
+          {cards.slice(6).map((card) => {
+            const isActive = selectedLabel ? selectedLabel === card.label : Boolean(card.featured);
+            const tone = CATEGORY_ICON_TONES[card.icon];
+            return (
+              <li key={`${card.label}-${card.to}`} className="hidden sm:block">
+                <Link
+                  to={card.to}
+                  onClick={() => setSelectedLabel(card.label)}
+                  aria-current={isActive ? 'true' : undefined}
+                  className={`fx-cat glass-card group flex h-full flex-col items-center justify-center gap-2 rounded-2xl border px-2 py-3.5 sm:py-4 text-center text-[12px] sm:text-[13px] font-semibold leading-tight transition-all duration-base hover:-translate-y-0.5 ${isActive ? 'fx-cat-featured' : ''}`}
+                >
+                  <span
+                    className="fx-cat-icon grid h-10 w-10 sm:h-11 sm:w-11 place-items-center rounded-full transition-transform duration-base group-hover:scale-105"
+                    style={!isActive && tone ? { backgroundColor: tone.bg, color: tone.fg } : undefined}
+                    aria-hidden="true"
+                  >
+                    <FestivalIcon name={card.icon} size={19} />
+                  </span>
+                  <span className="line-clamp-2">{card.label}</span>
                 </Link>
               </li>
             );
@@ -109,23 +133,26 @@ export function FestivalCategoryCards() {
   );
 }
 
+const ARTIFICIAL_TRIANGLE_ARTS = new Set(['snowy_ridge', 'pine_row', 'glacier_line', 'himalaya_line']);
+
 export function FestivalStateBand() {
   const { exp, design, palette } = useFestival();
   if (!design) return null;
-  const art = design.bandDecor;
-  const anchor = bandArtAnchor(art);
-  const artH = bandArtHeight(art);
+  const rawArt = design.bandDecor;
+  const art = ARTIFICIAL_TRIANGLE_ARTS.has(rawArt) ? null : rawArt;
+  const anchor = art ? bandArtAnchor(art) : 'bottom';
+  const artH = art ? bandArtHeight(art) : 0;
   const top = anchor === 'top';
   return (
     <section aria-labelledby="festival-states-title" className="fx-state-band relative overflow-hidden text-white" data-festival-design={exp.festivalDesign}>
-      {artH > 0 && (
+      {art && artH > 0 && (
         <div className={`pointer-events-none absolute inset-x-0 ${top ? 'top-0' : 'bottom-0'}`} aria-hidden="true">
           <FestivalBandArt kind={art} pal={palette} className="block" />
         </div>
       )}
       <Container
         className="relative z-10 py-section-sm lg:py-section"
-        style={artH > 0 ? (top ? { paddingTop: `calc(${artH}px + 1.5rem)` } : { paddingBottom: `calc(${artH}px + 1.25rem)` }) : undefined}
+        style={art && artH > 0 ? (top ? { paddingTop: `calc(${artH}px + 1.5rem)` } : { paddingBottom: `calc(${artH}px + 1.25rem)` }) : undefined}
       >
         <SectionHeader
           tone="dark"
@@ -138,11 +165,12 @@ export function FestivalStateBand() {
         <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
           {FESTIVAL_STATES.map((s) => (
             <li key={s.name}>
-              <Link to={s.to} className="fx-state-card group relative isolate flex aspect-[4/5] flex-col justify-end overflow-hidden rounded-2xl border border-white/20 bg-black/30 p-4 transition-transform duration-base hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/40">
+              <Link to={s.to} className="fx-state-card glass-card-dark group relative isolate flex aspect-[4/5] flex-col justify-end overflow-hidden rounded-2xl p-4 transition-transform duration-base hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/40">
                 <img
                   src={s.image}
                   alt={`${s.name} scenic mountain trail`}
                   loading="lazy"
+                  decoding="async"
                   className="absolute inset-0 -z-20 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/90 via-black/45 to-transparent" aria-hidden="true" />

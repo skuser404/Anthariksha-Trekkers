@@ -2,6 +2,8 @@ import { ShieldCheck, BadgeCheck, Receipt } from 'lucide-react';
 import { PageHero, Container, SectionHeader, CardRail, RailItem } from '../../../design/primitives.jsx';
 import OfferCard from '../cards/OfferCard.jsx';
 import ExperienceCard from '../cards/ExperienceCard.jsx';
+import NewYear2027CampaignSection from '../home/NewYear2027CampaignSection.jsx';
+import GokarnaNewYearCampaignBanner from '../home/GokarnaNewYearCampaignBanner.jsx';
 import { offerDefinitions, Newsletter } from '../home/HomepageSections.jsx';
 import { useCatalog } from '../../../lib/catalog.js';
 import { useCms } from '../../../lib/cms.js';
@@ -12,6 +14,7 @@ export default function OffersPage() {
   const { promotionalBanners } = useCms();
   const offers = offerDefinitions(experiences, promotionalBanners);
   const live = experiences.filter((x) => x.offerPrice != null);
+  const gokarnaNyExp = experiences.find((x) => x.slug === 'gokarna-beachside-new-year-2027' || x.id === 'gokarna-beachside-new-year-2027') || null;
   usePageTitle('Offers');
 
   return (
@@ -22,6 +25,9 @@ export default function OffersPage() {
         intro="We only mark an offer “Live now” when our team has actually set it. Discounts are always calculated and confirmed by our booking system, never by this page."
         image="/images/web/cliff-summit-1600.webp"
       />
+
+      <NewYear2027CampaignSection experiences={experiences} />
+      <GokarnaNewYearCampaignBanner experience={gokarnaNyExp} />
 
       <section className="bg-mist-50 py-14 lg:py-20">
         <Container>

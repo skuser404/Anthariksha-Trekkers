@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
+  Award,
   CalendarCheck,
   Compass,
   Users,
@@ -21,7 +23,7 @@ import { useSession } from '../../../lib/auth.js';
 import { useCatalog, findExperience } from '../../../lib/catalog.js';
 import { bucketCustomerRecords, fetchMyBookings } from '../../../lib/customer.js';
 import { formatPaise } from '../../../lib/pricing.js';
-import { generateBookingPdfDocument, triggerPdfDownload } from '../../../lib/pdfDocument.js';
+import { generateBookingPdfDocument, generateCompletionCertificatePdf, triggerPdfDownload } from '../../../lib/pdfDocument.js';
 import {
   fetchBusinessBillingConfig,
   getSignedBookingDocumentUrl,
@@ -96,6 +98,7 @@ export default function MyBookingsPage() {
     cancellations: [],
     refunds: [],
     communications: [],
+    certificates: [],
   });
   const [selected, setSelected] = useState(null);
   const [cancelTarget, setCancelTarget] = useState(null);
@@ -119,6 +122,7 @@ export default function MyBookingsPage() {
       cancellations: res.cancellations,
       refunds: res.refunds,
       communications: res.communications || [],
+      certificates: res.certificates || [],
     });
     setMigrationPending(res.migrationPending);
     setError(res.error);
@@ -391,6 +395,10 @@ export default function MyBookingsPage() {
                           (totalPaise != null ? Math.max(0, Number(totalPaise) + Number(b.tax_amount_paise || 0) - paidPaise) : null);
                         const existingCancel = state.cancellations.find((c) => c.booking_id === b.id);
                         const refundRow = state.refunds.find((r) => r.booking_id === b.id);
+                        // One certificate per participant (staging step 92): list every issued one.
+                        const certRows = b.status === 'completed'
+                          ? state.certificates.filter((ct) => ct.booking_id === b.id && ct.status === 'issued')
+                          : [];
 
                         return (
                           <li key={b.id} className="surface-card overflow-hidden flex flex-col">
@@ -407,6 +415,11 @@ export default function MyBookingsPage() {
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
                                   <Badge tone={payMeta.tone}>{payMeta.label}</Badge>
+                                  {b.package_variant && (
+                                    <Badge tone="neutral">
+                                      {b.package_variant === 'without_transport' ? 'Without Transport' : 'With Transport'}
+                                    </Badge>
+                                  )}
                                 </div>
                                 <h3 className="serif mt-1.5 text-[20px] font-medium text-forest-900 truncate">
                                   {b.trek_name || trek?.title || b.trek_id}
@@ -469,6 +482,31 @@ export default function MyBookingsPage() {
                                   >
                                     <FileDown size={14} aria-hidden /> PDF Invoice
                                   </button>
+                                  {certRows.map((certRow) => (
+                                    <span key={certRow.id || certRow.certificate_ref} className="inline-flex flex-wrap items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => triggerPdfDownload(generateCompletionCertificatePdf({
+                                          certificateRef: certRow.certificate_ref,
+                                          participantName: certRow.participant_name,
+                                          trekName: certRow.trek_name,
+                                          batchCode: certRow.batch_code,
+                                          trekDate: certRow.trek_date,
+                                          issuedAt: certRow.issued_at,
+                                          bookingCode: b.booking_code,
+                                        }))}
+                                        className="btn btn-secondary btn-sm inline-flex items-center gap-1 border-amber-400/50 bg-amber-50 text-amber-950"
+                                      >
+                                        <Award size={14} aria-hidden /> Certificate PDF{certRows.length > 1 && certRow.participant_name ? ` — ${certRow.participant_name}` : ''}
+                                      </button>
+                                      <Link
+                                        to={`/verify-certificate?ref=${encodeURIComponent(certRow.certificate_ref)}`}
+                                        className="text-[12px] font-bold text-mountain-700 hover:underline self-center"
+                                      >
+                                        Verify ({certRow.certificate_ref})
+                                      </Link>
+                                    </span>
+                                  ))}
                                 </div>
 
                                 {(b.status === 'confirmed' || b.status === 'pending') && !existingCancel && (

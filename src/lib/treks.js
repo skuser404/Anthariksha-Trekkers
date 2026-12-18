@@ -1,39 +1,9 @@
 import { useEffect, useState } from 'react';
 import { platformClient } from '../services/platform/platformClient.js';
+import { TREK_PRICES } from './pricingRules.js';
+import { SEASONAL_EXPERIENCES } from '../data/seasonalCampaignCatalog.js';
 
-// Static price fallback. Used when Supabase is not configured OR
-// a specific trek hasn't been overridden in the DB yet.
-// Update prices through the admin panel (/control-room) once live.
-export const TREK_PRICES = {
-  kudremukh: 4499,
-  netravati: 4499,
-  bandaje: 4100,
-
-  kodachadri: 4799,
-  tadiandamol: 3699,
-  'kumara-parvatha': 4999,
-  skandagiri: 1899,
-  'kunti-betta': 2199,
-  'ettina-bhuja': 3799,
-  mullayanagiri: 3499,
-  'narasimha-parvatha': 4699,
-  gokarna: 4899,
-  kurinjal: 3899,
-  'ballalarayana-durga': 4299,
-
-  gangadikal: 3999,
-  valikunja: 3999,
-  seethabumi: 4199,
-  'baba-budangiri': 3499,
-  'kemmangundi-z-point': 3299,
-  'deviramma-betta': 3399,
-  kyatanamakki: 3299,
-
-  'chikmagalur-backpacking': 6499,
-  coorg: 6999,
-  wayanad: 7299,
-  manali: 18999
-};
+export { TREK_PRICES };
 
 export const formatINR = (n) => {
   if (n == null || Number.isNaN(Number(n))) return '';
@@ -41,6 +11,89 @@ export const formatINR = (n) => {
 };
 
 let channelSeq = 0;
+
+/** True when a database trip row hides the built-in copy of the trip (switched off or not published). */
+export function isTrekRowHidden(row) {
+  return row.is_active === false || Boolean(row.publication_status && row.publication_status !== 'published');
+}
+
+/** Maps a public.treks row to the override merged onto the built-in catalogue entry. */
+export function trekOverrideFromRow(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    region: row.region || null,
+    price: row.price,
+    offerPrice: row.offer_price,
+    difficulty: row.difficulty,
+    altitude: row.altitude,
+    duration: row.duration,
+    distance: row.distance,
+    bestSeason: row.best_season,
+    fromBangalore: row.from_bangalore,
+    tag: row.tag,
+    badge: row.badge,
+    rating: row.rating,
+    image: row.image || '/images/web/ridge-peak-1600.webp',
+    gallery: Array.isArray(row.gallery) ? row.gallery.filter(Boolean) : null,
+    highlights: Array.isArray(row.highlights) && row.highlights.length ? row.highlights : [],
+    itinerary: Array.isArray(row.itinerary) && row.itinerary.length ? row.itinerary : [],
+    slug: row.slug || row.id,
+    destinationId: row.destination_id || null,
+    shortDescription: row.short_description || null,
+    fullDescription: row.full_description || null,
+    location: row.location || null,
+    startingPoint: row.starting_point || null,
+    endingPoint: row.ending_point || null,
+    inclusions: Array.isArray(row.inclusions) && row.inclusions.length ? row.inclusions : null,
+    exclusions: Array.isArray(row.exclusions) && row.exclusions.length ? row.exclusions : null,
+    importantInfo: Array.isArray(row.important_info) && row.important_info.length ? row.important_info : null,
+    cancellationPolicy: row.cancellation_policy || null,
+    safetyInfo: row.safety_info || null,
+    featured: row.featured != null ? Boolean(row.featured) : null,
+    publicationStatus: row.publication_status || 'published',
+    seoTitle: row.seo_title || null,
+    seoDescription: row.seo_description || null,
+    country: row.country || 'India',
+    state: row.state || null,
+    district: row.district || null,
+    destinationName: row.destination_name || null,
+    experienceCategory: row.experience_category || null,
+    sourceKind: row.source_kind || null,
+    bookable: row.bookable !== false,
+    availabilityStatus: row.availability_status || null,
+    priceUnit: row.price_unit || null,
+    currency: row.currency || 'INR',
+    groupPrice: row.group_price ?? null,
+    pricingEffectiveDate: row.pricing_effective_date || null,
+    pricingNotes: row.pricing_notes || null,
+    pickupPoints: Array.isArray(row.pickup_points) && row.pickup_points.length ? row.pickup_points : null,
+    thingsToCarry: Array.isArray(row.things_to_carry) && row.things_to_carry.length ? row.things_to_carry : null,
+    permitsAndRestrictions: row.permits_and_restrictions || null,
+    isOpen: row.is_open !== false,
+    displayOrder: row.display_order ?? 500
+  };
+}
+
+/**
+ * Database values win over the built-in entry. price, offerPrice, isOpen and bookable are always
+ * taken from the database when present (so a built-in flag never overrides a database restriction);
+ * empty database arrays and empty text fall back to the built-in text.
+ */
+export function mergeTrekWithOverride(t, o) {
+  if (!o) return t;
+  const next = { ...t };
+  for (const k of Object.keys(o)) {
+    if (k === 'price' || k === 'offerPrice' || k === 'isOpen' || k === 'bookable') {
+      if (o[k] !== undefined) next[k] = o[k];
+    } else if (Array.isArray(o[k])) {
+      if (o[k].length) next[k] = o[k];
+    } else if (o[k] != null && o[k] !== '') {
+      next[k] = o[k];
+    }
+  }
+  return next;
+}
 
 /**
  * Pulls live trek overrides from Supabase if configured.
@@ -72,45 +125,32 @@ export function useLiveTreks(defaults) {
         if (!data) return;
 
         const map = {};
-        for (const row of data) {
-          if (row.is_active === false) continue;
-          const o = {
-            name: row.name,
-            price: row.price,
-            offerPrice: row.offer_price,
-            difficulty: row.difficulty,
-            altitude: row.altitude,
-            duration: row.duration,
-            distance: row.distance,
-            bestSeason: row.best_season,
-            fromBangalore: row.from_bangalore,
-            tag: row.tag,
-            badge: row.badge,
-            rating: row.rating,
-            image: row.image,
-            gallery: Array.isArray(row.gallery) ? row.gallery.filter(Boolean) : null,
-            highlights: Array.isArray(row.highlights) && row.highlights.length ? row.highlights : null,
-            itinerary: Array.isArray(row.itinerary) && row.itinerary.length ? row.itinerary : null,
-            slug: row.slug || row.id,
-            shortDescription: row.short_description || null,
-            fullDescription: row.full_description || null,
-            location: row.location || null,
-            startingPoint: row.starting_point || null,
-            endingPoint: row.ending_point || null,
-            inclusions: Array.isArray(row.inclusions) && row.inclusions.length ? row.inclusions : null,
-            exclusions: Array.isArray(row.exclusions) && row.exclusions.length ? row.exclusions : null,
-            importantInfo: Array.isArray(row.important_info) && row.important_info.length ? row.important_info : null,
-            cancellationPolicy: row.cancellation_policy || null,
-            safetyInfo: row.safety_info || null,
-            featured: row.featured != null ? Boolean(row.featured) : null,
-            publicationStatus: row.publication_status || 'published',
-            seoTitle: row.seo_title || null,
-            seoDescription: row.seo_description || null,
-            isOpen: row.is_open !== false
-          };
-          map[row.id] = o;
+        const hiddenIds = new Set();
+        const extraRows = [];
+        const defaultIds = new Set((defaults || []).map((d) => d.id));
+
+        // Staging step 50: ids of trips an admin unpublished or switched off. Visitors cannot read
+        // those rows, so without this list a built-in copy of the trip would still be shown.
+        try {
+          const hidden = await platformClient.repository.rpc('get_hidden_trek_ids', {});
+          if (Array.isArray(hidden)) hidden.forEach((id) => hiddenIds.add(String(id)));
+        } catch {
+          /* step 50 not installed yet: keep the previous behaviour */
         }
-        setOverrides(map);
+        if (cancelled) return;
+
+        for (const row of data) {
+          if (isTrekRowHidden(row)) {
+            hiddenIds.add(row.id);
+            continue;
+          }
+          const o = trekOverrideFromRow(row);
+          map[row.id] = o;
+          if (!defaultIds.has(row.id)) {
+            extraRows.push(o);
+          }
+        }
+        setOverrides({ map, hiddenIds, extraRows });
         setError(null);
       } catch (err) {
         if (!cancelled) setError(err);
@@ -135,16 +175,38 @@ export function useLiveTreks(defaults) {
     };
   }, []);
 
-  const treks = defaults.map((t) => {
-    const o = overrides[t.id];
-    if (!o) return t;
-    // Only override fields the DB actually has (non-null)
-    const next = { ...t };
-    for (const k of Object.keys(o)) {
-      if (o[k] != null && o[k] !== '') next[k] = o[k];
-    }
-    return next;
-  });
+  const overrideMap = overrides?.map || overrides || {};
+  const hiddenIds = overrides?.hiddenIds instanceof Set ? overrides.hiddenIds : new Set();
+  const extraRows = Array.isArray(overrides?.extraRows) ? overrides.extraRows : [];
 
-  return { treks, isLive: platformClient.isConfigured() && Object.keys(overrides).length > 0, error };
+  const defaultIds = new Set((defaults || []).map((d) => d.id));
+  const extraIds = new Set(extraRows.map((d) => d.id));
+
+  const mergeWithOverride = (t) => mergeTrekWithOverride(t, overrideMap[t.id]);
+
+  const mergedDefaults = (defaults || [])
+    .filter((t) => !hiddenIds.has(t.id))
+    .map(mergeWithOverride);
+
+  // Merge seasonal & curated trending extensions when not already in defaults/DB overrides,
+  // while still hiding any record the admin marks inactive or non-published in Supabase.
+  const mergedSeasonal = SEASONAL_EXPERIENCES
+    .filter((s) => !defaultIds.has(s.id) && !hiddenIds.has(s.id))
+    .map((s) => {
+      if (extraIds.has(s.id)) {
+        const dbExtra = extraRows.find((r) => r.id === s.id);
+        return mergeWithOverride({ ...s, ...(dbExtra || {}) });
+      }
+      return mergeWithOverride(s);
+    });
+
+  const nonSeasonalExtras = extraRows.filter((r) => !SEASONAL_EXPERIENCES.some((s) => s.id === r.id));
+
+  const treks = [
+    ...mergedDefaults,
+    ...mergedSeasonal,
+    ...nonSeasonalExtras.sort((a, b) => (a.displayOrder ?? 500) - (b.displayOrder ?? 500))
+  ];
+
+  return { treks, isLive: platformClient.isConfigured() && (Object.keys(overrideMap).length > 0 || hiddenIds.size > 0), error };
 }

@@ -7,6 +7,7 @@ import { Badge, CardSkeleton, Container, EmptyState, PageHero, SectionHeader } f
 import { usePageTitle } from '../../../app/usePageTitle.js';
 import {
   fetchStateCatalog,
+  getLocalStateCatalogSync,
   getStateConfig,
   TOURISM_CATEGORIES,
   TOURISM_CATEGORY_MAP
@@ -16,10 +17,12 @@ import StateEnquiryForm from '../components/StateEnquiryForm.jsx';
 
 export default function StateLandingPage({ stateCode = 'TN' }) {
   const cfg = getStateConfig(stateCode);
-  usePageTitle(`${cfg.name} Tourism — Destinations, Trails & Curated Itineraries`);
+  usePageTitle(`${cfg.name} Tourism — Destinations, Trails & Curated Itineraries`, {
+    description: cfg.heroIntro
+  });
   const [searchParams, setSearchParams] = useSearchParams();
-  const [catalog, setCatalog] = useState({ destinations: [], itineraries: [], districts: [] });
-  const [loading, setLoading] = useState(true);
+  const [catalog, setCatalog] = useState(() => getLocalStateCatalogSync(cfg.code));
+  const [loading, setLoading] = useState(false);
 
   const q = searchParams.get('q') || '';
   const category = searchParams.get('category') || 'all';
@@ -28,9 +31,9 @@ export default function StateLandingPage({ stateCode = 'TN' }) {
 
   useEffect(() => {
     let alive = true;
-    setLoading(true);
+    setCatalog(getLocalStateCatalogSync(cfg.code));
     fetchStateCatalog(cfg.code).then((res) => {
-      if (alive) {
+      if (alive && res) {
         setCatalog(res);
         setLoading(false);
       }

@@ -7,6 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -15,9 +16,12 @@ import {
   STATE_GUIDES,
   PRIVATE_PATH_PREFIXES,
   REDIRECT_PATHS,
+  ROBOTS_DISALLOW_PREFIXES,
   routeSeo
 } from '../src/config/seoRoutes.js';
-import { collectSitemapEntries, renderSitemapXml, SITEMAP_NAMESPACE } from './sitemap.mjs';
+import {
+  collectSitemapEntries, renderSitemapXml, renderSitemapIndexXml, splitSitemap, writeSitemap, SITEMAP_MAX_URLS, SITEMAP_NAMESPACE
+} from './sitemap.mjs';
 import { applyRouteSeo } from '../src/lib/seo.js';
 import { TREKS } from '../src/data/trekCatalog.js';
 import { TAMIL_NADU_DESTINATIONS } from '../src/data/tamilNaduDestinations.js';
@@ -42,6 +46,14 @@ const routerSource = read('src/app/AppRouter.jsx');
 const routePaths = [...routerSource.matchAll(/<Route\s+path="([^"]+)"/g)].map((m) => m[1]);
 const samplePath = (p) => `/${p.replace(/:[A-Za-z]+/g, 'sample-slug')}`;
 const isPrivate = (p) => PRIVATE_PATH_PREFIXES.some((x) => p === x || p.startsWith(`${x}/`));
+
+/** Vercel source pattern (path-to-regexp subset used in vercel.json) → anchored RegExp. */
+function vercelSourceToRegExp(src) {
+  const body = src
+    .replace(/:(\w+)\(([^)]*)\)/g, '($2)')
+    .replace(/:(\w+)/g, '([^/]+)');
+  return new RegExp(`^${body}$`);
+}
 
 const offline = await collectSitemapEntries({});
 const offlineLocs = offline.entries.map((e) => e.loc);
@@ -106,7 +118,7 @@ await test('offline sitemap: expected sections and counts', () => {
   assert.equal(c.treks, TREKS.length);
   assert.equal(c.stateGuides, STATE_GUIDES.length * 2);
   assert.ok(c.explorerPlaces > 0 && c.stateDestinations > 0 && c.stateItineraries > 0);
-  assert.equal(offline.entries.length, Object.values(c).reduce((a, b) => a + b, 0) - c.excludedTreks);
+  assert.equal(offline.entries.length, Object.values(c).reduce((a, b) => a + b, 0) - c.excludedTreks - c.comingSoonTreks);
   assert.equal(offline.skipped.length, 0, `skipped: ${offline.skipped.join(', ')}`);
   assert.equal(offlineLocs[0], `${SITE_ORIGIN}/`);
   assert.ok(offlineLocs.includes(`${SITE_ORIGIN}/experiences/kudremukh`));
@@ -143,6 +155,34 @@ await test('XML: declaration, sitemap namespace, one <loc> per URL, escaping, si
   assert.ok(!/vercel\.app|localhost|staging|127\.0\.0\.1/i.test(xml), 'no preview, staging or local hosts');
   const escaped = renderSitemapXml([{ loc: `${SITE_ORIGIN}/a?b=1&c=<2>` }]);
   assert.match(escaped, /<loc>https:\/\/antharikshatrekkers\.com\/a\?b=1&amp;c=&lt;2&gt;<\/loc>/);
+});
+
+await test('large catalogues: sitemap.xml becomes a sitemap index over numbered files; small ones stay one file', async () => {
+  assert.equal(SITEMAP_MAX_URLS, 45000, 'margin below the 50,000-URL protocol limit');
+  assert.equal(splitSitemap(offline.entries), null, 'the current catalogue fits one file');
+  const many = Array.from({ length: 7 }, (_, i) => ({ loc: `${SITE_ORIGIN}/page-${i}` }));
+  const parts = splitSitemap(many, 3);
+  assert.deepEqual(parts.map((p) => [p.name, p.url, p.entries.length]), [
+    ['sitemap-1.xml', `${SITE_ORIGIN}/sitemap-1.xml`, 3], ['sitemap-2.xml', `${SITE_ORIGIN}/sitemap-2.xml`, 3], ['sitemap-3.xml', `${SITE_ORIGIN}/sitemap-3.xml`, 1]]);
+  const idx = renderSitemapIndexXml(parts.map((p) => p.url));
+  assert.ok(idx.startsWith(`<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="${SITEMAP_NAMESPACE}">\n`));
+  assert.equal((idx.match(/<sitemap><loc>/g) || []).length, 3);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sitemap-split-'));
+  try {
+    const one = await writeSitemap(path.join(dir, 'sitemap.xml'), { useDatabase: false });
+    assert.equal(one.index, false);
+    assert.deepEqual(fs.readdirSync(dir), ['sitemap.xml']);
+    const split = await writeSitemap(path.join(dir, 'sitemap.xml'), { useDatabase: false }, { maxUrls: 100 });
+    assert.equal(split.index, true);
+    const files = fs.readdirSync(dir).sort();
+    assert.equal(files.length, Math.ceil(offline.entries.length / 100) + 1);
+    assert.match(fs.readFileSync(path.join(dir, 'sitemap.xml'), 'utf8'), /<sitemapindex /);
+    const total = files.filter((f) => f !== 'sitemap.xml')
+      .reduce((n, f) => n + (fs.readFileSync(path.join(dir, f), 'utf8').match(/<url><loc>/g) || []).length, 0);
+    assert.equal(total, offline.entries.length, 'every URL is in exactly one part');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // ---------------------------------------------------------------- database merge
@@ -184,12 +224,40 @@ await test('database: inactive, draft and database-only treks are not listed; da
   assert.ok(!locs.includes(`${SITE_ORIGIN}/destinations/dst-kudremukh`), 'explorer place with no listed trek left out');
   assert.ok(!locs.includes(`${SITE_ORIGIN}/destinations/dst-coorg`));
   assert.ok(locs.includes(`${SITE_ORIGIN}/destinations/ka-chikkamagaluru`), 'district with other treks kept');
-  assert.equal(fetchImpl.calls.length, 3);
+  assert.equal(fetchImpl.calls.length, 4, 'three table reads + the hidden-trips lookup');
   for (const call of fetchImpl.calls) {
-    assert.ok(call.url.startsWith(`${MOCK.supabaseUrl}/rest/v1/`) && /select=/.test(call.url), 'read-only REST select');
+    assert.ok(call.url.startsWith(`${MOCK.supabaseUrl}/rest/v1/`)
+      && (/select=/.test(call.url) || call.url.endsWith('/rest/v1/rpc/get_hidden_trek_ids')), 'read-only REST select or hidden-ids lookup');
     assert.equal(call.init.method, undefined, 'GET only');
     assert.equal(call.init.headers.apikey, MOCK.anonKey);
   }
+});
+
+await test('database: unpublished trips (hidden ids) and Coming Soon trips are not listed', async () => {
+  const fetchImpl = mockFetch({
+    treks: [
+      { id: 'bandaje', slug: 'bandaje', is_active: true, publication_status: 'published', availability_status: 'coming_soon' },
+      { id: 'kudremukh', slug: 'kudremukh', is_active: true, publication_status: 'published', availability_status: 'available', bookable: false }
+    ],
+    destinations: [],
+    itineraries: [],
+    // Visitors cannot read an unpublished row; the step-50 feed names it.
+    get_hidden_trek_ids: ['coorg']
+  });
+  const r = await collectSitemapEntries({ useDatabase: true, fetchImpl, ...MOCK });
+  const locs = r.entries.map((e) => e.loc);
+  assert.ok(!locs.includes(`${SITE_ORIGIN}/experiences/coorg`), 'unpublished trip (only in the hidden-ids feed) left out');
+  assert.ok(!locs.includes(`${SITE_ORIGIN}/experiences/bandaje`), 'Coming Soon trip left out');
+  assert.ok(locs.includes(`${SITE_ORIGIN}/experiences/kudremukh`), 'published (listed, not bookable) trip stays');
+  assert.equal(r.counts.excludedTreks, 1);
+  assert.equal(r.counts.comingSoonTreks, 1);
+  // Before step 50 the feed answers 404: nothing extra is hidden and the build does not fail.
+  const before50 = async (url, init) => (url.endsWith('/rpc/get_hidden_trek_ids')
+    ? { ok: false, status: 404, json: async () => ({ code: 'PGRST202' }) }
+    : mockFetch({ treks: [], destinations: [], itineraries: [] })(url, init));
+  const r2 = await collectSitemapEntries({ useDatabase: true, fetchImpl: before50, ...MOCK });
+  assert.equal(r2.warning, null);
+  assert.ok(r2.entries.some((e) => e.loc === `${SITE_ORIGIN}/experiences/coorg`));
 });
 
 await test('database: state guides use published rows and drop drafts, regions and in- rows', async () => {
@@ -245,14 +313,24 @@ await test('database failures fall back to the static catalogue without leaking 
 });
 
 // ---------------------------------------------------------------- robots.txt, index.html, wiring
-await test('robots.txt: absolute sitemap, private paths disallowed, public pages and assets open', () => {
+await test('robots.txt: absolute sitemap, staff portals disallowed, customer pages crawlable (noindex header), public pages open', () => {
   const robots = read('public/robots.txt');
   const lines = robots.split(/\r?\n/).map((l) => l.trim());
   assert.ok(lines.includes('User-agent: *'));
   assert.ok(lines.includes(`Sitemap: ${SITE_ORIGIN}/sitemap.xml`));
   assert.equal(lines.filter((l) => /^sitemap:/i.test(l)).length, 1);
   const disallow = lines.filter((l) => /^disallow:/i.test(l)).map((l) => l.replace(/^disallow:\s*/i, ''));
-  for (const p of PRIVATE_PATH_PREFIXES) assert.ok(disallow.includes(p), `Disallow: ${p}`);
+  assert.deepEqual([...disallow].sort(), [...ROBOTS_DISALLOW_PREFIXES].sort(), 'only the staff portals are disallowed');
+  for (const p of ROBOTS_DISALLOW_PREFIXES) assert.ok(PRIVATE_PATH_PREFIXES.includes(p), `${p} is also private`);
+  // A blocked page cannot show its noindex to a crawler ("Indexed, though blocked by robots.txt"):
+  // customer pages are crawlable and carry X-Robots-Tag: noindex instead.
+  const vercelHeaders = JSON.parse(read('vercel.json')).headers;
+  for (const p of PRIVATE_PATH_PREFIXES.filter((x) => !ROBOTS_DISALLOW_PREFIXES.includes(x))) {
+    const noindexFor = (u) => vercelHeaders.some((h) => vercelSourceToRegExp(h.source).test(u) && h.headers.some((x) => x.key === 'X-Robots-Tag' && /noindex/.test(x.value)));
+    assert.ok(noindexFor(p), `${p} sends X-Robots-Tag: noindex`);
+    assert.ok(vercelHeaders.some((h) => vercelSourceToRegExp(h.source).test(`${p}/x`) && h.headers.some((x) => x.key === 'X-Robots-Tag' && /noindex/.test(x.value))), `${p}/… sends X-Robots-Tag: noindex`);
+  }
+  assert.ok(!vercelHeaders.some((h) => h.headers.some((x) => x.key === 'X-Robots-Tag') && (vercelSourceToRegExp(h.source).test('/experiences/kudremukh') || vercelSourceToRegExp(h.source).test('/searching-for-treks'))), 'no noindex header on public pages');
   assert.ok(!disallow.includes('/') && !disallow.includes(''), 'site not blocked');
   for (const d of disallow) {
     assert.ok(!/^\/(assets|images|videos|fonts)/.test(d), `assets not blocked: ${d}`);
@@ -283,7 +361,27 @@ await test('wiring: plugin in vite.config.js, SeoManager mounted, portals marked
   const vercel = JSON.parse(read('vercel.json'));
   const rules = [...(vercel.rewrites || []), ...(vercel.redirects || []), ...(vercel.routes || [])];
   assert.ok(rules.every((r) => !/sitemap|robots/.test(JSON.stringify(r))), 'no rule rewrites sitemap.xml or robots.txt');
-  assert.deepEqual(vercel.rewrites, [{ source: '/((?!assets/).*)', destination: '/index.html' }], 'SPA rewrite unchanged (files are served first)');
+  // Only real routes are rewritten to the app; anything else falls through to 404.html (HTTP 404).
+  const rewrites = vercel.rewrites.map((r) => ({ ...r, re: vercelSourceToRegExp(r.source) }));
+  assert.ok(rewrites.every((r) => r.destination === '/index.html'));
+  const routed = (u) => rewrites.some((r) => r.re.test(u));
+  for (const p of routePaths) {
+    if (p === '*') continue;
+    const u = samplePath(p);
+    if (REDIRECT_PATHS.includes(u)) continue;
+    assert.ok(routed(u), `${u} is rewritten to the app`);
+  }
+  for (const portal of ['/control-room', '/control-room/setup', '/antariksha-control-panel', '/trek-lead', '/lead-portal/x/y']) assert.ok(routed(portal), portal);
+  for (const missing of ['/no-such-page', '/experiences/a/b', '/kerala/unknown-section', '/assets/app.js', '/treks/kudremukh', '/images/missing.webp']) {
+    assert.ok(!routed(missing), `${missing} is not rewritten (404)`);
+  }
+  assert.equal(vercel.trailingSlash, false, 'one URL per page: trailing slashes redirect');
+  for (const p of REDIRECT_PATHS) {
+    assert.ok(vercel.redirects.some((r) => r.source === p && r.permanent === true && !r.has), `${p} redirects permanently on the server`);
+  }
+  const hostRedirect = vercel.redirects.find((r) => r.has?.some((h) => h.type === 'host' && h.value === 'anthariksha-trekkers.vercel.app'));
+  assert.ok(hostRedirect && hostRedirect.permanent === true && hostRedirect.destination.startsWith(`${SITE_ORIGIN}/`), 'vercel.app host redirects to the production domain');
+  assert.match(read('scripts/sitemapPlugin.mjs'), /copyFileSync\(indexHtml, resolve\(config\.root, config\.build\.outDir, '404\.html'\)\)/, 'build writes 404.html');
   const plugin = read('scripts/sitemapPlugin.mjs') + read('scripts/sitemap.mjs');
   assert.ok(!/console\.(log|warn|error)\([^)]*(anonKey|supabaseUrl|VITE_SUPABASE|env\.)/.test(plugin), 'never logs settings');
 });
@@ -318,7 +416,37 @@ if (process.env.SEO_CHECK_DIST === '1') {
     assert.equal(new Set(locs).size, locs.length);
     for (const loc of locs) assert.equal(routeSeo(loc.slice(SITE_ORIGIN.length)).canonical, loc);
     assert.equal(read('dist/robots.txt'), read('public/robots.txt'));
+    assert.equal(read('dist/404.html'), read('dist/index.html'), 'dist/404.html is the app shell');
     console.log(`  dist/sitemap.xml: ${locs.length} URLs`);
+  });
+
+  await test('pre-rendered dist HTML files exist for sitemap routes with unique title, description, canonical, and H1', () => {
+    assert.ok(JSON.parse(read('vercel.json')).cleanUrls === true, 'vercel cleanUrls enabled for static .html routing');
+    const seenTitles = new Set();
+    const seenDescs = new Set();
+    const xml = read('dist/sitemap.xml');
+    const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    let checked = 0;
+    for (const loc of locs) {
+      const p = loc.slice(SITE_ORIGIN.length) || '/';
+      const fileRel = p === '/' ? 'dist/index.html' : `dist/${p.slice(1)}.html`;
+      assert.ok(fs.existsSync(path.join(ROOT, fileRel)), `missing pre-rendered HTML: ${fileRel}`);
+      const html = read(fileRel);
+      assert.ok(html.includes('data-prerender="true"') && /<h1>[^<]+<\/h1>/.test(html), `empty HTML body in ${fileRel}`);
+      assert.ok(!/Loading destination guide|Loading curated itinerary/.test(html), `loading placeholder leaked in ${fileRel}`);
+      const title = /<title>([^<]+)<\/title>/.exec(html)?.[1] || '';
+      const desc = /<meta name="description" content="([^"]+)"/.exec(html)?.[1] || '';
+      assert.ok(title.length >= 12 && desc.length >= 50, `thin meta tags in ${fileRel}`);
+      seenTitles.add(title);
+      seenDescs.add(desc);
+      if (p !== '/') {
+        assert.ok(html.includes(`<link rel="canonical" href="${loc}" />`), `missing canonical in ${fileRel}`);
+      }
+      checked += 1;
+    }
+    assert.equal(seenTitles.size, checked, 'every sitemap route must have a unique <title>');
+    assert.equal(seenDescs.size, checked, 'every sitemap route must have a unique <meta name="description">');
+    console.log(`  pre-rendered & verified ${checked}/${locs.length} static HTML pages`);
   });
 }
 

@@ -20,7 +20,7 @@ const QUICK_SPOTS = [
   { label: 'Coorg (Kodagu)', params: { country: 'in', region: 'in-ka', district: 'ka-kodagu' } },
   { label: 'Weekend getaways', params: { category: 'weekend' } },
   { label: 'Nature & wildlife', params: { category: 'nature' } },
-  { label: 'International (demo)', params: { category: 'international' } }
+  { label: 'International', params: { category: 'international' } }
 ];
 
 export default function DestinationDiscoveryPage() {
@@ -149,7 +149,7 @@ export default function DestinationDiscoveryPage() {
         </div>
       </PageHero>
 
-      <section className="bg-mist-50 py-10 lg:py-14" aria-labelledby="discovery-heading">
+      <section className="overflow-x-clip bg-mist-50 py-10 lg:py-14" aria-labelledby="discovery-heading">
         <Container>
           {/* Demo dataset transparency banner */}
           {GEO_SOURCE.status === 'DEMO' && (

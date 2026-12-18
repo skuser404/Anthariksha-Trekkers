@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X, ImageOff } from 'lucide-react';
+import { acquireScrollLock, registerOverlayLayer, restoreFocusSafely } from '../design/scrollLock.js';
 
 /**
  * Fullscreen image viewer.
@@ -24,30 +25,23 @@ export default function ImageLightbox({ items, index, onIndex, onClose, labelId 
 
   useEffect(() => {
     const prev = document.activeElement;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    window.__lenis?.stop?.();
+    const releaseScroll = acquireScrollLock();
     closeRef.current?.focus();
-    const onKey = (e) => {
-      const { index: i, count: n, onClose: close, onIndex: go } = live.current;
-      if (e.key === 'Escape') { e.stopPropagation(); close(); }
-      else if (e.key === 'ArrowRight' && n > 1) go((i + 1) % n);
-      else if (e.key === 'ArrowLeft' && n > 1) go((i - 1 + n) % n);
-      else if (e.key === 'Tab' && panelRef.current) {
-        const nodes = [...panelRef.current.querySelectorAll('button:not([disabled])')];
-        if (!nodes.length) return;
-        const first = nodes[0];
-        const last = nodes[nodes.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    const unregisterLayer = registerOverlayLayer({
+      panelRef,
+      dismissible: true,
+      trapTab: true,
+      onEscape: () => live.current.onClose?.(),
+      onKeyDown: (e) => {
+        const { index: i, count: n, onIndex: go } = live.current;
+        if (e.key === 'ArrowRight' && n > 1) go((i + 1) % n);
+        else if (e.key === 'ArrowLeft' && n > 1) go((i - 1 + n) % n);
       }
-    };
-    document.addEventListener('keydown', onKey, true);
+    });
     return () => {
-      document.removeEventListener('keydown', onKey, true);
-      document.body.style.overflow = prevOverflow;
-      window.__lenis?.start?.();
-      prev?.focus?.();
+      unregisterLayer();
+      releaseScroll();
+      restoreFocusSafely(prev, panelRef.current);
     };
   }, []);
 

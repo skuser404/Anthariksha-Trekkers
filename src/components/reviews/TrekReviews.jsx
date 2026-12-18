@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, Loader2, MessageSquareText, RefreshCw } from 'lucide-react';
-import { fetchPublicReviews, useTrekRatingSummaries } from '../../lib/reviews.js';
+import { fetchPublicReviews, subscribeReviewsRealtime, useTrekRatingSummaries } from '../../lib/reviews.js';
+import { resolvePublicReviewerName } from '../../lib/reviewCompliance.js';
 import { platformClient } from '../../services/platform/platformClient.js';
 import { StarDisplay } from './StarRating.jsx';
 
@@ -46,7 +47,11 @@ export default function TrekReviews({ trekId, trekName }) {
     }
   }, [configured, trekId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    const unsub = subscribeReviewsRealtime(`trek-reviews-${trekId}`, () => { load(); });
+    return () => { unsub?.(); };
+  }, [load]);
 
   async function more() {
     setLoadingMore(true);
@@ -103,23 +108,54 @@ export default function TrekReviews({ trekId, trekName }) {
       ) : (
         <>
           <ul className="mt-6 grid gap-4 sm:grid-cols-2">
-            {rows.map((r) => (
-              <li key={r.id} className="rounded-card border border-line bg-white p-5">
-                <div className="flex items-center justify-between gap-2">
-                  <StarDisplay value={r.rating} size={13} />
-                  <span className="text-xs text-muted">{fmtMonth(r.review_date || r.created_at)}</span>
-                </div>
-                <p className="mt-3 text-[14.5px] leading-relaxed text-charcoal">"{r.body}"</p>
-                <div className="mt-4 text-sm font-medium text-forest-900 flex items-center gap-1.5">
-                  {r.reviewer_name}
-                  {r.is_verified && (
-                    <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-mountain-700">
-                      <BadgeCheck size={13} aria-hidden /> Verified booking
-                    </span>
+            {rows.map((r) => {
+              const serviceRatings = [
+                r.homestay_rating ? { label: 'Homestay', value: Number(r.homestay_rating) } : null,
+                r.bus_rating ? { label: 'Bus', value: Number(r.bus_rating) } : null,
+                r.jeep_rating ? { label: 'Jeep', value: Number(r.jeep_rating) } : null,
+                r.trek_leader_rating ? { label: 'Leader', value: Number(r.trek_leader_rating) } : null,
+                r.food_rating ? { label: 'Food', value: Number(r.food_rating) } : null
+              ].filter(Boolean);
+              const bodyText = String(r.overall_review || r.body || '').trim();
+              const photos = Array.isArray(r.signed_photos) ? r.signed_photos : [];
+              return (
+                <li key={r.id} className="glass-card rounded-card p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <StarDisplay value={r.rating} size={13} />
+                    <span className="text-xs text-muted">{fmtMonth(r.review_date || r.created_at)}</span>
+                  </div>
+                  {bodyText ? (
+                    <p className="mt-3 text-[14.5px] leading-relaxed text-charcoal">"{bodyText}"</p>
+                  ) : (
+                    <p className="mt-3 text-xs italic text-muted">Verified rating submitted.</p>
                   )}
-                </div>
-              </li>
-            ))}
+                  {serviceRatings.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {serviceRatings.map((sr) => (
+                        <span key={sr.label} className="inline-flex items-center rounded-full bg-mist-50 border border-line px-2 py-0.5 text-[11px] text-forest-900">
+                          {sr.label}: {sr.value}/5
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {photos.length > 0 && (
+                    <div className="mt-3 grid grid-cols-3 gap-2">
+                      {photos.slice(0, 3).map((src, idx) => (
+                        <img key={`${r.id}-p-${idx}`} src={src} alt="Approved trekker photo" loading="lazy" className="h-16 w-full rounded-field object-cover border border-line" />
+                      ))}
+                    </div>
+                  )}
+                  <div className="mt-4 text-sm font-medium text-forest-900 flex items-center gap-1.5">
+                    {resolvePublicReviewerName(r)}
+                    {r.is_verified && (
+                      <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-mountain-700">
+                        <BadgeCheck size={13} aria-hidden /> Verified booking
+                      </span>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
             {hasMore ? (

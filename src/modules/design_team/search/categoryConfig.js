@@ -51,7 +51,7 @@ export const CATEGORIES = [
     title: 'International',
     icon: Globe2,
     cta: 'Search Adventures',
-    blurb: 'Himalayan and South-East Asian adventures'
+    blurb: 'Worldwide treks and custom international expeditions'
   }
 ];
 

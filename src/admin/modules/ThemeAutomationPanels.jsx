@@ -131,23 +131,29 @@ export function nextThemeChange(state, rows = [], maxSteps = 150) {
  * stateIssue — 'loading' (first answer pending) | 'missing' (step 41 not installed) | 'error' | null
  * act        — the Studio's step-up + RPC runner: act({ scope, rpc, params, confirm, done, saveFirst }) → Promise<boolean>
  */
-export function LiveModePanel({ state, stateIssue, fallbackName, themeName, selected, isSuper, busy, nowMs, act, onRetry, rows = [] }) {
+export function LiveModePanel({ state, stateIssue, stateError = null, envInfo = null, fallbackName, themeName, selected, isSuper, busy, nowMs, act, onRetry, rows = [] }) {
   const [reason, setReason] = useState('');
   const [pauseUntil, setPauseUntil] = useState(() => toIstInput(nowMs + DEFAULT_PAUSE_DAYS * DAY_MS));
   const [manualStart, setManualStart] = useState('');
   const [manualEnd, setManualEnd] = useState(() => toIstInput(nowMs + DEFAULT_MANUAL_DAYS * DAY_MS));
   const upcoming = useMemo(() => nextThemeChange(state, rows), [state, rows]);
 
+  const envSummary = envInfo?.label ? `${envInfo.label}${envInfo.maskedRef ? ` (${envInfo.maskedRef})` : ''}` : null;
+
   const heading = (
     <div>
       <h3 id="theme-live-mode-title" className="text-sm font-semibold text-cream flex items-center gap-2">
         <ShieldCheck size={15} className="text-ember" aria-hidden="true" /> Live theme mode
       </h3>
-      <p className="text-[11.5px] text-cream/55 mt-0.5">Decided on the server clock in Asia/Kolkata (IST). Visitors&apos; browsers only apply the answer.</p>
+      <p className="text-[11.5px] text-cream/55 mt-0.5">
+        Decided on the server clock in Asia/Kolkata (IST). Visitors&apos; browsers only apply the answer.
+        {envSummary ? ` · Database: ${envSummary}` : ''}
+      </p>
     </div>
   );
 
   if (!state) {
+    const isProdEnv = envInfo?.key === 'production';
     return (
       <section aria-labelledby="theme-live-mode-title" className="mb-5 rounded-2xl border border-cream/10 bg-cream/[0.03] p-5 space-y-3" data-testid="theme-live-mode">
         {heading}
@@ -157,8 +163,8 @@ export function LiveModePanel({ state, stateIssue, fallbackName, themeName, sele
             {stateIssue === 'loading'
               ? 'Checking what the public site shows now…'
               : stateIssue === 'missing'
-                ? `Staging step 41 (automatic festival scheduling) is not installed on this database, so the live theme comes from the older site_themes rules: ${fallbackName}. Mode, pause and calendar controls appear once step 41 is applied.`
-                : 'The theme scheduler could not be reached just now. Nothing was changed.'}
+                ? `${envSummary || 'Connected'} database does not yet expose step 41 (automatic festival scheduling / get_site_theme_state), so the live theme falls back to site_themes rules: ${fallbackName}.${isProdEnv ? ' Prepare a Production-compatible migration rather than running Staging SQL directly.' : ' Mode, pause and calendar controls appear once step 41 is applied and PostgREST schema cache is refreshed.'}${stateError ? ` (${stateError})` : ''}`
+                : `The theme scheduler could not be reached just now${stateError ? ` (${stateError})` : ''}. Nothing was changed.`}
           </span>
           {onRetry && stateIssue !== 'loading' && <button type="button" onClick={onRetry} className="underline font-semibold">Retry</button>}
         </div>

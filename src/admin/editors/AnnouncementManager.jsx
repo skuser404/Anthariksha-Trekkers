@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { platformClient } from '../../services/platform/platformClient.js';
+import AdminDialog from './AdminDialog.jsx';
 import { useTable, EditorShell, LiveBadge, Field, TextInput, TextArea, Select, Toggle, Button, EmptyState, toast } from './_shared.jsx';
 
 const TONES = [
@@ -119,47 +120,44 @@ export default function AnnouncementManager() {
       </div>
 
       {draft && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-base/80 backdrop-blur-md p-6">
-          <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto modal-scroll modal-scroll-dark rounded-2xl bg-base border border-cream/15 p-6 lg:p-8 shadow-2xl">
-            <h3 className="serif text-2xl mb-6">{draft.id ? 'Edit announcement' : 'New announcement'}</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-              <Field label="Title" className="sm:col-span-2">
-                <TextInput value={draft.title} onChange={(v) => setDraft({ ...draft, title: v })} placeholder="Monsoon batches now open" />
-              </Field>
-              <Field label="Body" className="sm:col-span-2">
-                <TextArea rows={3} value={draft.body} onChange={(v) => setDraft({ ...draft, body: v })} placeholder="Limited slots for July–August Netravati & Kudremukh treks." />
-              </Field>
-              <Field label="Link label">
-                <TextInput value={draft.link_label} onChange={(v) => setDraft({ ...draft, link_label: v })} placeholder="Book Now" />
-              </Field>
-              <Field label="Link URL">
-                <TextInput value={draft.link_url} onChange={(v) => setDraft({ ...draft, link_url: v })} placeholder="#batches" />
-              </Field>
-              <Field label="Tone">
-                <Select value={draft.tone} onChange={(v) => setDraft({ ...draft, tone: v })} options={TONES} />
-              </Field>
-              <Field label="Display as">
-                <Select value={draft.display_as || 'banner'} onChange={(v) => setDraft({ ...draft, display_as: v })} options={DISPLAY_MODES} />
-              </Field>
-              <Field label="Order" className="sm:col-span-2">
-                <TextInput type="number" value={draft.display_order} onChange={(v) => setDraft({ ...draft, display_order: v })} />
-              </Field>
-              <Field label="Starts at">
-                <TextInput type="datetime-local" value={draft.starts_at} onChange={(v) => setDraft({ ...draft, starts_at: v })} />
-              </Field>
-              <Field label="Ends at">
-                <TextInput type="datetime-local" value={draft.ends_at} onChange={(v) => setDraft({ ...draft, ends_at: v })} />
-              </Field>
-              <Field label="Active" className="sm:col-span-2">
-                <Toggle checked={draft.is_active} onChange={(v) => setDraft({ ...draft, is_active: v })} label={draft.is_active ? 'Visible on site' : 'Hidden'} />
-              </Field>
-            </div>
-            <div className="mt-6 flex justify-end gap-3">
-              <Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button>
-              <Button onClick={save} loading={saving}>{draft.id ? 'Save' : 'Publish'}</Button>
-            </div>
+        <AdminDialog title={draft.id ? 'Edit announcement' : 'New announcement'} onCancel={() => { if (!saving) setDraft(null); }} dismissible={!saving} maxWidthClass="max-w-xl">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <Field label="Title" className="sm:col-span-2">
+              <TextInput value={draft.title} onChange={(v) => setDraft({ ...draft, title: v })} placeholder="Monsoon batches now open" />
+            </Field>
+            <Field label="Body" className="sm:col-span-2">
+              <TextArea rows={3} value={draft.body} onChange={(v) => setDraft({ ...draft, body: v })} placeholder="Limited slots for July–August Netravati & Kudremukh treks." />
+            </Field>
+            <Field label="Link label">
+              <TextInput value={draft.link_label} onChange={(v) => setDraft({ ...draft, link_label: v })} placeholder="Book Now" />
+            </Field>
+            <Field label="Link URL">
+              <TextInput value={draft.link_url} onChange={(v) => setDraft({ ...draft, link_url: v })} placeholder="#batches" />
+            </Field>
+            <Field label="Tone">
+              <Select value={draft.tone} onChange={(v) => setDraft({ ...draft, tone: v })} options={TONES} />
+            </Field>
+            <Field label="Display as">
+              <Select value={draft.display_as || 'banner'} onChange={(v) => setDraft({ ...draft, display_as: v })} options={DISPLAY_MODES} />
+            </Field>
+            <Field label="Order" className="sm:col-span-2">
+              <TextInput type="number" value={draft.display_order} onChange={(v) => setDraft({ ...draft, display_order: v })} />
+            </Field>
+            <Field label="Starts at">
+              <TextInput type="datetime-local" value={draft.starts_at} onChange={(v) => setDraft({ ...draft, starts_at: v })} />
+            </Field>
+            <Field label="Ends at">
+              <TextInput type="datetime-local" value={draft.ends_at} onChange={(v) => setDraft({ ...draft, ends_at: v })} />
+            </Field>
+            <Field label="Active" className="sm:col-span-2">
+              <Toggle checked={draft.is_active} onChange={(v) => setDraft({ ...draft, is_active: v })} label={draft.is_active ? 'Visible on site' : 'Hidden'} />
+            </Field>
           </div>
-        </div>
+          <div className="mt-6 flex justify-end gap-3">
+            <Button variant="ghost" onClick={() => setDraft(null)} disabled={saving}>Cancel</Button>
+            <Button onClick={save} loading={saving}>{draft.id ? 'Save' : 'Publish'}</Button>
+          </div>
+        </AdminDialog>
       )}
     </EditorShell>
   );

@@ -18,7 +18,11 @@
     "test:festival": "node scripts/test_festival_scenes.mjs",
     "test:security": "node scripts/test_security.mjs",
     "test:destinations": "node scripts/test_destination_explorer.mjs",
-    "test:seo": "node scripts/test_seo_sitemap.mjs"
+    "test:reviews": "node scripts/test_review_moderation.mjs",
+    "test:hardening": "node scripts/test_booking_consent_hardening.mjs",
+    "test:seo": "node scripts/test_seo_sitemap.mjs",
+    "test:auth": "node scripts/test_customer_auth.mjs",
+    "test:catalogue": "node scripts/test_catalogue_coupons_campaigns.mjs"
   },
   "dependencies": {
     "@studio-freight/lenis": "^1.0.42",

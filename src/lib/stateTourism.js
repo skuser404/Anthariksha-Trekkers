@@ -177,6 +177,43 @@ function buildStaticStateCatalog(stateCode) {
   };
 }
 
+export function getLocalStateCatalogSync(stateCode = 'TN') {
+  return buildStaticStateCatalog(stateCode);
+}
+
+export function getLocalStateDestinationSync(stateCode, slug) {
+  const catalog = buildStaticStateCatalog(stateCode);
+  const destination = catalog.destinations.find((d) => d.slug === slug) || null;
+  if (!destination) {
+    return { state: catalog.state, destination: null, relatedItineraries: [], nearbyDestinations: [], allDestinations: catalog.destinations };
+  }
+  const nearbyDestinations = (destination.nearby_slugs || [])
+    .map((s) => catalog.destinations.find((d) => d.slug === s))
+    .filter(Boolean);
+  const relatedItineraries = catalog.itineraries.filter(
+    (itn) =>
+      itn.primary_destination_slug === destination.slug ||
+      (itn.days || []).some((d) => (d.stops || []).some((s) => s.destination_slug === destination.slug))
+  );
+  return { state: catalog.state, destination, relatedItineraries, nearbyDestinations, allDestinations: catalog.destinations };
+}
+
+export function getLocalStateItinerarySync(stateCode, slug) {
+  const catalog = buildStaticStateCatalog(stateCode);
+  const itinerary = catalog.itineraries.find((i) => i.slug === slug) || null;
+  if (!itinerary) return { state: catalog.state, itinerary: null, stopDestinations: {}, allItineraries: catalog.itineraries };
+  const destMap = new Map(catalog.destinations.map((d) => [d.slug, d]));
+  const stopDestinations = {};
+  for (const d of itinerary.days || []) {
+    for (const st of d.stops || []) {
+      if (st.destination_slug && destMap.has(st.destination_slug)) {
+        stopDestinations[st.destination_slug] = destMap.get(st.destination_slug);
+      }
+    }
+  }
+  return { state: catalog.state, itinerary, stopDestinations, allItineraries: catalog.itineraries };
+}
+
 // One catalog load per state per 5 minutes per browser tab, instead of 8 database queries on
 // every page view (landing, destination and itinerary pages all call fetchStateCatalog).
 const CATALOG_TTL_MS = 5 * 60 * 1000;

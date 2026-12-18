@@ -3,22 +3,24 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Calendar, Compass, MapPin, Navigation, Route, SearchX } from 'lucide-react';
 import { Badge, Container, EmptyState, LoadingState, PageHero } from '../../../design/primitives.jsx';
 import { usePageTitle } from '../../../app/usePageTitle.js';
-import { fetchStateCatalog, getStateConfig } from '../../../lib/stateTourism.js';
+import { fetchStateCatalog, getLocalStateCatalogSync, getStateConfig } from '../../../lib/stateTourism.js';
 
 export default function StateItinerariesPage({ stateCode = 'TN' }) {
   const cfg = getStateConfig(stateCode);
-  usePageTitle(`Curated ${cfg.name} Itineraries — Anthariksha Trekkers`);
-  const [catalog, setCatalog] = useState({ itineraries: [] });
-  const [loading, setLoading] = useState(true);
+  usePageTitle(`Curated ${cfg.name} Itineraries — Anthariksha Trekkers`, {
+    description: `Browse geographically ordered multi-day ${cfg.name} circuits, district stops, and trek itineraries with custom planning from Bangalore.`
+  });
+  const [catalog, setCatalog] = useState(() => getLocalStateCatalogSync(cfg.code));
+  const [loading, setLoading] = useState(false);
   const [durationFilter, setDurationFilter] = useState('all');
   const [difficultyFilter, setDifficultyFilter] = useState('all');
   const [districtFilter, setDistrictFilter] = useState('');
 
   useEffect(() => {
     let alive = true;
-    setLoading(true);
+    setCatalog(getLocalStateCatalogSync(cfg.code));
     fetchStateCatalog(cfg.code).then((res) => {
-      if (alive) {
+      if (alive && res) {
         setCatalog(res);
         setLoading(false);
       }

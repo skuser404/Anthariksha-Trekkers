@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Quote, BadgeCheck, MessageSquareText } from 'lucide-react';
 import { useCms } from '../lib/cms.js';
 import { useCatalog, findExperience } from '../lib/catalog.js';
+import { resolvePublicReviewerName } from '../lib/reviewCompliance.js';
 import { StarDisplay } from './reviews/StarRating.jsx';
 
 /*
@@ -41,16 +42,25 @@ export default function Testimonials() {
     () =>
       (approvedReviews || []).map((r) => {
         const trek = r.trek_id ? findExperience(experiences, r.trek_id) : null;
+        const serviceRatings = [
+          r.homestay_rating ? { label: 'Homestay', value: Number(r.homestay_rating) } : null,
+          r.bus_rating ? { label: 'Bus', value: Number(r.bus_rating) } : null,
+          r.jeep_rating ? { label: 'Jeep', value: Number(r.jeep_rating) } : null,
+          r.trek_leader_rating ? { label: 'Leader', value: Number(r.trek_leader_rating) } : null,
+          r.food_rating ? { label: 'Food', value: Number(r.food_rating) } : null
+        ].filter(Boolean);
         return {
           id: r.id,
-          name: r.reviewer_name,
+          name: resolvePublicReviewerName(r),
           trekId: r.trek_id,
           trek: trek?.title || r.trek_id || 'Anthariksha trek',
           date: fmtMonth(r.review_date || r.created_at),
           rating: Math.min(5, Math.max(1, Math.round(Number(r.rating) || 0))),
-          body: r.body,
+          body: String(r.overall_review || r.body || '').trim(),
           verified: Boolean(r.is_verified),
-          category: r.category || null
+          category: r.category || null,
+          serviceRatings,
+          photos: Array.isArray(r.signed_photos) ? r.signed_photos : []
         };
       }),
     [approvedReviews, experiences]
@@ -111,34 +121,68 @@ export default function Testimonials() {
       ) : items.length === 0 ? (
         <div className="max-w-[1400px] mx-auto px-6 lg:px-10 text-sm text-muted">No reviews in this category yet.</div>
       ) : (
-        <div className="overflow-x-auto pl-6 lg:pl-10 pb-4" style={{ scrollbarWidth: 'none' }}>
-          <ul className="flex gap-6 lg:gap-8 w-max pr-6 lg:pr-10">
+        <div className="max-w-[1400px] mx-auto px-6 lg:px-10">
+          <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 lg:gap-6">
             {items.map((r, i) => (
               <motion.li
                 key={r.id}
-                initial={{ opacity: 0, y: 40 }}
+                initial={{ opacity: 0, y: 24 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: '-50px' }}
-                transition={{ duration: 0.7, ease: [0.7, 0, 0.2, 1], delay: (i % 4) * 0.08 }}
-                className="w-[88vw] sm:w-[440px] lg:w-[460px] flex-shrink-0 flex flex-col border border-line rounded-card p-7 lg:p-9 bg-mist-50 hover:bg-surface-green transition-colors"
+                transition={{ duration: 0.55, ease: [0.2, 0.8, 0.2, 1], delay: (i % 3) * 0.06 }}
+                className="glass-card flex flex-col rounded-card p-6 lg:p-8 hover:bg-surface-green/70 transition-colors"
               >
                 <figure className="flex flex-col flex-1">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <StarDisplay value={r.rating} size={14} />
-                    <Quote size={22} className="text-mountain-600/70" strokeWidth={1.4} aria-hidden />
+                    <Quote size={20} className="text-mountain-600/70 shrink-0" strokeWidth={1.4} aria-hidden />
                   </div>
-                  <blockquote className="mt-6 text-[15.5px] leading-relaxed text-charcoal flex-1">"{r.body}"</blockquote>
-                  <figcaption className="mt-8 pt-5 border-t border-line flex items-center justify-between gap-3">
+                  {r.body ? (
+                    <blockquote className="mt-5 text-[15px] leading-relaxed text-charcoal flex-1">"{r.body}"</blockquote>
+                  ) : (
+                    <p className="mt-5 text-sm italic text-muted flex-1">Verified rating submitted.</p>
+                  )}
+                  {r.serviceRatings.length > 0 && (
+                    <div className="mt-4 flex flex-wrap gap-1.5" aria-label="Service category ratings">
+                      {r.serviceRatings.map((sr) => (
+                        <span
+                          key={sr.label}
+                          className="inline-flex items-center gap-1 rounded-full bg-mist-50 border border-line px-2.5 py-0.5 text-[11px] font-medium text-forest-900"
+                        >
+                          {sr.label}: {sr.value}/5
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {r.photos.length > 0 && (
+                    <div className="mt-4 grid grid-cols-3 gap-2">
+                      {r.photos.slice(0, 3).map((src, idx) => (
+                        <img
+                          key={`${r.id}-p-${idx}`}
+                          src={src}
+                          alt={`Trek photo shared with ${r.trek}`}
+                          loading="lazy"
+                          className="h-16 w-full rounded-field object-cover border border-line"
+                        />
+                      ))}
+                    </div>
+                  )}
+                  <figcaption className="mt-6 pt-4 border-t border-line flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="font-medium text-sm flex items-center gap-1.5">
-                        {r.name}
+                      <div className="font-semibold text-sm flex flex-wrap items-center gap-1.5 text-forest-900">
+                        <span>{r.name}</span>
                         {r.verified && (
                           <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-mountain-700">
                             <BadgeCheck size={13} aria-hidden /> Verified trekker
                           </span>
                         )}
                       </div>
-                      <div className="eyebrow text-muted mt-1 truncate">{r.trek}</div>
+                      <Link
+                        to={r.trekId ? `/experiences/${r.trekId}` : '/experiences'}
+                        className="eyebrow text-mountain-700 hover:underline mt-1 block truncate"
+                      >
+                        {r.trek}
+                      </Link>
                     </div>
                     <span className="text-xs text-muted shrink-0">{r.date}</span>
                   </figcaption>

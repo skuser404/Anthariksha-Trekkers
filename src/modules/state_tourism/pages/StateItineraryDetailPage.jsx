@@ -5,18 +5,26 @@ import {
 } from 'lucide-react';
 import { Badge, Container, EmptyState, LoadingState, PageHero } from '../../../design/primitives.jsx';
 import { usePageTitle } from '../../../app/usePageTitle.js';
-import { fetchStateItinerary, getStateConfig } from '../../../lib/stateTourism.js';
+import {
+  fetchStateItinerary,
+  getLocalStateItinerarySync,
+  getStateConfig
+} from '../../../lib/stateTourism.js';
 import StateRouteTimeline from '../components/StateRouteTimeline.jsx';
 import StateEnquiryForm from '../components/StateEnquiryForm.jsx';
 
 export default function StateItineraryDetailPage({ stateCode = 'TN' }) {
   const cfg = getStateConfig(stateCode);
   const { slug } = useParams();
-  const [state, setState] = useState({ loading: true, itinerary: null, stopDestinations: {} });
+  const [state, setState] = useState(() => {
+    const local = getLocalStateItinerarySync(cfg.code, slug);
+    return { loading: !local.itinerary, ...local };
+  });
 
   useEffect(() => {
     let alive = true;
-    setState((p) => ({ ...p, loading: true }));
+    const local = getLocalStateItinerarySync(cfg.code, slug);
+    setState({ loading: !local.itinerary, ...local });
     fetchStateItinerary(cfg.code, slug).then((res) => {
       if (alive) setState({ loading: false, ...res });
     });
@@ -24,7 +32,14 @@ export default function StateItineraryDetailPage({ stateCode = 'TN' }) {
   }, [cfg.code, slug]);
 
   const { loading, itinerary, stopDestinations } = state;
-  usePageTitle(itinerary ? `${itinerary.title} — ${cfg.name} Itinerary` : `${cfg.name} Itinerary`);
+  usePageTitle(
+    itinerary ? `${itinerary.title} — ${cfg.name} Itinerary` : `${cfg.name} Itinerary`,
+    itinerary
+      ? {
+          description: itinerary.subtitle || itinerary.overview || `${itinerary.title} (${itinerary.duration_days}D/${itinerary.duration_nights}N) curated ${cfg.name} circuit by Anthariksha Trekkers.`
+        }
+      : null
+  );
 
   if (loading) {
     return (

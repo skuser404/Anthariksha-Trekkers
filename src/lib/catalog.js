@@ -12,6 +12,8 @@
  */
 import { createContext, createElement, useContext, useEffect, useMemo, useState } from 'react';
 import { TREKS } from '../data/trekCatalog.js';
+import { SEASONAL_EXPERIENCES } from '../data/seasonalCampaignCatalog.js';
+import { useCatalogueStates, applyStateAvailability } from './catalogueStates.js';
 import { TREK_LOCATIONS } from '../data/trekLocations.js';
 import { TREK_PRICES, useLiveTreks } from './treks.js';
 import { platformClient } from '../services/platform/platformClient.js';
@@ -62,20 +64,29 @@ export function toExperience(t, departures = {}, cms = {}, ratings = {}) {
   const cmsImages = cms.imagesByTrekId?.[t.id] || null;
   const cmsItinerary = cms.itineraryByTrekId?.[t.id] || null;
 
-  const basePrice = t.price ?? TREK_PRICES[t.id] ?? null;
+  const basePrice = t.price !== undefined ? t.price : (TREK_PRICES[t.id] ?? null);
   const pricing = computeDisplayPricing({
     priceInr: basePrice,
     offerPriceInr: t.offerPrice,
-    pricingTier
+    pricingTier,
+    trekRow: t
   });
-  const price = pricing.originalPaise != null ? Math.round(pricing.originalPaise / 100) : null;
+  const price = pricing.showPrice && pricing.originalPaise != null ? Math.round(pricing.originalPaise / 100) : null;
   const offer = pricing.hasDiscount ? Math.round(pricing.sellingPaise / 100) : null;
 
   const coverImg = cmsImages?.find((i) => i.is_cover)?.image_url || cmsImages?.[0]?.image_url || t.image;
   const galleryList = cmsImages?.length
     ? cmsImages.map((i) => i.image_url).filter(Boolean)
     : t.gallery;
-  const itineraryList = cmsItinerary?.length ? cmsItinerary : t.itinerary;
+  const itineraryList = cmsItinerary?.length ? cmsItinerary : (t.itinerary || []);
+
+  const derivedCategories = new Set([...(loc.categories || []), 'explore']);
+  const expCat = String(t.experienceCategory || t.experience_category || '').toLowerCase();
+  if (expCat === 'international') derivedCategories.add('international');
+  else if (expCat === 'homestays') derivedCategories.add('homestays');
+  else if (expCat === 'adventure_activities' || expCat === 'camping') derivedCategories.add('activities');
+  else if (expCat === 'state_tourism' || expCat === 'other') derivedCategories.add('sightseeing');
+  else if (!loc.categories) derivedCategories.add('trekking');
 
   const mergedRaw = {
     ...t,
@@ -88,12 +99,18 @@ export function toExperience(t, departures = {}, cms = {}, ratings = {}) {
     pricingTier
   };
 
+  const placeId = loc.place || t.destinationId || null;
+
   return {
     slug: t.slug || t.id,
     id: t.id,
     title: t.name,
-    location: t.location || t.region || (loc.place ? describePlace(loc.place) : ''),
-    placeId: loc.place || null,
+    location: t.location || t.region || (placeId ? describePlace(placeId) : [t.district, t.state, t.country].filter(Boolean).join(' · ')),
+    placeId,
+    country: t.country || 'India',
+    state: t.state || null,
+    district: t.district || null,
+    experienceCategory: expCat || null,
     image: coverImg,
     tagline: t.shortDescription || t.tag || '',
     difficulty: normalizeDifficulty(t.difficulty),
@@ -105,18 +122,18 @@ export function toExperience(t, departures = {}, cms = {}, ratings = {}) {
     offerPrice: offer,
     pricing,
     pricingTier,
-    // Dynamic rating from approved, consented, published reviews only (migration 12).
-    // The legacy static treks.rating column is intentionally not displayed.
     rating: ratings?.[t.id]?.count > 0 ? ratings[t.id].average : null,
     reviewCount: ratings?.[t.id]?.count || 0,
     nextDeparture: departures[t.id] || null,
-    categories: Array.from(new Set([...(loc.categories || ['trekking']), 'explore'])),
+    categories: Array.from(derivedCategories),
     activityTypes: Array.isArray(loc.activityTypes) ? loc.activityTypes : [],
     isWeekend: days != null && days <= 2,
-    isOpen: t.isOpen !== false && pricing.availabilityStatus !== 'paused' && pricing.availabilityStatus !== 'sold_out',
+    isOpen: pricing.bookingAllowed,
+    availabilityStatus: pricing.availabilityStatus,
+    bookingAllowed: pricing.bookingAllowed,
+    bookable: t.bookable !== false,
     featured: Boolean(t.featured),
     text: textBlob(mergedRaw),
-    // Headline facts only (no itinerary)
     summary: [t.name, t.shortDescription || t.tag, t.duration, ...(t.highlights || [])].join(' ').toLowerCase(),
     raw: mergedRaw
   };
@@ -157,6 +174,8 @@ function useCatalogLoader() {
   const departures = useUpcomingDepartures();
   const cms = useCms();
   const ratings = useTrekRatingSummaries();
+  // Admin-managed state visibility (step 50): trips in an "unavailable" state cannot be booked.
+  const stateSettings = useCatalogueStates();
   const [loading, setLoading] = useState(() => platformClient.isConfigured());
 
   useEffect(() => {
@@ -169,8 +188,8 @@ function useCatalogLoader() {
   }, [isLive, error]);
 
   const experiences = useMemo(
-    () => treks.map((t) => toExperience(t, departures, cms, ratings)),
-    [treks, departures, cms, ratings]
+    () => treks.map((t) => applyStateAvailability(toExperience(t, departures, cms, ratings), stateSettings)),
+    [treks, departures, cms, ratings, stateSettings]
   );
   return useMemo(() => ({ experiences, loading, isLive, error }), [experiences, loading, isLive, error]);
 }
@@ -190,7 +209,7 @@ export function useCatalog() {
   const shared = useContext(CatalogContext);
   const staticFallback = useMemo(
     () => ({
-      experiences: TREKS.map((t) => toExperience(t, {})),
+      experiences: [...TREKS, ...SEASONAL_EXPERIENCES].map((t) => toExperience(t, {})),
       loading: false,
       isLive: false,
       error: null

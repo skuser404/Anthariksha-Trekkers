@@ -23,8 +23,8 @@ export default function OfferCard({ icon: Icon, kicker, title, body, status = 's
   const live = status === 'live';
   return (
     <article
-      className={`group relative h-full overflow-hidden rounded-card p-5 lg:p-6 flex flex-col bg-white border transition-[box-shadow,transform] duration-base hover:-translate-y-0.5 hover:shadow-lift ${
-        live ? 'border-mountain-600 shadow-card' : 'border-line shadow-card'
+      className={`glass-card group relative h-full overflow-hidden rounded-card p-5 lg:p-6 flex flex-col transition-[box-shadow,transform] duration-base hover:-translate-y-0.5 hover:shadow-lift ${
+        live ? 'border-mountain-600 shadow-card' : ''
       }`}
     >
       <div className="flex items-center justify-between gap-3">

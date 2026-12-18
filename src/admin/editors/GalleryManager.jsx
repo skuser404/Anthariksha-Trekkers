@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { platformClient } from '../../services/platform/platformClient.js';
 import { toDriveImageURL, extractDriveId } from '../../lib/drive.js';
 import { imageUrlError } from '../../lib/imageValidation.js';
+import AdminDialog from './AdminDialog.jsx';
 import { useTable, EditorShell, LiveBadge, Field, TextInput, Select, Button, EmptyState, toast } from './_shared.jsx';
 
 const EMPTY = { src: '', caption: '', category: '', media_type: 'image', display_order: 100, is_active: true };
@@ -146,65 +147,62 @@ export default function GalleryManager() {
       </div>
 
       {draft && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-base/80 backdrop-blur-md p-6">
-          <div className="w-full max-w-xl rounded-2xl bg-base border border-cream/15 p-6 lg:p-8 shadow-2xl">
-            <h3 className="serif text-2xl mb-6">{draft.id ? 'Edit item' : 'Add gallery item'}</h3>
-            <div className="space-y-5">
-              <Field label="Drive share URL (image or video)">
-                <TextInput value={draft.src} onChange={(v) => setDraft({ ...draft, src: v })} placeholder="https://drive.google.com/file/d/.../view" />
-              </Field>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <Field label="Media type">
-                  <Select
-                    value={draft.media_type || 'image'}
-                    onChange={(v) => setDraft({ ...draft, media_type: v })}
-                    options={MEDIA_TYPES}
-                  />
-                </Field>
-                <Field label="Display order (lower = first)">
-                  <TextInput type="number" value={draft.display_order} onChange={(v) => setDraft({ ...draft, display_order: v })} />
-                </Field>
-              </div>
-              <Field label="Caption">
-                <TextInput value={draft.caption} onChange={(v) => setDraft({ ...draft, caption: v })} placeholder="Sunrise rays · Mularahalli · Nov 2025" />
-              </Field>
-              <Field
-                label="Category"
-                hint={`Try: ${CATEGORY_SUGGESTIONS.join(' · ')}. Photos showing identifiable trekkers go in Group Pictures (consent workflow).`}
-              >
-                <TextInput
-                  value={draft.category}
-                  onChange={(v) => setDraft({ ...draft, category: v })}
-                  placeholder="Summit View"
-                  list="category-list"
+        <AdminDialog title={draft.id ? 'Edit item' : 'Add gallery item'} onCancel={() => { if (!saving) setDraft(null); }} dismissible={!saving} maxWidthClass="max-w-xl">
+          <div className="space-y-5">
+            <Field label="Drive share URL (image or video)">
+              <TextInput value={draft.src} onChange={(v) => setDraft({ ...draft, src: v })} placeholder="https://drive.google.com/file/d/.../view" />
+            </Field>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <Field label="Media type">
+                <Select
+                  value={draft.media_type || 'image'}
+                  onChange={(v) => setDraft({ ...draft, media_type: v })}
+                  options={MEDIA_TYPES}
                 />
-                <datalist id="category-list">
-                  {CATEGORY_SUGGESTIONS.map((c) => <option key={c} value={c} />)}
-                </datalist>
               </Field>
-              {draft.src && (
-                <div className="rounded-xl overflow-hidden bg-cream/5 aspect-[4/3]">
-                  {draft.media_type === 'video' ? (
-                    <video
-                      src={toDriveVideoURL(draft.src)}
-                      muted
-                      playsInline
-                      controls
-                      className="w-full h-full object-cover"
-                      onError={(e) => { e.target.style.opacity = 0.2; }}
-                    />
-                  ) : (
-                    <img src={toDriveImageURL(draft.src)} alt="" className="w-full h-full object-cover" onError={(e) => { e.target.style.opacity = 0.2; }} />
-                  )}
-                </div>
-              )}
+              <Field label="Display order (lower = first)">
+                <TextInput type="number" value={draft.display_order} onChange={(v) => setDraft({ ...draft, display_order: v })} />
+              </Field>
             </div>
-            <div className="mt-6 flex justify-end gap-3">
-              <Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button>
-              <Button onClick={save} loading={saving}>{draft.id ? 'Save' : 'Add'}</Button>
-            </div>
+            <Field label="Caption">
+              <TextInput value={draft.caption} onChange={(v) => setDraft({ ...draft, caption: v })} placeholder="Sunrise rays · Mularahalli · Nov 2025" />
+            </Field>
+            <Field
+              label="Category"
+              hint={`Try: ${CATEGORY_SUGGESTIONS.join(' · ')}. Photos showing identifiable trekkers go in Group Pictures (consent workflow).`}
+            >
+              <TextInput
+                value={draft.category}
+                onChange={(v) => setDraft({ ...draft, category: v })}
+                placeholder="Summit View"
+                list="category-list"
+              />
+              <datalist id="category-list">
+                {CATEGORY_SUGGESTIONS.map((c) => <option key={c} value={c} />)}
+              </datalist>
+            </Field>
+            {draft.src && (
+              <div className="rounded-xl overflow-hidden bg-cream/5 aspect-[4/3]">
+                {draft.media_type === 'video' ? (
+                  <video
+                    src={toDriveVideoURL(draft.src)}
+                    muted
+                    playsInline
+                    controls
+                    className="w-full h-full object-cover"
+                    onError={(e) => { e.target.style.opacity = 0.2; }}
+                  />
+                ) : (
+                  <img src={toDriveImageURL(draft.src)} alt="" className="w-full h-full object-cover" onError={(e) => { e.target.style.opacity = 0.2; }} />
+                )}
+              </div>
+            )}
           </div>
-        </div>
+          <div className="mt-6 flex justify-end gap-3">
+            <Button variant="ghost" onClick={() => setDraft(null)} disabled={saving}>Cancel</Button>
+            <Button onClick={save} loading={saving}>{draft.id ? 'Save' : 'Add'}</Button>
+          </div>
+        </AdminDialog>
       )}
     </EditorShell>
   );

@@ -32,5 +32,8 @@ export const TREK_LOCATIONS = {
   'chikmagalur-backpacking': { place: 'dst-chikmagalur-hills', categories: ['sightseeing', 'homestays'], activityTypes: ['sunrise', 'waterfall'] },
   coorg: { place: 'dst-coorg', categories: ['trekking', 'sightseeing'], activityTypes: ['sunrise', 'waterfall', 'rafting'] },
   wayanad: { place: 'dst-wayanad', categories: ['trekking', 'sightseeing'], activityTypes: ['waterfall'] },
-  manali: { place: 'dst-manali', categories: ['sightseeing', 'activities'], activityTypes: ['waterfall'] }
+  manali: { place: 'dst-manali', categories: ['sightseeing', 'activities'], activityTypes: ['waterfall'] },
+  gadaikallu: { place: 'ka-dakshina-kannada', categories: ['trekking', 'activities'], activityTypes: ['sunrise'] },
+  'bandaje-ballalarayana-durga': { place: 'dst-bandaje', categories: ['trekking', 'activities'], activityTypes: ['waterfall', 'sunrise', 'camping'] },
+  'gokarna-beachside-new-year-2027': { place: 'dst-gokarna', categories: ['activities', 'sightseeing', 'explore'], activityTypes: ['beach', 'camping', 'sunrise'] }
 };

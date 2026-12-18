@@ -11,13 +11,18 @@
  * Strips are drawn in CSS pixels and repeated in tiles, so they keep the same
  * size on phones and wide screens.
  */
-import { memo, useId } from 'react';
+import { memo, useEffect, useId, useMemo, useState } from 'react';
 import {
   Bird, Briefcase, Calendar, Camera, CloudRain, Compass, Droplets, Flag, Flame, Flower2, Footprints, Gift, Globe,
   Heart, Home, Landmark, Leaf, Moon, Mountain, Music, Palette, PartyPopper, Snowflake, Sparkles, Star, Sun,
   Sunrise, Tent, Trees, Users, Waves, Wheat, Wind
 } from 'lucide-react';
 import { idPrefix, mix, rng, starPath } from './shared.js';
+import {
+  getSeasonalAnimationConfig,
+  isLowPowerClient,
+  subscribeSeasonalAnimationConfig
+} from '../../../config/seasonalAnimationConfig.js';
 
 const STRIP_MAX_PX = 2600; // widest screen the repeated strips cover
 const BRASS = '#C99A2E';
@@ -31,7 +36,7 @@ const SAFFRON = '#FF9933';
 const INDIA_GREEN = '#138808';
 const HOLI = ['#E84B8A', '#F5A623', '#29B886', '#46A6E8', '#9B59D0'];
 const PRAYER = ['#1E63B5', '#F4F1E8', '#C62828', '#2E7D32', '#F2B800'];
-const BULBS = ['#E53935', '#FBC02D', '#43A047', '#1E88E5', '#FFF1C1'];
+const BULBS = ['#FFF4D2', '#FFE099', '#FDE6B0', '#FFF9E8', '#F6C667'];
 const KITES = [['#E53935', '#FFD23F'], ['#1E88E5', '#FFFFFF'], ['#43A047', '#F28C28'], ['#8E24AA', '#FBC02D']];
 const NINE = ['#F28C28', '#F4F1E8', '#D7263D', '#2148A8', '#F7C600', '#2E9D4A', '#8D8D8D', '#7B3FA0', '#0F8F8A'];
 const DEFAULT_PAL = { header: '#14251E', cta: '#C2410C', highlight: '#F5C542', band: '#14251E', ribbon: '#B71C1C' };
@@ -96,10 +101,11 @@ const pinePath = (x, base, hgt, wd) => `M${f1(x)} ${f1(base - hgt)} L${f1(x + wd
 function Bulb({ fill }) {
   return (
     <g>
-      <circle cx="0" cy="13" r="12" fill={fill} opacity="0.22" />
-      <rect x="-2.6" y="0" width="5.2" height="5" rx="1.2" fill="#22262C" />
-      <path d="M0 4.5 C6.5 6.5 7.5 14 0 21 C-7.5 14 -6.5 6.5 0 4.5 Z" fill={fill} />
-      <ellipse cx="-2.2" cy="11" rx="1.5" ry="3.2" fill="#FFFFFF" opacity="0.55" />
+      <circle cx="0" cy="8" r="10" fill={fill} opacity="0.22" />
+      <circle cx="0" cy="8" r="4.5" fill={fill} opacity="0.38" />
+      <rect x="-1.4" y="0" width="2.8" height="3.2" rx="0.8" fill="#1F2937" />
+      <circle cx="0" cy="7.5" r="2.6" fill={fill} />
+      <circle cx="0" cy="7.5" r="1.2" fill="#FFFFFF" opacity="0.85" />
     </g>
   );
 }
@@ -251,7 +257,7 @@ const HOLLY_LEAF = 'M0 0 L3 -3 L5 -1 L7 -4 L9 -1 L12 -2 L11 0 L12 2 L9 1 L7 4 L5
  * gap = spacing between items at hero size.
  */
 const SWAGS = {
-  string_lights: { wire: '#21302A', gap: 34, item: (i) => <Bulb fill={BULBS[i % 5]} />, motion: (i) => (i % 3 === 0 ? 'fx-twinkle' : null) },
+  string_lights: { wire: 'rgba(255, 240, 200, 0.28)', wireW: 0.75, gap: 46, item: (i) => <Bulb fill={BULBS[i % 5]} />, motion: (i) => (i % 2 === 0 ? 'fx-twinkle' : null) },
   bulb_string: { wire: '#4A3418', gap: 30, item: (i) => <Bulb fill={i % 2 ? '#FFE08A' : '#FFF4C8'} />, motion: (i) => (i % 4 === 0 ? 'fx-twinkle' : null) },
   diya_string: { wire: '#7A4E1E', gap: 46, item: (i, c) => <HangingDiya c={c} /> },
   lamp_string: { wire: BRASS, gap: 54, item: (i, c) => <HangingLamp c={c} />, motion: () => 'fx-swing' },
@@ -1420,20 +1426,60 @@ export function particlesCoveredBySiteEffect(kind, effect) {
   return (PARTICLE_COVER[kind] || []).includes(effect);
 }
 
-/** Hero-local particles; hidden entirely when the visitor prefers reduced motion. */
+/** Hero-local particles governed by seasonalAnimationConfig, reduced motion, tab visibility, and low-power budgets. */
 export const FestivalParticles = memo(function FestivalParticles({ kind, effect, pal }) {
+  const [pageHidden, setPageHidden] = useState(
+    () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
+  );
+  const [reducedMotion, setReducedMotion] = useState(
+    () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  );
+  const [centralConfig, setCentralConfig] = useState(() => getSeasonalAnimationConfig());
+  const lowPower = useMemo(() => isLowPowerClient(), []);
+
+  useEffect(() => subscribeSeasonalAnimationConfig(setCentralConfig), []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const onVis = () => setPageHidden(document.visibilityState === 'hidden');
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e) => setReducedMotion(Boolean(e.matches));
+    setReducedMotion(Boolean(mq.matches));
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  if (!centralConfig?.enabled) return null;
+  if (centralConfig.respectReducedMotion && reducedMotion) return null;
   if (!kind || kind === 'none' || !PARTICLE_KINDS.includes(kind) || particlesCoveredBySiteEffect(kind, effect)) return null;
+
   const p = pal || DEFAULT_PAL;
   const r = rng(`particles-${kind}`);
   const twinkle = kind === 'sparkle' || kind === 'gold';
-  const n = kind === 'snow_heavy' ? 28 : kind === 'rain' ? 30 : twinkle ? 18 : 16;
+  const baseN = kind === 'snow_heavy' ? 28 : kind === 'rain' ? 30 : twinkle ? 18 : 16;
+  const maxAllowed = lowPower
+    ? (centralConfig.maxLowPowerParticles || 8)
+    : (centralConfig.maxDesktopParticles || 18);
+  const n = Math.min(baseN, maxAllowed);
+  const paused = Boolean(centralConfig.pauseWhenHidden && pageHidden);
   const colours = kind === 'petals' ? [p.highlight, mix(p.cta, '#FFFFFF', 0.2), mix(p.ribbon, '#FFFFFF', 0.25)]
     : kind === 'leaves' ? [p.cta, p.highlight, p.ribbon]
       : kind === 'confetti' ? HOLI
         : kind === 'gold' ? ['#FFD166', '#F5C542', '#FFF1B8']
           : ['#FFFFFF', '#FFF6D8'];
   return (
-    <div aria-hidden="true" className={`fx-particles fx-particles-${kind} pointer-events-none absolute inset-0 overflow-hidden`}>
+    <div
+      aria-hidden="true"
+      data-paused={paused ? 'true' : 'false'}
+      data-particle-count={n}
+      className={`fx-particles fx-particles-${kind} anth-fx-layer ${paused ? 'anth-fx-paused' : ''} pointer-events-none absolute inset-0 overflow-hidden`}
+    >
       {Array.from({ length: n }, (_, k) => {
         const left = `${(r() * 100).toFixed(1)}%`;
         const col = colours[k % colours.length];

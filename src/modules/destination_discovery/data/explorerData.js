@@ -131,6 +131,44 @@ export function availableIndiaRegions(records) {
   return records.filter((r) => r.status !== 'request');
 }
 
+/**
+ * Applies the admin's state settings (public.catalogue_states, staging step 50)
+ * to explorer records. `states` comes from useCatalogueStates(); without it the
+ * records are returned unchanged.
+ *   hidden      → removed
+ *   unavailable → status 'unavailable': listed with its message, no links
+ *   enabled     → listed even without trips or a guide
+ * An admin description or hero image replaces the built-in one.
+ */
+export function applyStateSettings(records, states) {
+  if (!states?.byCode?.size) return records;
+  const out = [];
+  for (const r of records) {
+    const s = states.byCode.get(r.slug);
+    if (!s) {
+      out.push(r);
+      continue;
+    }
+    if (s.visibility === 'hidden') continue;
+    const next = { ...r };
+    if (s.description) next.description = s.description;
+    if (s.hero_image_url) {
+      // Admin image: no responsive variants and no third-party credit line.
+      next.photo = { key: `admin-${r.slug}`, src: s.hero_image_url, srcSet: undefined, alt: r.photo?.alt || r.name, width: r.photo?.width, height: r.photo?.height, credit: null };
+    }
+    if (s.visibility === 'unavailable') {
+      next.status = 'unavailable';
+      next.unavailableMessage = s.unavailable_message || 'Currently Unavailable';
+      next.links = [];
+      next.primaryLink = null;
+    } else if (s.visibility === 'enabled' && r.status === 'request') {
+      next.status = 'listed';
+    }
+    out.push(next);
+  }
+  return out;
+}
+
 /** Country descriptions written to match the photographs in destinationPhotos.js. */
 const COUNTRY_COPY = {
   np: { photoKey: 'nepal', description: 'Khumbu and Annapurna base-camp trails, and the temple squares of the Kathmandu Valley.' },

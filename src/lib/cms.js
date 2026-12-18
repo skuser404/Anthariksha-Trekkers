@@ -12,6 +12,7 @@
 import { createContext, createElement, useContext, useEffect, useMemo, useState } from 'react';
 import { supabase, supabaseEnabled } from './supabase.js';
 import { contactChannels } from './contactChannels.js';
+import { fetchPublicReviews, subscribeReviewsRealtime } from './reviews.js';
 
 export const DEFAULT_SITE_SETTINGS = {
   brand_name: 'Anthariksha Trekkers',
@@ -152,7 +153,7 @@ export function CmsProvider({ children }) {
         safeSelect(supabase.from('faqs').select('*').eq('publication_status', 'published').order('display_order', { ascending: true })),
         // Consent-gated server RPC: returns only published + approved + permission-granted
         // reviews, with safe columns (no reviewer account ids). Missing RPC → no reviews.
-        safeSelect(supabase.rpc('get_public_trek_reviews', { p_trek_id: null, p_limit: 60, p_offset: 0 })),
+        fetchPublicReviews({ limit: 60, offset: 0 }).catch(() => []),
         safeSelect(supabase.from('trek_pricing').select('*').eq('is_active', true)),
         safeSelect(supabase.from('trek_images').select('*').eq('publication_status', 'published').order('display_order', { ascending: true })),
         safeSelect(supabase.from('trek_itinerary_days').select('*').eq('publication_status', 'published').order('display_order', { ascending: true }).order('day_number', { ascending: true })),
@@ -178,9 +179,9 @@ export function CmsProvider({ children }) {
         for (const s of sectionsRes) sectionsByKey[s.section_key] = s;
       }
 
-      // The RPC already enforces is_published + approved + permission_granted.
+      // The RPC already enforces is_published + approved + permission_granted (and Anonymous when name consent is absent).
       const approvedReviews = Array.isArray(reviewsRes)
-        ? reviewsRes.filter((r) => r && r.body && Number(r.rating) >= 1 && Number(r.rating) <= 5)
+        ? reviewsRes.filter((r) => r && Number(r.rating) >= 1 && Number(r.rating) <= 5)
         : [];
 
       const pricingByTrekId = {};
@@ -260,7 +261,29 @@ export function CmsProvider({ children }) {
     }
 
     loadAll();
-    return () => { cancelled = true; };
+
+    let refreshTimer = null;
+    const unsubscribeReviews = subscribeReviewsRealtime('cms-public-reviews', () => {
+      if (cancelled) return;
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(async () => {
+        if (cancelled) return;
+        const fresh = await fetchPublicReviews({ limit: 60, offset: 0 }).catch(() => null);
+        if (cancelled || !Array.isArray(fresh)) return;
+        const nextApproved = fresh.filter((r) => r && Number(r.rating) >= 1 && Number(r.rating) <= 5);
+        setState((prev) => ({
+          ...prev,
+          approvedReviews: nextApproved,
+          hasLiveReviews: nextApproved.length > 0
+        }));
+      }, 300);
+    });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(refreshTimer);
+      unsubscribeReviews?.();
+    };
   }, []);
 
   const value = useMemo(() => state, [state]);

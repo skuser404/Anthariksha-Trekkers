@@ -152,6 +152,10 @@ export default function LegalDocumentLayout({
                   {BUSINESS_IDENTITY.legalEntityName}
                 </p>
                 <p>
+                  <strong className="text-forest-900">Leadership:</strong>{' '}
+                  {(BUSINESS_IDENTITY.leadership || []).map((l) => `${l.name} (${l.role})`).join(' · ') || 'G. Sunil Kumar (Founder & CEO) · Anushka (Co-Founder)'}
+                </p>
+                <p>
                   <strong className="text-forest-900">Contact:</strong> {BUSINESS_IDENTITY.supportEmail} ·{' '}
                   <a href={BUSINESS_IDENTITY.supportPhoneHref} className="hover:underline">{BUSINESS_IDENTITY.supportPhone}</a>
                 </p>

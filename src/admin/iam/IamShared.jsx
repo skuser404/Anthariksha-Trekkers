@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
+import AdminDialog from '../editors/AdminDialog.jsx';
 import { Button, Field, TextArea } from '../editors/_shared.jsx';
 
 /** Loads data with explicit loading / error states and a reload function. */
@@ -71,28 +72,20 @@ export function Section({ title, action, children }) {
 export function ReasonDialog({ title, description, confirmLabel = 'Confirm', destructive = false, minLength = 5, busy, onCancel, onConfirm, children }) {
   const [reason, setReason] = useState('');
   const valid = reason.trim().length >= minLength && reason.trim().length <= 500;
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape' && !busy) onCancel(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [busy, onCancel]);
   return (
-    <div className="fixed inset-0 z-[215] bg-black/75 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="iam-reason-title">
-      <div className="w-full max-w-md rounded-2xl border border-cream/20 bg-base p-6 text-cream shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
-        <h2 id="iam-reason-title" className="serif text-2xl">{title}</h2>
-        {description && <p className="text-xs text-cream/65 leading-relaxed">{description}</p>}
-        {children}
-        <Field label={`Reason (${minLength}–500 characters, recorded in the audit log)`}>
-          <TextArea rows={3} value={reason} onChange={(v) => setReason(v.slice(0, 500))} autoFocus />
-        </Field>
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
-          <Button variant={destructive ? 'danger' : 'primary'} onClick={() => onConfirm(reason.trim())} loading={busy} disabled={!valid || busy}>
-            {confirmLabel}
-          </Button>
-        </div>
+    <AdminDialog title={title} onCancel={onCancel} dismissible={!busy} zClass="z-[215]" maxWidthClass="max-w-md">
+      {description && <p className="text-xs text-cream/65 leading-relaxed">{description}</p>}
+      {children}
+      <Field label={`Reason (${minLength}–500 characters, recorded in the audit log)`}>
+        <TextArea rows={3} value={reason} onChange={(v) => setReason(v.slice(0, 500))} autoFocus />
+      </Field>
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
+        <Button variant={destructive ? 'danger' : 'primary'} onClick={() => onConfirm(reason.trim())} loading={busy} disabled={!valid || busy}>
+          {confirmLabel}
+        </Button>
       </div>
-    </div>
+    </AdminDialog>
   );
 }
 

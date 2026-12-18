@@ -22,8 +22,13 @@ import { supabase } from '../../lib/supabase.js';
 import { formatPaise, inrToPaise } from '../../lib/pricing.js';
 import { useAdminControl } from '../adminSessionContext.jsx';
 import { EditorShell, LiveBadge, toast } from '../editors/_shared.jsx';
+import CertificateParticipantsPanel from '../editors/CertificateParticipantsPanel.jsx';
 import TicketCreationForm from './TicketCreationForm.jsx';
-import { generateBookingPdfDocument, triggerPdfDownload } from '../../lib/pdfDocument.js';
+import {
+  generateBookingPdfDocument,
+  generateCompletionCertificatePdf,
+  triggerPdfDownload
+} from '../../lib/pdfDocument.js';
 import {
   fetchBusinessBillingConfig,
   getSignedBookingDocumentUrl,
@@ -50,11 +55,22 @@ const SECTIONS = [
   { id: 'J', label: 'J. Booking Reports', icon: BarChart3 },
 ];
 
+export function buildTicketQrPayload(booking) {
+  if (!booking) return '';
+  const code = String(booking.booking_code || booking.booking_ref || booking.id || '').trim();
+  const trek = String(booking.trek_id || booking.trek_slug || 'TREK').trim();
+  const dep = String(booking.trek_date || booking.departure_date || 'TBD').trim();
+  return `AT-TKT|${code}|${trek}|${dep}`;
+}
+
 export default function TicketBookingManagementView({ initialTab = 'A' }) {
-  const { canAccess, canMutate } = useAdminControl();
+  const { canAccess, canMutate, requestStepUp } = useAdminControl();
   const [tab, setTab] = useState(initialTab);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [trekFilter, setTrekFilter] = useState('all');
+  const [dateFilter, setDateFilter] = useState('');
   const [business, setBusiness] = useState(null);
 
   const [enquiries, setEnquiries] = useState([]);
@@ -75,6 +91,11 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
   const [trekLeads, setTrekLeads] = useState([]);
   const [groupComms, setGroupComms] = useState([]);
   const [collectionReports, setCollectionReports] = useState([]);
+  const [certificates, setCertificates] = useState([]);
+  const [batchesList, setBatchesList] = useState([]);
+  const [certTargetBooking, setCertTargetBooking] = useState(null);
+  const [certBatchCode, setCertBatchCode] = useState('');
+  const [certBusy, setCertBusy] = useState(false);
 
   const [convertEnquiry, setConvertEnquiry] = useState(null);
   const [paymentModalBooking, setPaymentModalBooking] = useState(null);
@@ -106,6 +127,8 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
         leadRes,
         gcRes,
         colRes,
+        certRes,
+        batchRes,
       ] = await Promise.all([
         fetchBusinessBillingConfig(),
         supabase.from('booking_enquiries').select('*').order('created_at', { ascending: false }).limit(250),
@@ -126,6 +149,8 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
         supabase.from('trek_lead_profiles').select('*').limit(200),
         supabase.from('email_campaign_recipients').select('*').limit(500),
         supabase.from('collection_reports').select('*').order('created_at', { ascending: false }).limit(300),
+        supabase.from('trek_certificates').select('*').order('issued_at', { ascending: false }).limit(300).then((r) => r, () => ({ data: [] })),
+        supabase.from('batches').select('id, trek_id, start_date, date_label').order('start_date', { ascending: false }).limit(200).then((r) => r, () => ({ data: [] })),
       ]);
 
       setBusiness(bizCfg);
@@ -147,6 +172,8 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
       setTrekLeads(leadRes.data || []);
       setGroupComms(gcRes.data || []);
       setCollectionReports(colRes.data || []);
+      setCertificates(certRes?.data || []);
+      setBatchesList(batchRes?.data || []);
     } catch (err) {
       toast(err?.message || 'Error loading ticketing tables', 'error');
     } finally {
@@ -160,6 +187,15 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
 
   const query = search.trim().toLowerCase();
   const matchSearch = (row) => {
+    if (statusFilter !== 'all' && String(row?.status || '').toLowerCase() !== statusFilter) return false;
+    if (trekFilter !== 'all') {
+      const rowTrek = String(row?.trek_id || row?.trek_name || '').toLowerCase();
+      if (rowTrek !== trekFilter.toLowerCase()) return false;
+    }
+    if (dateFilter) {
+      const rowDate = String(row?.trek_date || row?.departure_date || '').slice(0, 10);
+      if (rowDate !== dateFilter) return false;
+    }
     if (!query) return true;
     return JSON.stringify(row).toLowerCase().includes(query);
   };
@@ -222,6 +258,59 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
       business,
     });
     triggerPdfDownload(pdf);
+  }
+
+  async function handleIssueCertificate(booking) {
+    if (!canMutate) return;
+    if (booking.status !== 'completed') {
+      toast('Certificates can ONLY be issued after the trek is marked Completed.', 'error');
+      return;
+    }
+    setCertBusy(true);
+    try {
+      await requestStepUp('issue_completion_certificate');
+      const { data, error } = await supabase.rpc('admin_issue_trek_certificate', {
+        p_booking_id: booking.id,
+        p_batch_code: certBatchCode.trim() || null,
+        p_participant_name: booking.full_name || null,
+      });
+      if (error) {
+        if (error.code === 'PGRST202' || /could not find the function/i.test(error.message || '')) {
+          toast('Completion certificates need staging step 92 (92_COMPLETION_CERTIFICATES_AND_BATCH_GALLERIES_MIGRATION.sql). Do not run 84_NY27.', 'warning');
+          return;
+        }
+        throw error;
+      }
+      toast(`Completion certificate issued: ${data?.certificate_ref || 'Saved'}`);
+      setCertTargetBooking(null);
+      setCertBatchCode('');
+      await loadAll();
+    } catch (err) {
+      toast(err?.message || 'Certificate issuance failed', 'error');
+    } finally {
+      setCertBusy(false);
+    }
+  }
+
+  async function handleRevokeCertificate(certRow) {
+    if (!canMutate) return;
+    const reason = window.prompt(`Reason for revoking certificate ${certRow.certificate_ref}:`);
+    if (!reason || reason.trim().length < 5) {
+      toast('Revocation reason (min 5 chars) is required.', 'warning');
+      return;
+    }
+    try {
+      await requestStepUp('revoke_completion_certificate');
+      const { error } = await supabase.rpc('admin_revoke_trek_certificate', {
+        p_certificate_id: certRow.id,
+        p_reason: reason.trim(),
+      });
+      if (error) throw error;
+      toast(`Certificate ${certRow.certificate_ref} revoked and audit logged.`);
+      await loadAll();
+    } catch (err) {
+      toast(err?.message || 'Certificate revocation failed', 'error');
+    }
   }
 
   async function handleBulkComplete() {
@@ -377,15 +466,48 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
           })}
         </div>
 
-        <div className="relative w-full sm:w-64">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-cream/45" />
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <select
+            aria-label="Filter by status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="h-9 px-3 rounded-full bg-base border border-cream/15 text-xs text-cream outline-none focus:border-ember"
+          >
+            <option value="all">All Statuses</option>
+            <option value="new">Enquiry New</option>
+            <option value="pending">Pending</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          <select
+            aria-label="Filter by trek"
+            value={trekFilter}
+            onChange={(e) => setTrekFilter(e.target.value)}
+            className="h-9 px-3 rounded-full bg-base border border-cream/15 text-xs text-cream outline-none focus:border-ember max-w-[180px]"
+          >
+            <option value="all">All Treks</option>
+            {treks.map((t) => (
+              <option key={t.id} value={t.id}>{t.name || t.id}</option>
+            ))}
+          </select>
           <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search ID, customer, trek…"
-            className="w-full h-9 pl-8 pr-3 rounded-full bg-base border border-cream/15 text-xs text-cream outline-none focus:border-ember"
+            type="date"
+            aria-label="Filter by departure date"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className="h-9 px-3 rounded-full bg-base border border-cream/15 text-xs text-cream outline-none focus:border-ember"
           />
+          <div className="relative w-full sm:w-56">
+            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-cream/45" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search ID, customer, trek…"
+              className="w-full h-9 pl-8 pr-3 rounded-full bg-base border border-cream/15 text-xs text-cream outline-none focus:border-ember"
+            />
+          </div>
         </div>
       </div>
 
@@ -471,7 +593,12 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
                 <tbody className="divide-y divide-cream/10">
                   {confirmedBookings.filter(matchSearch).map((b) => (
                     <tr key={b.id} className="hover:bg-cream/[0.02]">
-                      <td className="py-3 px-3 font-mono font-bold text-ember">{b.booking_code || b.booking_ref || b.id.slice(0, 8)}</td>
+                      <td className="py-3 px-3">
+                        <div className="font-mono font-bold text-ember">{b.booking_code || b.booking_ref || b.id.slice(0, 8)}</div>
+                        <div className="text-[10px] font-mono text-cream/45 mt-0.5" title="Non-PII QR verification reference">
+                          {buildTicketQrPayload(b)}
+                        </div>
+                      </td>
                       <td className="py-3 px-3">
                         <div className="font-medium">{b.full_name}</div>
                         <div className="text-[11px] text-cream/55">{b.customer_email || b.phone}</div>
@@ -780,19 +907,111 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
             </div>
           </TableCard>
 
-          <TableCard title={`Completed Trek Archive (${completedBookings.length})`}>
+          <TableCard title={`Completed Trek Archive & Completion Certificates (${completedBookings.length})`}>
+            {certTargetBooking && (
+              <div className="mb-4 rounded-xl border border-moss/40 bg-moss/10 p-4 text-xs space-y-2">
+                <div className="font-bold text-cream">
+                  Issue Official Completion Certificate — {certTargetBooking.full_name} ({certTargetBooking.trek_name || certTargetBooking.trek_id})
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    value={certBatchCode}
+                    onChange={(e) => setCertBatchCode(e.target.value.toUpperCase())}
+                    placeholder="Batch Code (e.g. AT-KUD-001)"
+                    className="h-9 px-3 rounded bg-base border border-cream/20 text-xs text-cream"
+                  />
+                  {batchesList.filter((bt) => bt.trek_id === certTargetBooking.trek_id).slice(0, 4).map((bt) => (
+                    <button
+                      key={bt.id}
+                      type="button"
+                      onClick={() => setCertBatchCode(bt.date_label || '')}
+                      className="px-2.5 py-1 rounded border border-cream/20 text-[11px] hover:border-ember"
+                    >
+                      Use {bt.date_label || bt.start_date}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={certBusy}
+                    onClick={() => handleIssueCertificate(certTargetBooking)}
+                    className="px-3.5 py-1.5 rounded bg-moss text-base font-bold"
+                  >
+                    {certBusy ? 'Issuing…' : 'Issue Certificate'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setCertTargetBooking(null); setCertBatchCode(''); }}
+                    className="px-3 py-1.5 rounded border border-cream/20"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <CertificateParticipantsPanel bookingId={certTargetBooking.id} batchCode={certBatchCode} onIssued={loadAll} />
+              </div>
+            )}
             {completedBookings.length === 0 ? (
-              <EmptyState text="No bookings have been marked Completed yet." />
+              <EmptyState text="No bookings have been marked Completed yet. Only completed treks may receive certificates." />
             ) : (
               <div className="space-y-2 text-xs">
-                {completedBookings.filter(matchSearch).map((b) => (
-                  <div key={b.id} className="flex flex-wrap justify-between gap-2 rounded-lg border border-cream/10 bg-cream/[0.02] px-3 py-2">
-                    <span>
-                      <strong className="font-mono text-ember">{b.booking_code}</strong> · {b.full_name} · {b.trek_name} ({b.trek_date})
-                    </span>
-                    <span className="text-moss font-semibold">Completed {String(b.completed_at || '').slice(0, 10)}</span>
-                  </div>
-                ))}
+                {completedBookings.filter(matchSearch).map((b) => {
+                  const cert = certificates.find((c) => c.booking_id === b.id && c.status === 'issued');
+                  return (
+                    <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cream/10 bg-cream/[0.02] px-3 py-2">
+                      <span>
+                        <strong className="font-mono text-ember">{b.booking_code}</strong> · {b.full_name} · {b.trek_name} ({b.trek_date})
+                        {b.package_variant && (
+                          <span className="ml-2 px-2 py-0.5 rounded bg-cream/10 text-[10px]">
+                            {b.package_variant === 'without_transport' ? 'Without Transport' : 'With Transport'}
+                          </span>
+                        )}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-moss font-semibold">Completed {String(b.completed_at || '').slice(0, 10)}</span>
+                        {cert ? (
+                          <>
+                            <span className="px-2 py-0.5 rounded-full bg-moss/20 text-moss font-mono text-[10.5px]">
+                              {cert.certificate_ref}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => triggerPdfDownload(generateCompletionCertificatePdf({
+                                certificateRef: cert.certificate_ref,
+                                participantName: cert.participant_name,
+                                trekName: cert.trek_name,
+                                batchCode: cert.batch_code,
+                                trekDate: cert.trek_date,
+                                issuedAt: cert.issued_at,
+                                bookingCode: b.booking_code,
+                              }))}
+                              className="px-2.5 py-1 rounded border border-cream/20 hover:border-ember text-[11px]"
+                            >
+                              PDF
+                            </button>
+                            {canMutate && (
+                              <button
+                                type="button"
+                                onClick={() => handleRevokeCertificate(cert)}
+                                className="px-2.5 py-1 rounded border border-red-400/40 text-red-300 text-[11px]"
+                              >
+                                Revoke
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          canMutate && (
+                            <button
+                              type="button"
+                              onClick={() => { setCertTargetBooking(b); setCertBatchCode(''); }}
+                              className="px-2.5 py-1 rounded bg-ember text-base font-bold text-[11px]"
+                            >
+                              Issue Certificate
+                            </button>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </TableCard>

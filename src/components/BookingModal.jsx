@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Calendar,
   ExternalLink,
+  Mail,
 } from 'lucide-react';
 import { formatINR } from '../lib/treks.js';
 import { useSession, displayName } from '../lib/auth.js';
@@ -29,13 +30,21 @@ import {
 } from '../lib/bookingService.js';
 import { triggerPdfDownload } from '../lib/pdfDocument.js';
 import { buildWhatsAppEnquiryUrl, WHATSAPP_API_STATUS, PAYMENT_GATEWAY_STATUS } from '../lib/integrations.js';
+import { buildTemplateWhatsAppHandoffUrl } from '../lib/whatsappTemplates.js';
+import { toE164, contactChoiceErrors } from '../lib/bookingRequest.js';
 import { openCustomerAuthModal } from './CustomerAuthModal.jsx';
 import Modal from '../design/Modal.jsx';
 import { FormField, FormInput, FormTextarea } from '../design/forms.jsx';
 import { useContactChannels } from '../lib/cms.js';
 import { POLICY_VERSIONS } from '../config/complianceConfig.js';
-import { recordLegalAcceptances } from '../lib/privacy.js';
+import { recordLegalAcceptances, saveMarketingPreferences } from '../lib/privacy.js';
 import { TrekGuidelinesSummary } from './TrekGuidelines.jsx';
+import BookingDegradedBanner from './BookingDegradedBanner.jsx';
+import {
+  checkActionRateLimit,
+  getProtectionSnapshot,
+  subscribeProtectionState,
+} from '../lib/protectionState.js';
 
 const OPEN_EVENT = 'anth:open-booking';
 const MIN_PEOPLE = 1;
@@ -60,7 +69,11 @@ const EMPTY_FORM = {
   pickupLocation: '',
   accommodationPref: 'standard_tent',
   transportPref: 'group_coach',
+  packageVariant: 'with_transport',
   emergencyContact: '',
+  preferredChannel: 'whatsapp',
+  whatsappCountryCode: '+91',
+  whatsappNumber: '',
   specialRequests: '',
   travellers: [
     { full_name: '', age: '', gender: '' },
@@ -94,8 +107,14 @@ export default function BookingModal() {
   const [couponState, setCouponState] = useState({ busy: false, applied: null, message: null, error: null });
 
   const [policyAccepted, setPolicyAccepted] = useState(false);
+  const [protection, setProtection] = useState(() => getProtectionSnapshot());
+
+  useEffect(() => subscribeProtectionState(setProtection), []);
   const [requestId, setRequestId] = useState(makeRequestId);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [whatsappOptIn, setWhatsappOptIn] = useState(false);
+  // Essential booking messages on WhatsApp: separate from offers (whatsappOptIn), never pre-ticked.
+  const [whatsappServiceConsent, setWhatsappServiceConsent] = useState(false);
   const [submitBusy, setSubmitBusy] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [submitted, setSubmitted] = useState(null);
@@ -109,11 +128,20 @@ export default function BookingModal() {
     setSubmitted(null);
     setSubmitError('');
     setErrors({});
-    setCouponInput('');
+    setCouponInput(selectedTrek?.prefilledCoupon || '');
     setCouponState({ busy: false, applied: null, message: null, error: null });
     setPolicyAccepted(false);
     setRequestId(makeRequestId());
     setPrivacyAccepted(false);
+    setWhatsappOptIn(false);
+    setWhatsappServiceConsent(false);
+    const defaultVar = selectedTrek?.packageVariant === 'without_transport' ? 'without_transport' : 'with_transport';
+    setForm((prev) => ({
+      ...prev,
+      packageVariant: defaultVar,
+      transportPref: defaultVar === 'without_transport' ? 'self_arrival' : 'group_coach',
+    }));
+    setWhatsappOptIn(false);
     setAuthBanner(
       justAuthenticated
         ? `Signed in successfully${userRef.current?.email ? ` as ${userRef.current.email}` : ''}. Complete your enquiry details below.`
@@ -211,6 +239,8 @@ export default function BookingModal() {
       travellerCount: count,
       travellers: resizeTravellers(prev.travellers, count, prev.customerName),
     }));
+    // Reset any stale coupon discount when party size changes so customer re-verifies with server
+    setCouponState((prev) => (prev.applied ? { busy: false, applied: null, message: 'Party size changed — re-apply coupon to recalculate.', error: null } : prev));
   };
 
   const updateTraveller = (idx, field, val) => {
@@ -221,7 +251,13 @@ export default function BookingModal() {
     });
   };
 
-  const unitPaise = trek?.priceInr != null ? inrToPaise(Number(trek.priceInr)) : 0;
+  const supportsVariants = Boolean(
+    trek?.supportsTransportVariants || trek?.variantPricing || String(trek?.id || '').includes('new-year-2027')
+  );
+  const variantUnitInr = supportsVariants && trek?.variantPricing?.[form.packageVariant]
+    ? (trek.variantPricing[form.packageVariant].offerInr ?? trek.variantPricing[form.packageVariant].originalInr ?? null)
+    : (trek?.priceInr != null ? Number(trek.priceInr) : null);
+  const unitPaise = variantUnitInr != null ? inrToPaise(Number(variantUnitInr)) : 0;
   const quote = useMemo(() => {
     if (!unitPaise) return { hasPrice: false, subtotalPaise: 0, discountPaise: 0, finalPaise: 0 };
     const subtotalPaise = unitPaise * (Number(form.travellerCount) || 1);
@@ -244,17 +280,24 @@ export default function BookingModal() {
     const res = await validateCouponServer({
       couponCode: code,
       trekId: trek?.id,
-      userCount: form.travellerCount,
-      unitAmountPaise: unitPaise,
+      partySize: form.travellerCount,
+      category: trek?.experienceCategory || 'trekking',
+      variant: supportsVariants ? form.packageVariant : null,
+      departureDate: form.departureDate || null,
     });
     if (!res.valid) {
-      setCouponState({ busy: false, applied: null, message: null, error: res.error || 'Invalid coupon code.' });
+      setCouponState({
+        busy: false,
+        applied: null,
+        message: null,
+        error: res.message || res.error || 'Coupon code is not valid or has expired.',
+      });
       return;
     }
     setCouponState({
       busy: false,
       applied: res,
-      message: `${res.coupon_code} applied to indicative quote (−${formatPaise(res.discount_paise)})`,
+      message: `${res.coupon_code || code} applied to indicative quote (−${formatPaise(res.discount_paise)})`,
       error: null,
     });
   }
@@ -267,6 +310,12 @@ export default function BookingModal() {
     }
     const digits = form.contactPhone.replace(/[^\d]/g, '');
     if (digits.length < 10) next.contactPhone = 'Enter a valid 10-digit mobile number.';
+    // Same phone rule as the server (+91 and 10 digits starting 6–9 for India).
+    Object.assign(next, contactChoiceErrors(form, { serviceConsent: whatsappServiceConsent }));
+    if (form.preferredChannel !== 'whatsapp' && form.whatsappNumber.trim()) {
+      const waCheck = toE164(form.whatsappNumber.trim(), form.whatsappCountryCode || '+91');
+      if (!waCheck.valid) next.whatsappNumber = waCheck.error;
+    }
     if (!form.departureDate) next.departureDate = 'Select your preferred departure date.';
     if (!form.pickupLocation.trim()) next.pickupLocation = 'Enter your preferred pickup location.';
     if (!form.emergencyContact.trim()) next.emergencyContact = 'Emergency contact name & phone is required.';
@@ -279,24 +328,59 @@ export default function BookingModal() {
 
   async function handleSubmit(ev) {
     ev.preventDefault();
-    if (submitBusy || !validateForm()) return;
+    if (trek?.availabilityStatus === 'closed' || trek?.availabilityStatus === 'coming_soon' || trek?.bookingAllowed === false) {
+      setSubmitError(
+        trek?.availabilityStatus === 'closed'
+          ? 'Bookings are currently closed for this trip.'
+          : 'This trip is marked Coming Soon; bookings are not open yet.'
+      );
+      return;
+    }
+    if (submitBusy) return;
+    const rateGate = checkActionRateLimit({ action: 'booking_submit' });
+    if (!rateGate.allowed) {
+      setSubmitError(rateGate.message || 'Online booking is temporarily busy. Please try again shortly.');
+      return;
+    }
+    if (!validateForm()) return;
     setSubmitBusy(true);
     setSubmitError('');
     try {
+      const waCheck =
+        form.preferredChannel === 'whatsapp'
+          ? toE164(form.whatsappNumber.trim() || form.contactPhone.trim(), form.whatsappCountryCode || '+91')
+          : null;
+      // Channel, WhatsApp number and consents travel as separate fields (bookingRequest.js);
+      // special requests keep only what the customer typed.
+
       await recordLegalAcceptances(user, [
         { document_type: 'terms', document_version: POLICY_VERSIONS.terms, source: 'booking' },
         { document_type: 'refund', document_version: POLICY_VERSIONS.refund, source: 'booking' },
         { document_type: 'privacy', document_version: POLICY_VERSIONS.privacy, source: 'booking' },
       ]);
-
       const res = await submitCustomerEnquiry({
         user,
         trek,
         form,
         business,
         clientRequestId: requestId,
+        contact: { serviceConsent: whatsappServiceConsent, marketingConsent: whatsappOptIn },
+        // Only the code is sent; the server re-checks it and calculates the price itself.
+        couponCode: couponState.applied ? (couponState.applied.coupon_code || couponInput.trim().toUpperCase()) : null,
       });
-      setSubmitted(res);
+      if (whatsappOptIn) {
+        saveMarketingPreferences(user, {
+          travel_updates: true,
+          trekking_offers: true,
+          source: 'booking_whatsapp_optin',
+        }).catch(() => {});
+      }
+      setSubmitted({
+        ...res,
+        preferredChannel: form.preferredChannel,
+        packageVariant: supportsVariants ? form.packageVariant : null,
+        resolvedWhatsApp: waCheck?.e164 || null,
+      });
     } catch (err) {
       setSubmitError(err?.message || 'Unable to submit enquiry. Please review your details.');
     } finally {
@@ -311,7 +395,15 @@ export default function BookingModal() {
   };
 
   const whatsappUrl = submitted
-    ? buildWhatsAppEnquiryUrl(WA_PHONE, {
+    ? buildTemplateWhatsAppHandoffUrl(WA_PHONE, 'cust_new_enquiry_ack', {
+        customer_name: form.customerName.trim(),
+        booking_reference: submitted.enquiry_ref,
+        trek_name: trek?.name || trek?.title,
+        departure_date: form.departureDate,
+        participant_count: form.travellerCount,
+        booking_status: 'enquiry_pending_review',
+        support_number: WA_PHONE || '',
+      }) || buildWhatsAppEnquiryUrl(WA_PHONE, {
         enquiryRef: submitted.enquiry_ref,
         customerName: form.customerName.trim(),
         trekName: trek?.name || trek?.title,
@@ -335,7 +427,9 @@ export default function BookingModal() {
                 {trek.name || trek.title}
               </h2>
               <p className="text-[12.5px] text-muted mt-0.5">
-                {trek.priceInr != null ? `${formatINR(trek.priceInr)} per person (indicative catalogue rate)` : 'Quote finalized manually upon admin review'}
+                {variantUnitInr != null
+                  ? `${formatINR(variantUnitInr)} per person${supportsVariants ? ` (${form.packageVariant === 'without_transport' ? 'Without Transport' : 'With Transport'})` : ' (indicative catalogue rate)'}`
+                  : 'Quote finalized manually upon admin review'}
               </p>
             </div>
             <button
@@ -365,7 +459,19 @@ export default function BookingModal() {
                   Our coordinator will review seat availability and issue a Booking ID &amp; invoice manually after approval.
                 </p>
                 <p className="text-[12px] text-emerald-800">
-                  Acknowledgement email status:{' '}
+                  Preferred follow-up channel:{' '}
+                  <strong>
+                    {submitted.preferredChannel === 'whatsapp'
+                      ? `WhatsApp (${submitted.resolvedWhatsApp || form.contactPhone})`
+                      : `Email (${form.customerEmail})`}
+                  </strong>{' '}
+                  {submitted.packageVariant && (
+                    <>
+                      · Package Option:{' '}
+                      <strong>{submitted.packageVariant === 'without_transport' ? 'Without Transport' : 'With Transport'}</strong>{' '}
+                    </>
+                  )}
+                  · Email log:{' '}
                   <strong>
                     {submitted.emailStatus?.deliveryStatus === 'sent'
                       ? `Sent to ${form.customerEmail}`
@@ -432,6 +538,8 @@ export default function BookingModal() {
                     <span>{authBanner}</span>
                   </div>
                 )}
+
+                <BookingDegradedBanner />
 
                 <div className="rounded-card border border-sky-500/25 bg-sky-50 px-4 py-3 text-[12.5px] text-sky-950 flex items-start gap-2.5">
                   <Info size={16} className="text-sky-700 shrink-0 mt-0.5" aria-hidden />
@@ -586,6 +694,54 @@ export default function BookingModal() {
                   </div>
                 </div>
 
+                {/* Campaign Package Variant Selector (With Transport vs Without Transport) */}
+                {supportsVariants && (
+                  <div className="rounded-card border border-line bg-mist-50 p-4 space-y-2.5">
+                    <div className="text-[12px] font-bold uppercase tracking-[0.12em] text-forest-900">
+                      Package Transport Variant *
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {[
+                        {
+                          key: 'with_transport',
+                          label: 'With Transport',
+                          desc: 'Includes Bangalore campaign transport + trek, food & homestay',
+                        },
+                        {
+                          key: 'without_transport',
+                          label: 'Without Transport',
+                          desc: 'Own travel to Kalasa/Mullodi base camp + trek, food & homestay',
+                        },
+                      ].map((opt) => {
+                        const active = form.packageVariant === opt.key;
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              setForm((prev) => ({
+                                ...prev,
+                                packageVariant: opt.key,
+                                transportPref: opt.key === 'without_transport' ? 'self_arrival' : 'group_coach',
+                              }));
+                              setCouponState({ busy: false, applied: null, message: null, error: null });
+                            }}
+                            className={`p-3 rounded-field border text-left transition-colors ${
+                              active
+                                ? 'bg-forest-900 text-white border-forest-900 shadow-sm'
+                                : 'bg-white text-charcoal border-line-field hover:border-forest-700'
+                            }`}
+                          >
+                            <div className="text-[13px] font-extrabold">{opt.label}</div>
+                            <div className={`text-[11px] mt-0.5 ${active ? 'text-sand-100/80' : 'text-muted'}`}>{opt.desc}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {/* Pickup, Accommodation & Transport Preferences */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <FormField id="bk-pickup" label="Pickup Location" required error={errors.pickupLocation}>
@@ -635,16 +791,117 @@ export default function BookingModal() {
                   />
                 </FormField>
 
+                {/* Follow-up Channel Selector: WhatsApp vs Email */}
+                <div className="rounded-card border border-line bg-mist-50 p-4 space-y-3">
+                  <div>
+                    <div className="text-[12px] font-bold uppercase tracking-[0.12em] text-forest-900">
+                      Preferred Follow-Up Channel *
+                    </div>
+                    <p className="text-[12px] text-muted mt-0.5">
+                      Choose how our coordinator should follow up on availability, pickup timings, and confirmation.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, preferredChannel: 'whatsapp' }))}
+                      aria-pressed={form.preferredChannel === 'whatsapp'}
+                      className={`h-11 px-3.5 rounded-field border text-[13px] font-bold flex items-center justify-center gap-2 transition-colors ${
+                        form.preferredChannel === 'whatsapp'
+                          ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
+                          : 'bg-white text-charcoal border-line-field hover:bg-mist-50'
+                      }`}
+                    >
+                      <MessageCircle size={16} aria-hidden />
+                      <span>Continue via WhatsApp</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, preferredChannel: 'email' }))}
+                      aria-pressed={form.preferredChannel === 'email'}
+                      className={`h-11 px-3.5 rounded-field border text-[13px] font-bold flex items-center justify-center gap-2 transition-colors ${
+                        form.preferredChannel === 'email'
+                          ? 'bg-forest-900 text-white border-forest-900 shadow-sm'
+                          : 'bg-white text-charcoal border-line-field hover:bg-mist-50'
+                      }`}
+                    >
+                      <Mail size={16} aria-hidden />
+                      <span>Continue via Email</span>
+                    </button>
+                  </div>
+
+                  {form.preferredChannel === 'whatsapp' ? (
+                    <div className="space-y-1.5">
+                      <label htmlFor="bk-wa-number" className="block text-[12px] font-semibold text-forest-900">
+                        WhatsApp Number (leave blank to reuse mobile number above)
+                      </label>
+                      <div className="flex gap-2">
+                        <select
+                          aria-label="WhatsApp country code"
+                          value={form.whatsappCountryCode}
+                          onChange={setField('whatsappCountryCode')}
+                          className="h-10 px-2.5 rounded-field border border-line-field bg-white text-[13px] font-semibold text-charcoal"
+                        >
+                          <option value="+91">+91 (IN)</option>
+                          <option value="+1">+1 (US/CA)</option>
+                          <option value="+44">+44 (UK)</option>
+                          <option value="+65">+65 (SG)</option>
+                          <option value="+971">+971 (AE)</option>
+                        </select>
+                        <FormInput
+                          id="bk-wa-number"
+                          type="tel"
+                          value={form.whatsappNumber}
+                          onChange={setField('whatsappNumber')}
+                          placeholder="WhatsApp number (optional if same as mobile)"
+                        />
+                      </div>
+                      {errors.whatsappNumber && (
+                        <p className="text-[12px] font-semibold text-error">{errors.whatsappNumber}</p>
+                      )}
+                      <label className="flex items-start gap-2.5 text-[12.5px] text-charcoal cursor-pointer pt-1">
+                        <input
+                          type="checkbox"
+                          checked={whatsappServiceConsent}
+                          onChange={(e) => { setWhatsappServiceConsent(e.target.checked); setErrors((er) => ({ ...er, whatsappServiceConsent: undefined })); }}
+                          className="mt-0.5 h-4 w-4 rounded border-line-field accent-forest-900 shrink-0"
+                        />
+                        <span>
+                          Send me messages about this booking on WhatsApp (enquiry, confirmation, payment and trip updates). Offers are separate and optional below. *
+                        </span>
+                      </label>
+                      {errors.whatsappServiceConsent && (
+                        <p className="text-[12px] font-semibold text-error">{errors.whatsappServiceConsent}</p>
+                      )}
+                      <p className="text-[11.5px] text-muted leading-snug">
+                        Your enquiry is saved securely before opening a manual WhatsApp chat handoff. ({WHATSAPP_API_STATUS.statusLabel}.)
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-[11.5px] text-muted leading-snug">
+                      Coordinator updates and enquiry acknowledgement are prepared for{' '}
+                      <strong className="text-forest-900">{form.customerEmail || 'your email address'}</strong>.
+                    </p>
+                  )}
+                </div>
+
                 {/* Indicative Pricing & Guidelines */}
                 {quote.hasPrice && (
-                  <div className="rounded-card border border-line bg-mist-50 p-4 space-y-3">
+                  <div className="glass-surface rounded-card p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-mountain-600 flex items-center gap-1.5">
                         <Tag size={13} /> Indicative Catalogue Quote (Unconfirmed)
                       </span>
-                      <span className="text-[15px] font-extrabold text-forest-900 tabular-nums">
-                        {formatPaise(quote.finalPaise)}
-                      </span>
+                      <div className="text-right">
+                        {quote.discountPaise > 0 && (
+                          <span className="mr-2 text-[12px] text-muted line-through tabular-nums">
+                            {formatPaise(quote.subtotalPaise)}
+                          </span>
+                        )}
+                        <span className="text-[15px] font-extrabold text-forest-900 tabular-nums">
+                          {formatPaise(quote.finalPaise)}
+                        </span>
+                      </div>
                     </div>
                     <div className="flex gap-2">
                       <input
@@ -713,15 +970,33 @@ export default function BookingModal() {
                 </label>
                 {errors.privacyAccepted && <p className="text-[12px] font-semibold text-error">{errors.privacyAccepted}</p>}
 
+                <label className="flex items-start gap-2.5 text-[12px] text-muted cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={whatsappOptIn}
+                    onChange={(e) => setWhatsappOptIn(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-line-field accent-emerald-700 shrink-0"
+                  />
+                  <span>
+                    Optional: Send me seasonal trekking offers and departure alerts via WhatsApp or email (not required to complete booking; withdrawable anytime).
+                  </span>
+                </label>
+
                 {submitError && (
                   <p role="alert" className="rounded-field border border-error/30 bg-error-50 px-3 py-2 text-[12.5px] font-semibold text-error flex items-center gap-2">
                     <AlertCircle size={15} aria-hidden /> {submitError}
                   </p>
                 )}
 
-                <button type="submit" disabled={submitBusy} className="btn btn-primary btn-lg w-full">
+                <button type="submit" disabled={submitBusy || protection.isBookingRestricted} className="btn btn-primary btn-lg w-full">
                   {submitBusy ? <Loader2 size={18} className="animate-spin" /> : null}
-                  <span>{submitBusy ? 'Saving Enquiry…' : 'Submit Booking Enquiry'}</span>
+                  <span>
+                    {protection.isBookingRestricted
+                      ? 'Online Booking Temporarily Restricted'
+                      : submitBusy
+                        ? 'Saving Enquiry…'
+                        : 'Submit Booking Enquiry'}
+                  </span>
                 </button>
               </footer>
             </form>

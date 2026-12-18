@@ -12,20 +12,11 @@ import TrekGuidelines from './TrekGuidelines.jsx';
 import NearbyExplore from './NearbyExplore.jsx';
 import TrekReviews from './reviews/TrekReviews.jsx';
 import GroupPicturesGallery from './GroupPicturesGallery.jsx';
+import { useTripExtras, describeTripExtra } from '../lib/tripExtras.js';
 
 import { TREKS as treks } from '../data/trekCatalog.js';
 import { useContactChannels } from '../lib/cms.js';
-
-const lockBackgroundScroll = (locked) => {
-  if (typeof window === 'undefined') return;
-  if (locked) {
-    window.__lenis?.stop();
-    document.body.style.overflow = 'hidden';
-  } else {
-    document.body.style.overflow = '';
-    window.__lenis?.start();
-  }
-};
+import { acquireScrollLock, registerOverlayLayer, restoreFocusSafely } from '../design/scrollLock.js';
 
 const smoothScrollTo = (target, offset = -80) => {
   if (!target) return;
@@ -62,12 +53,6 @@ export default function FeaturedTreks() {
   const featured = FEATURED_IDS
     .map((id) => merged.find((t) => t.id === id))
     .filter(Boolean);
-
-  useEffect(() => {
-    const open = !!active || showAll;
-    lockBackgroundScroll(open);
-    return () => lockBackgroundScroll(false);
-  }, [active, showAll]);
 
   const handleOpen = (trek, cardEl) => {
     smoothScrollTo(cardEl, -120);
@@ -128,11 +113,33 @@ const TREK_FILTERS = [
 
 function AllTreksModal({ treks, onClose, onSelect }) {
   const [filter, setFilter] = useState('all');
+  const panelRef = useRef(null);
+  const closeBtnRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const activeFilter = TREK_FILTERS.find((f) => f.id === filter) || TREK_FILTERS[0];
   const filtered = treks.filter(activeFilter.match);
 
+  useEffect(() => {
+    const prev = document.activeElement;
+    const releaseScroll = acquireScrollLock();
+    const unregisterLayer = registerOverlayLayer({
+      panelRef,
+      dismissible: true,
+      trapTab: true,
+      onEscape: () => onCloseRef.current?.()
+    });
+    requestAnimationFrame(() => closeBtnRef.current?.focus?.());
+    return () => {
+      unregisterLayer();
+      releaseScroll();
+      restoreFocusSafely(prev, panelRef.current);
+    };
+  }, []);
+
   return (
     <motion.div
+      ref={panelRef}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -149,9 +156,10 @@ function AllTreksModal({ treks, onClose, onSelect }) {
             <div className="serif text-2xl text-cream mt-1">{filtered.length} of {treks.length} trails</div>
           </div>
           <button
+            ref={closeBtnRef}
             onClick={onClose}
             aria-label="Close all trips"
-            className="h-11 w-11 rounded-full bg-cream/10 text-cream hover:bg-ember grid place-items-center transition-colors"
+            className="h-11 w-11 rounded-full bg-cream/10 text-cream hover:bg-ember grid place-items-center transition-colors outline-none focus-visible:ring-2 focus-visible:ring-cream"
           >
             <X size={20} />
           </button>
@@ -357,44 +365,42 @@ function Meta({ icon: Icon, label, value }) {
 
 export function TrekModal({ trek, onClose }) {
   const { phoneHref } = useContactChannels();
+  const { extras } = useTripExtras(trek?.id);
   const dialogRef = useRef(null);
+  const scrollBodyRef = useRef(null);
+  const sectionNavRef = useRef(null);
   const closeBtnRef = useRef(null);
   const onCloseRef = useRef(onClose);
+  const [activeSection, setActiveSection] = useState('itinerary');
   onCloseRef.current = onClose;
+
+  const jumpToSection = (sectionId) => {
+    setActiveSection(sectionId);
+    const scroller = scrollBodyRef.current;
+    const target = dialogRef.current?.querySelector(`#trek-sec-${sectionId}`);
+    if (!scroller || !target) return;
+    const navOffset = (sectionNavRef.current?.offsetHeight || 56) + 16;
+    const scrollerRect = scroller.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    const top = Math.max(0, scroller.scrollTop + (targetRect.top - scrollerRect.top) - navOffset);
+    scroller.scrollTo({ top, behavior: 'smooth' });
+  };
 
   useEffect(() => {
     const prevFocused = document.activeElement;
+    const releaseScroll = acquireScrollLock();
+    const unregisterLayer = registerOverlayLayer({
+      panelRef: dialogRef,
+      dismissible: true,
+      trapTab: true,
+      onEscape: () => onCloseRef.current?.()
+    });
     closeBtnRef.current?.focus();
 
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCloseRef.current?.();
-        return;
-      }
-      if (e.key === 'Tab' && dialogRef.current) {
-        const focusables = dialogRef.current.querySelectorAll(
-          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        );
-        if (!focusables.length) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-
-    document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      if (prevFocused && typeof prevFocused.focus === 'function') {
-        prevFocused.focus();
-      }
+      unregisterLayer();
+      releaseScroll();
+      restoreFocusSafely(prevFocused, dialogRef.current);
     };
   }, []);
 
@@ -452,12 +458,12 @@ export function TrekModal({ trek, onClose }) {
             type="button"
             onClick={onClose}
             aria-label="Close itinerary"
-            className="absolute top-4 right-4 h-10 w-10 rounded-full bg-white/90 text-charcoal hover:bg-forest-900 hover:text-white transition-colors grid place-items-center outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+            className="absolute top-4 right-4 z-20 h-10 w-10 cursor-pointer rounded-full bg-white/90 text-charcoal hover:bg-forest-900 hover:text-white transition-colors grid place-items-center outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
           >
-            <X size={18} />
+            <X size={18} className="pointer-events-none" aria-hidden />
           </button>
 
-          <div className="absolute bottom-5 left-5 right-5 text-white">
+          <div className="pointer-events-none absolute bottom-5 left-5 right-5 z-10 text-white">
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -486,9 +492,68 @@ export function TrekModal({ trek, onClose }) {
         </div>
 
         <div
+          ref={scrollBodyRef}
           data-lenis-prevent
-          className="flex-1 overflow-y-auto modal-scroll px-5 sm:px-8 lg:px-10 py-8 lg:py-10"
+          onScroll={() => {
+            const scroller = scrollBodyRef.current;
+            if (!scroller) return;
+            const navOffset = (sectionNavRef.current?.offsetHeight || 56) + 28;
+            const scrollerTop = scroller.getBoundingClientRect().top;
+            const ids = ['price', 'itinerary', 'carry', 'requirements', 'dos-donts'];
+            let current = activeSection;
+            let bestDist = Infinity;
+            for (const id of ids) {
+              const el = dialogRef.current?.querySelector(`#trek-sec-${id}`);
+              if (!el) continue;
+              const delta = el.getBoundingClientRect().top - scrollerTop - navOffset;
+              if (delta <= 40 && Math.abs(delta) < bestDist) {
+                bestDist = Math.abs(delta);
+                current = id;
+              }
+            }
+            if (current !== activeSection) setActiveSection(current);
+          }}
+          className="flex-1 overflow-y-auto modal-scroll px-5 sm:px-8 lg:px-10 pb-8 lg:pb-10"
         >
+          {/* Sticky Liquid Glass Trek Section Navigation right under Overview hero */}
+          <nav
+            ref={sectionNavRef}
+            aria-label="Trek sections"
+            data-testid="trek-overview-nav"
+            className="sticky top-0 z-20 -mx-5 sm:-mx-8 lg:-mx-10 mb-8 px-5 sm:px-8 lg:px-10 py-3 glass-header border-b border-line"
+          >
+            <ul className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-none">
+              {[
+                { id: 'itinerary', label: 'Itinerary' },
+                { id: 'price', label: 'Price' },
+                { id: 'requirements', label: 'Requirements' },
+                { id: 'carry', label: 'Things to Carry' },
+                { id: 'dos-donts', label: "Do's and Don'ts" }
+              ].map((tab) => {
+                const isActive = activeSection === tab.id;
+                return (
+                  <li key={tab.id} className="shrink-0">
+                    <a
+                      href={`#trek-sec-${tab.id}`}
+                      aria-current={isActive ? 'location' : undefined}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        jumpToSection(tab.id);
+                      }}
+                      className={`inline-flex items-center rounded-full px-3.5 py-2 text-[12.5px] font-bold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                        isActive
+                          ? 'bg-forest-900 text-white shadow-sm'
+                          : 'bg-white/85 text-forest-900 border border-line hover:bg-surface-green'
+                      }`}
+                    >
+                      {tab.label}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+
           {trek.story && (
             <motion.div
               initial={{ opacity: 0, y: 16 }}
@@ -515,9 +580,43 @@ export function TrekModal({ trek, onClose }) {
             </motion.div>
           )}
 
+          <div id="trek-sec-price" className="scroll-mt-20">
           {(() => {
-            const p = trek.pricing || computeDisplayPricing({ priceInr: trek.price, offerPriceInr: trek.offerPrice, pricingTier: trek.pricingTier });
-            if (!p.hasPrice) return null;
+            const p = trek.pricing || computeDisplayPricing({ priceInr: trek.price, offerPriceInr: trek.offerPrice, pricingTier: trek.pricingTier, trekRow: trek });
+            const fmtP = (paise) => (p.currency && p.currency !== 'INR' ? `${p.currency} ${Math.round(paise / 100).toLocaleString('en-IN')}` : formatPaise(paise));
+            if (p.availabilityStatus === 'closed') {
+              return (
+                <div className="mb-8 p-5 rounded-card bg-mist-50 border border-line flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div>
+                    <div className="eyebrow text-charcoal">Availability</div>
+                    <div className="serif text-2xl mt-1 text-charcoal">Bookings Currently Closed</div>
+                  </div>
+                  <p className="text-xs text-muted max-w-xs">This route is currently closed for bookings. Contact our team for upcoming seasonal reopening dates.</p>
+                </div>
+              );
+            }
+            if (p.availabilityStatus === 'coming_soon' && !p.hasPrice) {
+              return (
+                <div className="mb-8 p-5 rounded-card bg-surface-green border border-mountain-600/20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div>
+                    <div className="eyebrow text-mountain-600">Upcoming Launch</div>
+                    <div className="serif text-2xl mt-1 text-forest-900">Coming Soon · Pricing TBA</div>
+                  </div>
+                  <p className="text-xs text-muted max-w-xs">Pricing and departure batches are being finalised. Call our trek leads to register early interest.</p>
+                </div>
+              );
+            }
+            if (!p.hasPrice) {
+              return (
+                <div className="mb-8 p-5 rounded-card bg-surface-green border border-mountain-600/20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div>
+                    <div className="eyebrow text-mountain-600">Pricing</div>
+                    <div className="serif text-2xl mt-1 text-forest-900">Price on Request</div>
+                  </div>
+                  <p className="text-xs text-muted max-w-xs">Custom batch tariff shared by our coordinators on enquiry.</p>
+                </div>
+              );
+            }
             return (
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
@@ -528,30 +627,33 @@ export function TrekModal({ trek, onClose }) {
                 <div className="flex items-center gap-3">
                   <Tag size={18} className="text-mountain-600" />
                   <div>
-                    <div className="eyebrow text-mountain-600">Listed Trip Price</div>
+                    <div className="eyebrow text-mountain-600">
+                      {p.availabilityStatus === 'coming_soon' ? 'Expected Starting Price (Coming Soon)' : 'Listed Trip Price'}
+                    </div>
                     {p.hasDiscount ? (
                       <div className="mt-1 leading-none flex items-baseline gap-3 flex-wrap">
-                        <span className="serif text-3xl lg:text-4xl text-mountain-600">{formatPaise(p.sellingPaise)}</span>
-                        <span className="serif text-xl text-muted line-through">{formatPaise(p.originalPaise)}</span>
+                        <span className="serif text-3xl lg:text-4xl text-mountain-600">{fmtP(p.sellingPaise)}</span>
+                        <span className="serif text-xl text-muted line-through">{fmtP(p.originalPaise)}</span>
                         <span className="px-2 py-0.5 rounded-full text-[10px] uppercase tracking-widest bg-forest-900 text-white font-sans animate-pulse">
                           Save {p.discountPercent}%
                         </span>
-                        <span className="text-muted text-base font-sans">/ person</span>
+                        <span className="text-muted text-base font-sans">/ {p.priceUnit === 'per_group' ? 'group' : 'person'}</span>
                       </div>
                     ) : (
-                      <div className="serif text-3xl lg:text-4xl mt-1 leading-none">{formatPaise(p.sellingPaise)} <span className="text-muted text-base font-sans">/ person</span></div>
+                      <div className="serif text-3xl lg:text-4xl mt-1 leading-none">{fmtP(p.sellingPaise)} <span className="text-muted text-base font-sans">/ {p.priceUnit === 'per_group' ? 'group' : 'person'}</span></div>
                     )}
                   </div>
                 </div>
                 <div className="text-xs text-muted max-w-xs">
                   {p.additionalChargesPaise > 0 && (
-                    <span className="block font-semibold text-forest-900">Additional charges: {formatPaise(p.additionalChargesPaise)}. </span>
+                    <span className="block font-semibold text-forest-900">Additional charges: {fmtP(p.additionalChargesPaise)}. </span>
                   )}
                   See the itinerary and highlights below for pickup, stay, meals, and permit scope on this trip.
                 </div>
               </motion.div>
             );
           })()}
+          </div>
 
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 lg:gap-6 pb-8 border-b border-line">
             <Stat icon={Clock} label="Duration" value={trek.duration} />
@@ -582,15 +684,31 @@ export function TrekModal({ trek, onClose }) {
                 ))}
               </ul>
 
-              <div className="mt-10 p-5 rounded-card bg-mist-50 border border-line">
+              <div className="mt-10 p-5 rounded-card bg-mist-50 border border-line space-y-3">
                 <div className="eyebrow text-muted">Trip Scope</div>
-                <p className="mt-2 text-sm text-charcoal leading-relaxed">
+                <p className="text-sm text-charcoal leading-relaxed">
                   Exact inclusions (pickup points, stay type, meals, and permit requirements) vary by departure and are confirmed by our coordinators before booking.
                 </p>
+                {Array.isArray(trek.campaignCelebrationNotes) && trek.campaignCelebrationNotes.length > 0 && (
+                  <div className="rounded-lg border border-amber-300/60 bg-amber-50 p-3 text-xs text-amber-950 space-y-1">
+                    <div className="font-bold uppercase tracking-wider text-[10.5px]">New Year 2027 Campaign Note</div>
+                    {trek.campaignCelebrationNotes.map((n) => <p key={n}>{n}</p>)}
+                  </div>
+                )}
+                {/* reviewPendingItems is an internal checklist: unverified stops are never named to visitors. */}
+                {Array.isArray(trek.reviewPendingItems) && trek.reviewPendingItems.length > 0 && (
+                  <div className="rounded-lg border border-sky-300/70 bg-sky-50 p-3 text-xs text-sky-950 space-y-1">
+                    <div className="font-bold uppercase tracking-wider text-[10.5px]">Details being confirmed</div>
+                    <p>
+                      Some details of this trip are still being confirmed by our team. Only what is listed here is part of
+                      the trip, and bookings open once everything is confirmed.
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
 
-            <div className="lg:col-span-7">
+            <div id="trek-sec-itinerary" className="lg:col-span-7 scroll-mt-20">
               <span className="eyebrow text-muted flex items-center gap-2">
                 <Calendar size={12} /> Itinerary
               </span>
@@ -641,17 +759,47 @@ export function TrekModal({ trek, onClose }) {
             <TrekGalleryStrip images={trek.gallery.filter(Boolean)} />
           )}
           {(trek.inclusions || trek.included) && <IncludedRow items={trek.inclusions || trek.included} />}
+          {extras?.length > 0 && (
+            <section className="mt-10 pt-8 border-t border-line" aria-label="Optional extras and add-ons">
+              <span className="eyebrow text-muted">Optional Extras &amp; Add-ons</span>
+              <ul className="mt-4 grid sm:grid-cols-2 gap-3">
+                {extras.map((ex) => (
+                  <li key={ex.id || ex.title} className="glass-card rounded-card px-4 py-3 text-[13.5px]">
+                    <div className="font-bold text-forest-900">{ex.title}</div>
+                    {ex.description && <p className="text-[12.5px] text-muted mt-0.5">{ex.description}</p>}
+                    <div className="mt-1 text-[12px] font-semibold text-mountain-700">{describeTripExtra(ex)}</div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {trek.exclusions?.length > 0 && <KnowBefore title="What's Excluded" items={trek.exclusions} />}
           {trek.pickupPoints && <PickupPoints points={trek.pickupPoints} />}
-          {trek.thingsToCarry && <ThingsToCarry items={trek.thingsToCarry} />}
-          {(trek.importantInfo || trek.knowBeforeYouGo) && <KnowBefore title="Know Before You Go" items={trek.importantInfo || trek.knowBeforeYouGo} />}
+          <div id="trek-sec-carry" className="scroll-mt-20">
+            {trek.thingsToCarry && <ThingsToCarry items={trek.thingsToCarry} />}
+          </div>
+          <div id="trek-sec-requirements" className="scroll-mt-20">
+            {(trek.importantInfo || trek.knowBeforeYouGo) ? (
+              <KnowBefore title="Requirements & Know Before You Go" items={trek.importantInfo || trek.knowBeforeYouGo} />
+            ) : (
+              <section className="mt-12 pt-10 border-t border-line">
+                <span className="eyebrow text-muted">Requirements</span>
+                <p className="mt-3 text-[14.5px] text-charcoal leading-relaxed">
+                  Carry a valid original Government photo ID, sturdy broken-in trekking shoes, 2–3L water, and a reusable lunchbox where forest plastic restrictions apply. Difficulty grade: <strong>{trek.difficulty}</strong>.
+                </p>
+              </section>
+            )}
+          </div>
           {trek.faqs && <FaqList faqs={trek.faqs} />}
           {trek.policies && <Policies data={trek.policies} />}
 
           <TrekReviews trekId={trek.id} trekName={trek.name} />
           <GroupPicturesGallery trekId={trek.id} trekNames={{ [trek.id]: trek.name }} title={`Group pictures · ${trek.name}`} />
-          <NearbyExplore trekId={trek.id} />
-          <TrekGuidelines trekId={trek.id} trekName={trek.name} />
+          {/* Trip-specific opt-out (catalogue flag); every other trip keeps Explore Nearby. */}
+          {trek.hideExploreNearby !== true && <NearbyExplore trekId={trek.id} />}
+          <div id="trek-sec-dos-donts" className="scroll-mt-20">
+            <TrekGuidelines trekId={trek.id} trekName={trek.name} />
+          </div>
 
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -664,17 +812,43 @@ export function TrekModal({ trek, onClose }) {
               <div className="serif text-2xl mt-1 text-forest-900">Reserve your slot</div>
             </div>
             <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => openBooking({
-                  id: trek.id,
-                  name: trek.name,
-                  price: (trek.offerPrice != null && trek.offerPrice < trek.price) ? trek.offerPrice : trek.price
-                })}
-                className="btn btn-primary btn-lg"
-              >
-                Book Now <span className="arrow">→</span>
-              </button>
+              {(() => {
+                const p = trek.pricing || computeDisplayPricing({ priceInr: trek.price, offerPriceInr: trek.offerPrice, pricingTier: trek.pricingTier, trekRow: trek });
+                const bookingOpen = p.bookingAllowed !== false && trek.isOpen !== false;
+                const ctaText = p.availabilityStatus === 'closed'
+                  ? 'Bookings Closed'
+                  : p.availabilityStatus === 'coming_soon'
+                    ? 'Opening Soon'
+                    : 'Book Now';
+                return bookingOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => openBooking({
+                      id: trek.id,
+                      slug: trek.slug || trek.id,
+                      name: trek.name,
+                      priceInr: (trek.offerPrice != null && trek.offerPrice < trek.price) ? trek.offerPrice : trek.price,
+                      originalPriceInr: trek.price,
+                      supportsTransportVariants: Boolean(trek.supportsTransportVariants),
+                      prefilledCoupon: trek.campaignCode || '',
+                      availabilityStatus: p.availabilityStatus,
+                      bookingAllowed: true
+                    })}
+                    className="btn btn-primary btn-lg"
+                  >
+                    Book Now <span className="arrow">→</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    className="btn btn-secondary btn-lg opacity-60 cursor-not-allowed"
+                    title={ctaText}
+                  >
+                    {ctaText}
+                  </button>
+                );
+              })()}
               <a
                 href={phoneHref || "/contact"}
                 className="btn btn-secondary btn-lg"

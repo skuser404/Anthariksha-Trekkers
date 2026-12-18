@@ -24,7 +24,7 @@
  * local staging builds use the static catalogue only. Nothing here prints URLs or keys.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import {
   SITE_ORIGIN,
   INDEXABLE_STATIC_PATHS,
@@ -55,7 +55,8 @@ const STATE_DATA = {
 };
 
 const DB_QUERIES = {
-  treks: 'treks?select=id,slug,is_active,publication_status,updated_at&limit=1000',
+  // select=* so a database without the step-43 columns (availability_status) still answers.
+  treks: 'treks?select=*&limit=1000',
   destinations: 'destinations?select=id,slug,state_code,publication_status,place_type,updated_at&limit=5000',
   itineraries: 'itineraries?select=id,slug,state_code,publication_status,updated_at&limit=5000'
 };
@@ -82,13 +83,39 @@ async function fetchTable(name, { supabaseUrl, anonKey, fetchImpl, timeoutMs }) 
   }
 }
 
+/**
+ * Ids of trips an admin unpublished or switched off (step 50 `get_hidden_trek_ids`).
+ * Visitors cannot read those rows, so without this list the static copy of an
+ * unpublished trip would still be listed. Missing function (before step 50) → null.
+ */
+async function fetchHiddenTrekIds({ supabaseUrl, anonKey, fetchImpl, timeoutMs }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(`${supabaseUrl.replace(/\/+$/, '')}/rest/v1/rpc/get_hidden_trek_ids`, {
+      headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}`, Accept: 'application/json' },
+      signal: controller.signal
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new SitemapSourceError(`hidden trips: HTTP ${res.status}`);
+    const ids = await res.json();
+    return Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : null;
+  } catch (err) {
+    if (err instanceof SitemapSourceError) throw err;
+    throw new SitemapSourceError(`hidden trips: ${err?.name === 'AbortError' ? 'timeout' : 'network error'}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function readDatabase(options) {
-  const [treks, destinations, itineraries] = await Promise.all([
+  const [treks, destinations, itineraries, hiddenTrekIds] = await Promise.all([
     fetchTable('treks', options),
     fetchTable('destinations', options),
-    fetchTable('itineraries', options)
+    fetchTable('itineraries', options),
+    fetchHiddenTrekIds(options)
   ]);
-  return { treks, destinations, itineraries };
+  return { treks, destinations, itineraries, hiddenTrekIds };
 }
 
 const isPublished = (row) => !row.publication_status || row.publication_status === 'published';
@@ -141,7 +168,7 @@ export async function collectSitemapEntries({
   const entries = [];
   const seen = new Set();
   const skipped = [];
-  const counts = { pages: 0, treks: 0, explorerPlaces: 0, stateGuides: 0, stateDestinations: 0, stateItineraries: 0, excludedTreks: 0 };
+  const counts = { pages: 0, treks: 0, explorerPlaces: 0, stateGuides: 0, stateDestinations: 0, stateItineraries: 0, excludedTreks: 0, comingSoonTreks: 0 };
 
   const add = (path, lastmod, bucket) => {
     const seo = routeSeo(path);
@@ -165,11 +192,17 @@ export async function collectSitemapEntries({
 
   // Treks: the committed app renders the static catalogue with database overrides.
   const trekRows = new Map((db?.treks || []).map((r) => [r.id, r]));
+  const hiddenTrekIds = new Set(db?.hiddenTrekIds || []);
   const listedTrekIds = [];
   for (const trek of TREKS) {
     const row = trekRows.get(trek.id);
-    if (row && (row.is_active === false || !isPublished(row))) {
+    if (hiddenTrekIds.has(trek.id) || (row && (row.is_active === false || !isPublished(row)))) {
       counts.excludedTreks += 1;
+      continue;
+    }
+    // Coming Soon trips have no price, dates or bookable itinerary yet: not listed until they open.
+    if (row && row.availability_status === 'coming_soon') {
+      counts.comingSoonTreks += 1;
       continue;
     }
     if (trek.publicationStatus && trek.publicationStatus !== 'published') {
@@ -238,9 +271,40 @@ export function renderSitemapXml(entries) {
   return lines.join('\n');
 }
 
-export async function writeSitemap(filePath, options) {
+// The sitemap protocol allows 50,000 URLs (and 50 MB) per file. Above this margin the URLs are split
+// into sitemap-1.xml, sitemap-2.xml … and sitemap.xml becomes a sitemap index, so robots.txt and the
+// address submitted in Search Console stay the same.
+export const SITEMAP_MAX_URLS = 45000;
+
+export function renderSitemapIndexXml(fileUrls, lastmod = null) {
+  const lines = ['<?xml version="1.0" encoding="UTF-8"?>', `<sitemapindex xmlns="${SITEMAP_NAMESPACE}">`];
+  for (const loc of fileUrls) {
+    lines.push(
+      lastmod
+        ? `  <sitemap><loc>${xmlEscape(loc)}</loc><lastmod>${xmlEscape(lastmod)}</lastmod></sitemap>`
+        : `  <sitemap><loc>${xmlEscape(loc)}</loc></sitemap>`
+    );
+  }
+  lines.push('</sitemapindex>', '');
+  return lines.join('\n');
+}
+
+export function splitSitemap(entries, maxUrls = SITEMAP_MAX_URLS) {
+  if (entries.length <= maxUrls) return null;
+  const parts = [];
+  for (let i = 0; i < entries.length; i += maxUrls) parts.push(entries.slice(i, i + maxUrls));
+  return parts.map((part, i) => ({ name: `sitemap-${i + 1}.xml`, url: absoluteUrl(`/sitemap-${i + 1}.xml`), entries: part }));
+}
+
+export async function writeSitemap(filePath, options, { maxUrls = SITEMAP_MAX_URLS } = {}) {
   const result = await collectSitemapEntries(options);
   await mkdir(dirname(filePath), { recursive: true });
-  await writeFile(filePath, renderSitemapXml(result.entries), 'utf8');
-  return result;
+  const parts = splitSitemap(result.entries, maxUrls);
+  if (!parts) {
+    await writeFile(filePath, renderSitemapXml(result.entries), 'utf8');
+    return { ...result, files: [basename(filePath)], index: false };
+  }
+  for (const part of parts) await writeFile(join(dirname(filePath), part.name), renderSitemapXml(part.entries), 'utf8');
+  await writeFile(filePath, renderSitemapIndexXml(parts.map((p) => p.url)), 'utf8');
+  return { ...result, files: [basename(filePath), ...parts.map((p) => p.name)], index: true };
 }

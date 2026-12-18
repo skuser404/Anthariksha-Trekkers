@@ -7,6 +7,7 @@ import { generateBookingPdfDocument, triggerPdfDownload } from '../../lib/pdfDoc
 import { uploadPrivateBookingPdf } from '../../lib/bookingService.js';
 import { queueGoogleSheetSyncPrep } from '../../lib/integrations.js';
 import { toast } from '../editors/_shared.jsx';
+import { CUSTOM_TRIP, catalogueForTickets, ticketTrip, newRequestId, explainTicketError } from '../../lib/ticketPayload.js';
 
 const emptyTicket = {
   enquiry_id: '',
@@ -43,26 +44,34 @@ export default function TicketCreationForm({
   onCreated,
   onClearEnquiry,
 }) {
-  const catalogList = useMemo(() => {
-    const map = new Map();
-    for (const t of TREKS) map.set(t.id, { id: t.id, name: t.name, priceInr: t.priceInr });
-    for (const dbT of treks || []) {
-      map.set(dbT.id, { id: dbT.id, name: dbT.name || dbT.id, priceInr: dbT.price_inr ?? map.get(dbT.id)?.priceInr ?? null });
-    }
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [treks]);
+  // bookings.trek_id references treks(id): offer database trips when they loaded (CD-01).
+  const catalogList = useMemo(() => catalogueForTickets(TREKS, treks).list, [treks]);
 
   const [form, setForm] = useState(emptyTicket);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [lastResult, setLastResult] = useState(null);
   const [sendEmailNow, setSendEmailNow] = useState(true);
+  // One request id per ticket, kept across retries so a resend after a lost response returns the
+  // same booking instead of creating a second one. Renewed after success or a new enquiry.
+  const [requestId, setRequestId] = useState(() => newRequestId());
+
+  // Keep the selected trip in step with the list shown (the default comes from the bundled list).
+  useEffect(() => {
+    if (!catalogList.length) return;
+    setForm((p) => (p.trek_id === CUSTOM_TRIP || catalogList.some((t) => t.id === p.trek_id)
+      ? p
+      : { ...p, trek_id: catalogList[0].id, trek_name: catalogList[0].name }));
+  }, [catalogList]);
 
   useEffect(() => {
     if (!preselectedEnquiry) return;
+    setRequestId(newRequestId());
     const matchedTrek = catalogList.find(
       (t) => t.id === preselectedEnquiry.trek_id || t.name.toLowerCase() === String(preselectedEnquiry.trek_name || '').toLowerCase()
     );
+    // An enquiry with no catalogue trip is a custom trip: keep its trip name.
+    const customTrip = !matchedTrek && !preselectedEnquiry.trek_id;
     const estTotal =
       matchedTrek?.priceInr && preselectedEnquiry.traveller_count
         ? String(Number(matchedTrek.priceInr) * Number(preselectedEnquiry.traveller_count))
@@ -75,8 +84,8 @@ export default function TicketCreationForm({
       customer_name: preselectedEnquiry.customer_name || '',
       customer_email: preselectedEnquiry.customer_email || '',
       customer_phone: preselectedEnquiry.contact_phone || '',
-      trek_id: matchedTrek?.id || preselectedEnquiry.trek_id || '',
-      trek_name: matchedTrek?.name || preselectedEnquiry.trek_name || '',
+      trek_id: customTrip ? CUSTOM_TRIP : matchedTrek?.id || preselectedEnquiry.trek_id || '',
+      trek_name: customTrip ? preselectedEnquiry.trek_name || '' : matchedTrek?.name || preselectedEnquiry.trek_name || '',
       trek_date: preselectedEnquiry.departure_date ? String(preselectedEnquiry.departure_date).slice(0, 10) : '',
       traveller_count: Number(preselectedEnquiry.traveller_count || 1),
       pickup_point: preselectedEnquiry.pickup_location || '',
@@ -113,6 +122,10 @@ export default function TicketCreationForm({
   }
 
   function selectTrek(trekId) {
+    if (trekId === CUSTOM_TRIP) {
+      setForm((p) => ({ ...p, trek_id: CUSTOM_TRIP, trek_name: '' }));
+      return;
+    }
     const found = catalogList.find((t) => t.id === trekId);
     setForm((p) => ({
       ...p,
@@ -136,7 +149,8 @@ export default function TicketCreationForm({
     if (form.customer_name.trim().length < 2) return setError('Customer name is required.');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.customer_email.trim())) return setError('Valid customer email is required.');
     if (!form.customer_phone.trim()) return setError('Customer contact phone is required.');
-    if (!form.trek_name.trim()) return setError('Select a trek or package.');
+    const trip = ticketTrip(form, catalogList);
+    if (trip.error) return setError(trip.error);
     if (!form.trek_date) return setError('Departure date is required.');
     if (form.return_date && form.return_date < form.trek_date) return setError('Return date cannot precede departure date.');
     if ([totalBasePaise, advancePaise, additionalPaise].some((n) => !Number.isFinite(n) || n < 0)) {
@@ -152,8 +166,7 @@ export default function TicketCreationForm({
 
     setBusy(true);
     try {
-      const idempotencyKey =
-        typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `tk-${Date.now()}`;
+      const idempotencyKey = requestId;
 
       const payload = {
         source_enquiry_id: form.enquiry_id || null,
@@ -161,8 +174,8 @@ export default function TicketCreationForm({
         customer_name: form.customer_name.trim(),
         customer_email: form.customer_email.trim().toLowerCase(),
         contact_phone: form.customer_phone.trim(),
-        trek_id: form.trek_id || null,
-        trek_name: form.trek_name.trim(),
+        trek_id: trip.trek_id,
+        trek_name: trip.trek_name,
         departure_date: form.trek_date,
         return_date: form.return_date || null,
         party_size: Number(form.traveller_count || 1),
@@ -185,7 +198,7 @@ export default function TicketCreationForm({
       };
 
       const { data, error: rpcErr } = await supabase.rpc('admin_create_ticket', { p_payload: payload });
-      if (rpcErr) throw new Error(rpcErr.message);
+      if (rpcErr) throw new Error(explainTicketError(rpcErr, { custom: trip.custom }));
       if (!data?.ok) throw new Error(data?.error || 'Could not create ticket.');
 
       // Generate authoritative PDF matching payment state
@@ -272,6 +285,7 @@ export default function TicketCreationForm({
       setLastResult({ ...data, pdfResult });
       toast(`Ticket ${data.booking_code} & Bill ${data.invoice_number} created`);
       setForm(emptyTicket);
+      setRequestId(newRequestId());
       onClearEnquiry?.();
       onCreated?.(data);
     } catch (err) {
@@ -360,8 +374,16 @@ export default function TicketCreationForm({
                     {t.name} {t.priceInr ? `(₹${t.priceInr})` : ''}
                   </option>
                 ))}
+                <option value={CUSTOM_TRIP}>Custom trip (not in the catalogue)…</option>
               </select>
             </div>
+            {form.trek_id === CUSTOM_TRIP && (
+              <GridInput
+                label="Custom trip name * (3–160 characters)"
+                value={form.trek_name}
+                onChange={(v) => setForm({ ...form, trek_name: v })}
+              />
+            )}
             <div className="grid grid-cols-2 gap-2">
               <GridInput label="Departure Date *" type="date" value={form.trek_date} onChange={(v) => setForm({ ...form, trek_date: v })} />
               <GridInput label="Return Date" type="date" value={form.return_date} onChange={(v) => setForm({ ...form, return_date: v })} />

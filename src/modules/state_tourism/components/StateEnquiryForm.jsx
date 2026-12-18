@@ -3,11 +3,14 @@ import { CheckCircle2, Info, Send, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getStateConfig, submitStateEnquiry } from '../../../lib/stateTourism.js';
 import { queuePlannerPrefill } from '../../../lib/plannerHandoff.js';
+import { useCatalogueStates, stateSettingFor, STATE_UNAVAILABLE_LABEL } from '../../../lib/catalogueStates.js';
 
 /**
  * Custom State Tourism trip enquiry widget (`stateCode`: 'TN' | 'KL' | ...).
  * Reuses `public.planning_requests` via `submitStateEnquiry`.
  * Explicitly discloses that fixed Anthariksha prices are Coming Soon.
+ * When the admin marks the state unavailable (step 50), the form is replaced by a
+ * "Currently Unavailable" notice: no enquiry or planning action is offered.
  */
 export default function StateEnquiryForm({
   stateCode = 'TN',
@@ -33,6 +36,8 @@ export default function StateEnquiryForm({
   });
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState(null);
+  const stateSettings = useCatalogueStates();
+  const stateSetting = stateSettingFor(stateSettings, cfg.name);
 
   useEffect(() => {
     setForm((prev) => ({ ...prev, destination: resolvedDest }));
@@ -77,6 +82,23 @@ export default function StateEnquiryForm({
       budget: 'Quote on enquiry (Price Coming Soon)',
       special_request: form.special_request || `Interested in ${form.destination || resolvedDest}`
     });
+  }
+
+  if (stateSetting?.visibility === 'unavailable') {
+    return (
+      <div className="surface-card p-6 sm:p-8" data-state-unavailable="true">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-sand-100 px-3 py-1.5 text-[12px] font-bold text-[#6B4E12]">
+          <Info size={13} aria-hidden />
+          {STATE_UNAVAILABLE_LABEL}
+        </span>
+        <h3 className="serif mt-3 text-[24px] sm:text-[28px] font-medium text-forest-900">
+          {cfg.name} trips are currently unavailable
+        </h3>
+        <p className="mt-2.5 text-[14.5px] leading-relaxed text-muted">
+          {stateSetting.unavailable_message || 'We are not taking enquiries for this state right now. Please check back later.'}
+        </p>
+      </div>
+    );
   }
 
   return (

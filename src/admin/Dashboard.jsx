@@ -5,7 +5,8 @@ import {
   Camera, ChevronLeft, LogOut, ClipboardList, Activity, ShieldAlert,
   Layers, Sparkles, Mail, ShieldCheck, LayoutDashboard, Palette,
   GitPullRequest, Cloud, Database, HardDrive, Users, Ticket,
-  TrendingUp, Lock, KeyRound, Search, Menu, X, Globe, Star, UsersRound
+  TrendingUp, Lock, KeyRound, Search, Menu, X, Globe, Star, UsersRound, Compass,
+  MapPin, Flag, BedDouble, PackagePlus, ListChecks, BarChart3, MessageCircle
 } from 'lucide-react';
 import { supabase } from '../lib/supabase.js';
 import { ToastHost } from './editors/_shared.jsx';
@@ -13,6 +14,7 @@ import { AdminControlProvider, useAdminControl } from './adminSessionContext.jsx
 
 import PriceEditor from './editors/PriceEditor.jsx';
 import ItineraryEditor from './editors/ItineraryEditor.jsx';
+import TrekManagementView from './modules/TrekManagementView.jsx';
 import ImageManager from './editors/ImageManager.jsx';
 import GalleryManager from './editors/GalleryManager.jsx';
 import SocialLinksEditor from './editors/SocialLinksEditor.jsx';
@@ -42,6 +44,15 @@ import GroupUpdatesView from './modules/GroupUpdatesView.jsx';
 import EmailConfigurationView from './modules/EmailConfigurationView.jsx';
 import TrekLeadManagementView from './modules/TrekLeadManagementView.jsx';
 import CollectionMonitoringView from './modules/CollectionMonitoringView.jsx';
+import CouponManagerView from './modules/CouponManagerView.jsx';
+import StateManagerView from './modules/StateManagerView.jsx';
+import CampaignManagerView from './modules/CampaignManagerView.jsx';
+import HomestayManagerView from './modules/HomestayManagerView.jsx';
+import TrekExtrasView from './modules/TrekExtrasView.jsx';
+import TripStatusView from './modules/TripStatusView.jsx';
+import CatalogueImportView from './modules/CatalogueImportView.jsx';
+import WhatsAppCommunicationView from './modules/WhatsAppCommunicationView.jsx';
+import OperationsReportsView from './modules/OperationsReportsView.jsx';
 
 let adminStatsSeq = 0;
 
@@ -70,8 +81,15 @@ const NAV_GROUPS = [
   {
     group: 'Trek & Travel Catalog',
     items: [
-      { id: 'prices',        cap: 'pricing',      icon: Tag,             title: 'Trip Price Editor',      desc: 'Update per-trek pricing + open/closed status.',       accent: 'from-emerald-400/30 to-emerald-400/5' },
-      { id: 'itinerary',     cap: 'itineraries',  icon: Calendar,        title: 'Itinerary Editor',       desc: 'Edit day-by-day plans + highlights per trek.',        accent: 'from-ember/30 to-ember/5' },
+      { id: 'treks',         cap: 'treks',        icon: Compass,         title: 'Trek Management',        desc: 'All public treks, circuits, international & stays.', accent: 'from-moss/30 to-moss/5' },
+      { id: 'trip_status',   cap: 'treks',        icon: ListChecks,      title: 'Trip Status',            desc: 'Draft, review, publish, booking open, Coming Soon.',   accent: 'from-moss/30 to-moss/5' },
+      { id: 'catalogue_import', cap: 'treks',     icon: Database,        title: 'Research Bulk Import',   desc: 'Validate CSV/XLSX research, import drafts & rollback.',accent: 'from-sky-400/30 to-sky-400/5' },
+      { id: 'prices',        cap: 'pricing',      icon: Tag,             title: 'Trip Price Editor',      desc: 'Available, Closed & Coming Soon tariffs + history.',  accent: 'from-emerald-400/30 to-emerald-400/5' },
+      { id: 'itinerary',     cap: 'itineraries',  icon: Calendar,        title: 'Itinerary Editor',       desc: 'Edit all public trips, day plans, safety & permits.', accent: 'from-ember/30 to-ember/5' },
+      { id: 'trek_extras',   cap: 'trek_extras',  icon: PackagePlus,     title: 'Trip Extras',            desc: 'Optional add-ons: included or charged separately.',   accent: 'from-amber-400/30 to-amber-400/5' },
+      { id: 'states',        cap: 'states',       icon: MapPin,          title: 'States & Regions',       desc: 'Enable, hide or mark states Currently Unavailable.',  accent: 'from-teal-400/30 to-teal-400/5' },
+      { id: 'campaigns',     cap: 'campaigns',    icon: Flag,            title: 'Seasonal Campaigns',     desc: 'Offers, banners, dates, promo prices & coupons.',     accent: 'from-fuchsia-400/30 to-fuchsia-400/5' },
+      { id: 'homestays',     cap: 'homestays',    icon: BedDouble,       title: 'Homestays',              desc: 'Homestay listings, prices, photos & availability.',   accent: 'from-moss/30 to-moss/5' },
       { id: 'images',        cap: 'media',        icon: ImageIcon,       title: 'Trek Image Manager',     desc: 'Swap card / hero photos via Drive or URLs.',          accent: 'from-amber-400/30 to-amber-400/5' },
       { id: 'categories',    cap: 'cms',          icon: Layers,          title: 'Search Categories',      desc: 'Tabs in the homepage search widget.',                 accent: 'from-teal-400/30 to-teal-400/5' },
       { id: 'guidelines',    cap: 'cms',          icon: ShieldAlert,     title: 'Trek Guidelines',        desc: "General + per-trek Do's & Don'ts, lunchbox rule.",    accent: 'from-emerald-400/30 to-emerald-400/5' },
@@ -82,9 +100,11 @@ const NAV_GROUPS = [
     group: 'Business & Finance',
     items: [
       { id: 'ticketing',     cap: 'bookings',     icon: Ticket,          title: 'Ticket & Booking Management', desc: 'Enquiries, manual tickets, payments, PDFs, completions & refunds.', accent: 'from-ember/30 to-ember/5' },
+      { id: 'whatsapp_comms',cap: 'bookings',     icon: MessageCircle,   title: 'WhatsApp & Comms Hub',        desc: 'Central WhatsApp config, 32 safe templates & channel log.', accent: 'from-emerald-400/30 to-emerald-400/5' },
       { id: 'group_updates', cap: 'bookings',     icon: Mail,            title: 'Group Updates & Comms',       desc: 'Excel/CSV import, 12 templates, WhatsApp group invites & batch mail.', accent: 'from-emerald-400/30 to-emerald-400/5' },
       { id: 'trek_leads',    cap: 'bookings',     icon: UsersRound,      title: 'Trek Leads, Pickups & Buses', desc: 'Multi-lead access, pickup points, bus capacity & passenger rosters.', accent: 'from-sky-400/30 to-sky-400/5' },
       { id: 'collections',   cap: 'finance',      icon: TrendingUp,      title: 'Collection Monitoring',       desc: 'Verify Cash/UPI lead collections, reconciliation & exports.', accent: 'from-amber-400/30 to-amber-400/5' },
+      { id: 'ops_reports',   cap: 'finance',      icon: BarChart3,       title: 'Operations Reports & CSV',    desc: 'Revenue, outstanding, departures, coupons, refunds & CSV export.', accent: 'from-sky-400/30 to-sky-400/5' },
       { id: 'bookings',      cap: 'bookings',     icon: ClipboardList,   title: 'Bookings & Enquiries',   desc: 'Track customer bookings & statuses.',                 accent: 'from-violet-400/30 to-violet-400/5' },
       { id: 'planning',      cap: 'planning',     icon: Sparkles,        title: 'Planning Requests',      desc: 'Custom trip requests from search & planners.',        accent: 'from-ember/30 to-ember/5' },
       { id: 'customers',     cap: 'customers',    icon: Users,           title: 'Customers',              desc: 'Registered accounts & profile statuses.',             accent: 'from-sky-400/30 to-sky-400/5' },
@@ -125,6 +145,7 @@ const VIEWS = {
   media_library: MediaLibraryView,
   revisions:     RevisionsAndApprovalsView,
   itinerary:     ItineraryEditor,
+  treks:         TrekManagementView,
   images:        ImageManager,
   social:        SocialLinksEditor,
   prices:        PriceEditor,
@@ -136,15 +157,23 @@ const VIEWS = {
   guidelines:    TrekGuidelinesEditor,
   bookings:      BookingsView,
   ticketing:     TicketBookingManagementView,
+  whatsapp_comms:WhatsAppCommunicationView,
   group_updates: GroupUpdatesView,
   trek_leads:    TrekLeadManagementView,
   collections:   CollectionMonitoringView,
+  ops_reports:   OperationsReportsView,
   planning:      PlanningRequestsView,
   categories:    CategoryManager,
   messages:      MessagesView,
   privacy:       PrivacyComplianceView,
   customers:     () => <BusinessFinanceView initialTab="customers" />,
-  coupons:       () => <BusinessFinanceView initialTab="coupons" />,
+  coupons:       CouponManagerView,
+  states:        StateManagerView,
+  campaigns:     CampaignManagerView,
+  homestays:     HomestayManagerView,
+  trek_extras:      TrekExtrasView,
+  trip_status:      TripStatusView,
+  catalogue_import: CatalogueImportView,
   finance:       () => <BusinessFinanceView initialTab="finance" />,
   security:      () => <SecurityOperationsView initialTab="soc" />,
   roles:         () => <SecurityOperationsView initialTab="roles" />,
@@ -364,7 +393,9 @@ function LiveStatsRow() {
     treks: { count: null, active: null },
     bookings: { count: null, recent: null },
     gallery: null,
-    announcements: null
+    announcements: null,
+    summary: null,
+    recentAudit: []
   });
 
   async function load() {
@@ -372,20 +403,26 @@ function LiveStatsRow() {
       treksAll, treksLive,
       bookingsAll, bookingsToday,
       galleryActive,
-      annActive
+      annActive,
+      summaryRpc,
+      auditRes
     ] = await Promise.all([
       supabase.from('treks').select('id', { count: 'exact', head: true }),
       supabase.from('treks').select('id', { count: 'exact', head: true }).eq('is_active', true),
       supabase.from('bookings').select('id', { count: 'exact', head: true }),
       supabase.from('bookings').select('id', { count: 'exact', head: true }).gte('created_at', new Date(Date.now() - 86400000).toISOString()),
       supabase.from('gallery_images').select('id', { count: 'exact', head: true }).eq('is_active', true),
-      supabase.from('announcements').select('id', { count: 'exact', head: true }).eq('is_active', true)
+      supabase.from('announcements').select('id', { count: 'exact', head: true }).eq('is_active', true),
+      supabase.rpc('admin_dashboard_summary').then((r) => r, () => ({ data: null, error: true })),
+      supabase.from('audit_log').select('id, action, table_name, created_at').order('created_at', { ascending: false }).limit(5).then((r) => r, () => ({ data: [] }))
     ]);
     setStats({
       treks: { count: treksAll.count, active: treksLive.count },
       bookings: { count: bookingsAll.count, recent: bookingsToday.count },
       gallery: galleryActive.count,
-      announcements: annActive.count
+      announcements: annActive.count,
+      summary: summaryRpc && !summaryRpc.error ? summaryRpc.data : null,
+      recentAudit: Array.isArray(auditRes?.data) ? auditRes.data : []
     });
   }
 
@@ -403,37 +440,82 @@ function LiveStatsRow() {
     };
   }, []);
 
+  const s = stats.summary;
+  const formatRs = (paise) => (paise == null ? '—' : `₹${Math.round(Number(paise) / 100).toLocaleString('en-IN')}`);
+  const alertsCount = s ? Number(s.cancellations?.requested || 0) + Number(s.refunds?.open_count || 0) : null;
+
   const items = [
-    { label: 'Active Treks',        value: stats.treks.active, total: stats.treks.count, icon: Activity, tint: 'text-moss' },
-    { label: 'Recent Bookings',     value: stats.bookings.recent, total: stats.bookings.count, icon: ClipboardList, tint: 'text-ember', subLabel: 'last 24h' },
-    { label: 'Live Gallery Photos', value: stats.gallery, icon: Camera, tint: 'text-amber-300' },
-    { label: 'Announcements Live',  value: stats.announcements, icon: Megaphone, tint: 'text-rose-300' }
+    {
+      label: 'Enquiries (New / Confirmed)',
+      value: s ? s.enquiries?.total : stats.bookings.recent,
+      total: s ? s.enquiries?.confirmed : stats.bookings.count,
+      icon: ClipboardList,
+      tint: 'text-ember',
+      subLabel: s ? `${s.enquiries?.pending ?? 0} pending review` : 'last 24h fallback'
+    },
+    {
+      label: 'Confirmed Bookings',
+      value: s ? s.bookings?.confirmed : stats.bookings.count,
+      total: s ? s.bookings?.total : null,
+      icon: Ticket,
+      tint: 'text-moss',
+      subLabel: s ? `${s.bookings?.cancelled ?? 0} cancelled · ${s.departures_next_30_days ?? 0} departures (30d)` : 'all bookings'
+    },
+    {
+      label: 'Verified Collections / Due',
+      value: s ? formatRs(s.payments_received?.verified_paise) : 'Step 62',
+      total: null,
+      icon: TrendingUp,
+      tint: 'text-emerald-300',
+      subLabel: s ? `Due: ${formatRs(s.receivables?.outstanding_paise)} · Coupons: ${s.coupons?.redemptions ?? 0}` : 'Pending Step 62 RPC'
+    },
+    {
+      label: 'Active Treks & Alerts',
+      value: stats.treks.active,
+      total: stats.treks.count,
+      icon: Activity,
+      tint: alertsCount ? 'text-amber-300' : 'text-moss',
+      subLabel: s ? `${alertsCount} alert(s) · ${stats.announcements ?? 0} banners` : `${stats.gallery ?? 0} photos · ${stats.announcements ?? 0} banners`
+    }
   ];
 
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
-      {items.map((it, i) => {
-        const Icon = it.icon;
-        return (
-          <motion.div
-            key={it.label}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: i * 0.04 }}
-            className="rounded-2xl bg-white/[0.03] backdrop-blur-sm border border-cream/10 p-5"
-          >
-            <div className="flex items-center justify-between">
-              <span className="eyebrow text-cream/55">{it.label}</span>
-              <Icon size={14} className={it.tint} />
-            </div>
-            <div className="mt-3 serif text-3xl text-cream leading-none">
-              {it.value == null ? <span className="text-cream/30">—</span> : it.value}
-              {it.total != null && <span className="ml-2 text-base text-cream/30">/ {it.total}</span>}
-            </div>
-            {it.subLabel && <div className="mt-1 text-[11px] text-cream/40">{it.subLabel}</div>}
-          </motion.div>
-        );
-      })}
+    <div className="mb-10 space-y-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {items.map((it, i) => {
+          const Icon = it.icon;
+          return (
+            <motion.div
+              key={it.label}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, delay: i * 0.04 }}
+              className="rounded-2xl bg-white/[0.03] backdrop-blur-sm border border-cream/10 p-5"
+            >
+              <div className="flex items-center justify-between">
+                <span className="eyebrow text-cream/55">{it.label}</span>
+                <Icon size={14} className={it.tint} />
+              </div>
+              <div className="mt-3 serif text-2xl sm:text-3xl text-cream leading-none">
+                {it.value == null ? <span className="text-cream/30">—</span> : it.value}
+                {it.total != null && <span className="ml-2 text-base text-cream/30">/ {it.total}</span>}
+              </div>
+              {it.subLabel && <div className="mt-1.5 text-[11px] text-cream/45">{it.subLabel}</div>}
+            </motion.div>
+          );
+        })}
+      </div>
+
+      {stats.recentAudit.length > 0 && (
+        <div className="rounded-2xl bg-white/[0.02] border border-cream/10 px-4 py-3 flex flex-wrap items-center gap-3 text-[11.5px] text-cream/65">
+          <span className="uppercase tracking-[0.16em] text-cream/45 font-semibold">Recent Activity</span>
+          {stats.recentAudit.slice(0, 4).map((ev) => (
+            <span key={ev.id} className="px-2.5 py-1 rounded-full bg-white/[0.04] border border-cream/10">
+              {ev.action} {ev.table_name ? `(${ev.table_name})` : ''}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -23,7 +23,15 @@ function fmtDate(iso) {
  *
  * Props: trekId (fixed trek) | treks (filter options [{ id, title }]); variant 'section' | 'page'
  */
-export default function GroupPicturesGallery({ trekId = null, treks = null, trekNames = {}, variant = 'section', title = 'Group pictures' }) {
+export default function GroupPicturesGallery({
+  trekId = null,
+  treks = null,
+  trekNames = {},
+  variant = 'section',
+  title = 'Group pictures',
+  featuredOnly = false,
+  groupByBatch = null
+}) {
   const [filter, setFilter] = useState(trekId || '');
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -73,20 +81,49 @@ export default function GroupPicturesGallery({ trekId = null, treks = null, trek
     load();
   }, [load]);
 
+  const visibleItems = useMemo(() => {
+    if (!featuredOnly) return items;
+    const featured = items.filter((p) => Boolean(p.is_featured));
+    return featured.length ? featured : items;
+  }, [items, featuredOnly]);
+
+  const useGroupedLayout = groupByBatch ?? variant === 'page';
+
+  const groupedBatches = useMemo(() => {
+    if (!useGroupedLayout) return [];
+    const buckets = new Map();
+    visibleItems.forEach((p, flatIdx) => {
+      const tName = trekNames[p.trek_id] || p.trek_name || p.trek_id || 'Trek Batch';
+      const batchRef = p.batch_code || p.batch_label || (p.batch_id ? `Batch ${String(p.batch_id).slice(0, 6).toUpperCase()}` : null);
+      const dateStr = fmtDate(p.trek_date);
+      const groupKey = `${p.trek_id}|${batchRef || dateStr || 'general'}`;
+      if (!buckets.has(groupKey)) {
+        buckets.set(groupKey, {
+          key: groupKey,
+          heading: batchRef ? `${tName} — Batch ${batchRef}` : tName,
+          dateLabel: dateStr,
+          items: [],
+        });
+      }
+      buckets.get(groupKey).items.push({ ...p, _flatIndex: flatIdx });
+    });
+    return Array.from(buckets.values());
+  }, [useGroupedLayout, visibleItems, trekNames]);
+
   const viewerItems = useMemo(
-    () => items.map((p) => ({
+    () => visibleItems.map((p) => ({
       src: p.signedUrl,
       alt: p.caption || `Group picture${trekNames[p.trek_id] ? ` — ${trekNames[p.trek_id]}` : ''}`,
       caption: p.caption || trekNames[p.trek_id] || 'Group picture',
       description: p.description,
-      meta: [trekNames[p.trek_id], fmtDate(p.trek_date)].filter(Boolean).join(' · ')
+      meta: [trekNames[p.trek_id], p.batch_code ? `Batch ${p.batch_code}` : null, fmtDate(p.trek_date)].filter(Boolean).join(' · ')
     })),
-    [items, trekNames]
+    [visibleItems, trekNames]
   );
 
   if (!configured) return null;
   // On trek detail pages, stay out of the way when there is nothing to show.
-  if (variant === 'section' && !loading && !error && items.length === 0) return null;
+  if (variant === 'section' && !loading && !error && visibleItems.length === 0) return null;
 
   return (
     <section
@@ -127,51 +164,111 @@ export default function GroupPicturesGallery({ trekId = null, treks = null, trek
           <span>{error}</span>
           <button type="button" onClick={load} className="btn btn-secondary btn-sm"><RefreshCw size={14} aria-hidden /> Retry</button>
         </div>
-      ) : items.length === 0 ? (
+      ) : visibleItems.length === 0 ? (
         <div className="mt-6 rounded-card border border-dashed border-line-field/70 bg-white p-8 text-center text-sm text-muted">
           No group pictures {activeTrek ? 'for this trek ' : ''}have been published yet.
         </div>
       ) : (
         <>
-          <ul className="mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-            {items.map((p, i) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  onClick={() => setViewer(i)}
-                  className="group relative block w-full overflow-hidden rounded-card bg-forest-900/10 aspect-[4/3] outline-none focus-visible:ring-4 focus-visible:ring-sky-500/40"
-                  aria-label={`Open ${p.caption || 'group picture'} full screen`}
-                >
-                  {p.signedUrl ? (
-                    <img
-                      src={p.signedUrl}
-                      alt={p.caption || 'Trek group picture'}
-                      loading="lazy"
-                      decoding="async"
-                      width={p.width}
-                      height={p.height}
-                      onError={onImageError}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
-                    />
-                  ) : (
-                    <span className="absolute inset-0 grid place-items-center text-xs text-muted">Image unavailable</span>
-                  )}
-                  <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 to-transparent p-2.5 text-left">
-                    <span className="block text-[12.5px] font-semibold text-white truncate">{p.caption || trekNames[p.trek_id] || 'Group picture'}</span>
-                    {p.trek_date && <span className="block text-[11px] text-white/75">{fmtDate(p.trek_date)}</span>}
-                  </span>
-                  {!p.is_public && (
-                    <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10.5px] font-semibold text-white">
-                      <Lock size={10} aria-hidden /> Participants only
+          {useGroupedLayout ? (
+            <div className="mt-6 space-y-8">
+              {groupedBatches.map((grp) => (
+                <div key={grp.key} className="space-y-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-2">
+                    <h4 className="serif text-xl font-medium text-forest-900">{grp.heading}</h4>
+                    {grp.dateLabel && (
+                      <span className="text-[12px] font-semibold text-mountain-700">{grp.dateLabel}</span>
+                    )}
+                  </div>
+                  <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                    {grp.items.map((p) => (
+                      <li key={p.id}>
+                        <button
+                          type="button"
+                          onClick={() => setViewer(p._flatIndex)}
+                          className="group relative block w-full overflow-hidden rounded-card bg-forest-900/10 aspect-[4/3] outline-none focus-visible:ring-4 focus-visible:ring-sky-500/40"
+                          aria-label={`Open ${p.caption || 'group picture'} full screen`}
+                        >
+                          {p.signedUrl ? (
+                            <img
+                              src={p.signedUrl}
+                              alt={p.caption || 'Trek group picture'}
+                              loading="lazy"
+                              decoding="async"
+                              width={p.width}
+                              height={p.height}
+                              onError={onImageError}
+                              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                            />
+                          ) : (
+                            <span className="absolute inset-0 grid place-items-center text-xs text-muted">Image unavailable</span>
+                          )}
+                          <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2.5 text-left">
+                            <span className="block text-[12.5px] font-semibold text-white truncate">{p.caption || trekNames[p.trek_id] || 'Group picture'}</span>
+                            <span className="block text-[11px] text-white/75">
+                              {[p.batch_code ? `Batch ${p.batch_code}` : null, fmtDate(p.trek_date)].filter(Boolean).join(' · ')}
+                            </span>
+                          </span>
+                          {!p.is_public && (
+                            <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10.5px] font-semibold text-white">
+                              <Lock size={10} aria-hidden /> Participants only
+                            </span>
+                          )}
+                          <span className="absolute top-2 right-2 h-7 w-7 grid place-items-center rounded-full bg-black/45 text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity" aria-hidden>
+                            <Maximize2 size={13} />
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <ul className="mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+              {visibleItems.map((p, i) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => setViewer(i)}
+                    className="group relative block w-full overflow-hidden rounded-card bg-forest-900/10 aspect-[4/3] outline-none focus-visible:ring-4 focus-visible:ring-sky-500/40"
+                    aria-label={`Open ${p.caption || 'group picture'} full screen`}
+                  >
+                    {p.signedUrl ? (
+                      <img
+                        src={p.signedUrl}
+                        alt={p.caption || 'Trek group picture'}
+                        loading="lazy"
+                        decoding="async"
+                        width={p.width}
+                        height={p.height}
+                        onError={onImageError}
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                      />
+                    ) : (
+                      <span className="absolute inset-0 grid place-items-center text-xs text-muted">Image unavailable</span>
+                    )}
+                    <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 to-transparent p-2.5 text-left">
+                      <span className="block text-[12.5px] font-semibold text-white truncate">{p.caption || trekNames[p.trek_id] || 'Group picture'}</span>
+                      {(p.batch_code || p.trek_date) && (
+                        <span className="block text-[11px] text-white/75">
+                          {[p.batch_code ? `Batch ${p.batch_code}` : null, fmtDate(p.trek_date)].filter(Boolean).join(' · ')}
+                        </span>
+                      )}
                     </span>
-                  )}
-                  <span className="absolute top-2 right-2 h-7 w-7 grid place-items-center rounded-full bg-black/45 text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity" aria-hidden>
-                    <Maximize2 size={13} />
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                    {!p.is_public && (
+                      <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10.5px] font-semibold text-white">
+                        <Lock size={10} aria-hidden /> Participants only
+                      </span>
+                    )}
+                    <span className="absolute top-2 right-2 h-7 w-7 grid place-items-center rounded-full bg-black/45 text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity" aria-hidden>
+                      <Maximize2 size={13} />
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {hasMore && (
             <div className="mt-5 text-center">
               <button type="button" onClick={more} disabled={loadingMore} className="btn btn-secondary btn-sm">

@@ -180,6 +180,11 @@ export const CAPABILITY_PERMISSIONS = {
   itineraries: ['treks.edit'],
   treks: ['treks.view'],
   destinations: ['cms.view'],
+  // Step 50 catalogue screens: the server lets catalogue editors (treks.edit / cms.edit) write them.
+  states: ['treks.edit', 'cms.edit'],
+  campaigns: ['treks.edit', 'cms.edit'],
+  homestays: ['cms.edit', 'treks.edit'],
+  trek_extras: ['treks.edit'],
   packages: ['treks.view'],
   bookings: ['bookings.view'],
   planning: ['bookings.view'],
@@ -196,6 +201,19 @@ export const CAPABILITY_PERMISSIONS = {
   settings: [],
   email: [], cloud: [], migration: [], database: [], backup: []
 };
+
+/**
+ * Screens the server authorises by role rather than by permission key
+ * (public._can_manage_coupons(): super_admin, admin, finance_admin, booking_admin).
+ * Tier roles listed here see the screen; the server still checks every call.
+ */
+export const ROLE_GATED_CAPABILITIES = {
+  coupons: ['admin']
+};
+
+export function roleGatedCapability(cap, roleKey) {
+  return (ROLE_GATED_CAPABILITIES[cap] || []).includes(roleKey);
+}
 
 export function capabilityAllowed(cap, permissions = []) {
   const needs = CAPABILITY_PERMISSIONS[cap];

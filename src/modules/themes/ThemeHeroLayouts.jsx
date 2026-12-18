@@ -25,7 +25,7 @@ function HeroPhotoBackdrop({ src, alt, overlayClass }) {
           if (imgSrc !== SAFE_HERO_FALLBACK) setImgSrc(SAFE_HERO_FALLBACK);
         }}
         alt={alt}
-        fetchPriority="high"
+        fetchpriority="high"
         className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
       />
       <div className={`absolute inset-0 -z-10 ${overlayClass}`} aria-hidden="true" />

@@ -1,12 +1,67 @@
-import { useMemo, useState } from 'react';
-import { BadgeCheck, Eye, EyeOff, Plus, ShieldAlert, Star } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Award,
+  BadgeCheck,
+  Bus,
+  Camera,
+  CarFront,
+  Compass,
+  Eye,
+  EyeOff,
+  FileSearch,
+  Home,
+  MessageSquare,
+  Plus,
+  QrCode,
+  ShieldAlert,
+  Star,
+  Utensils
+} from 'lucide-react';
 import { platformClient } from '../../services/platform/platformClient.js';
 import { useAdminControl } from '../adminSessionContext.jsx';
-import { MODERATION_DECISIONS, adminDeleteReview, moderateReview, validateReviewInput } from '../../lib/reviews.js';
-import { useTable, EditorShell, LiveBadge, Field, TextInput, TextArea, Select, Button, EmptyState, toast } from './_shared.jsx';
+import {
+  DEFAULT_TREK_LEADERS,
+  MODERATION_DECISIONS,
+  NOT_PUBLIC_REASONS,
+  adminDeleteReview,
+  attachAdminReviewPhotoUrls,
+  describeModerationResult,
+  fetchAdminReviewOverview,
+  fetchPublicTrekLeaders,
+  moderateReview,
+  moderateReviewPhotos,
+  setReviewTrek,
+  validateReviewInput
+} from '../../lib/reviews.js';
+import { computeCategoryAverage } from '../../lib/reviewCompliance.js';
+import AdminDialog from './AdminDialog.jsx';
+import ReviewQrAndExportPanel from './ReviewQrAndExportPanel.jsx';
+import {
+  useTable,
+  EditorShell,
+  LiveBadge,
+  Field,
+  TextInput,
+  TextArea,
+  Select,
+  Button,
+  EmptyState,
+  toast
+} from './_shared.jsx';
 
 const PAGE = 25;
 const MODERATOR_ROLES = ['super_admin', 'content_admin'];
+
+const CATEGORY_TABS = [
+  { id: 'all', label: 'All Reviews', icon: MessageSquare },
+  { id: 'overall', label: 'Overall Trek', icon: Star },
+  { id: 'homestay', label: 'Homestay', icon: Home },
+  { id: 'bus', label: 'Bus / Tempo', icon: Bus },
+  { id: 'jeep', label: 'Jeep / Local', icon: CarFront },
+  { id: 'trek_leader', label: 'Trek Leaders', icon: Compass },
+  { id: 'food', label: 'Food', icon: Utensils },
+  { id: 'qr_export', label: 'Leader QR & Certificates', icon: QrCode }
+];
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All statuses' },
@@ -15,11 +70,13 @@ const STATUS_OPTIONS = [
   { value: 'approved', label: 'Approved' },
   { value: 'rejected', label: 'Rejected' }
 ];
+
 const SOURCE_OPTIONS = [
   { value: 'all', label: 'All sources' },
   { value: 'customer', label: 'Customer (booking-verified)' },
   { value: 'editorial', label: 'Editorial / legacy' }
 ];
+
 const STATUS_STYLE = {
   pending: 'bg-amber-500/15 text-amber-200 border-amber-400/30',
   changes_requested: 'bg-sky-500/15 text-sky-200 border-sky-400/30',
@@ -31,6 +88,8 @@ function availableDecisions(r) {
   const isCustomer = r.source === 'customer';
   const list = [];
   if (r.moderation_status !== 'approved') list.push('approve');
+  // Editorial testimonial with written permission on file: record it and approve in one step.
+  if (!isCustomer && !r.permission_granted && r.moderation_status !== 'approved') list.push('approve_with_offline_permission');
   if (r.moderation_status === 'approved' && r.permission_granted && !r.is_published) list.push('publish');
   if (r.is_published) list.push('unpublish');
   if (isCustomer && r.moderation_status !== 'rejected' && r.moderation_status !== 'changes_requested') list.push('request_changes');
@@ -40,57 +99,243 @@ function availableDecisions(r) {
   return list;
 }
 
+function fmtAvg(v) {
+  return v !== null && v !== undefined && Number.isFinite(Number(v)) ? `${Number(v).toFixed(2)} / 5` : '—';
+}
+
+function scoreLabel(v) {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 5 ? `${n}/5` : 'N/A';
+}
+
 /**
- * Review moderation. All decisions run through moderate_trek_review() /
- * admin_delete_trek_review(), which enforce role + MFA and write audit_log
- * (decision, reason, moderator, reviewer). Table writes from this screen are
- * limited to creating editorial testimonials, which start pending and private.
+ * Review moderation & provider analytics. All decisions run through
+ * moderate_trek_review(), admin_moderate_review_photos(), and
+ * admin_delete_trek_review(), which enforce role + MFA and write audit_log.
  */
 export default function ReviewModerationView({ embedded = false }) {
-  const { roleKey } = useAdminControl();
-  const canModerate = MODERATOR_ROLES.includes(roleKey);
+  const { roleKey, can } = useAdminControl();
+  // Legacy roles keep access; permission tiers (e.g. "admin") get it through reviews.moderate.
+  const canModerate = MODERATOR_ROLES.includes(roleKey) || Boolean(can?.('reviews.moderate'));
   const { rows, loading, error, reload } = useTable('testimonials', { order: 'created_at', ascending: false });
   const treks = useTable('treks', { select: 'id, name', order: 'name' });
+  const homestays = useTable('homestays', { select: 'id, name', order: 'name' });
 
+  const [leaders, setLeaders] = useState(DEFAULT_TREK_LEADERS);
+  const [serverOverview, setServerOverview] = useState(null);
+
+  const [activeTab, setActiveTab] = useState('all');
   const [status, setStatus] = useState('pending');
   const [source, setSource] = useState('all');
   const [trekId, setTrekId] = useState('all');
+  const [homestayFilter, setHomestayFilter] = useState('all');
+  const [leaderFilter, setLeaderFilter] = useState('all');
+  const [busFilter, setBusFilter] = useState('all');
+  const [jeepFilter, setJeepFilter] = useState('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
+
   const [busyId, setBusyId] = useState(null);
   const [reasonDialog, setReasonDialog] = useState(null); // { review, decision | 'delete' }
   const [adding, setAdding] = useState(null);
+  const [trekDialog, setTrekDialog] = useState(null);
+  const [detailDialog, setDetailDialog] = useState(null);
+  const [detailPhotos, setDetailPhotos] = useState([]);
+
+  useEffect(() => {
+    fetchPublicTrekLeaders().then((list) => {
+      if (Array.isArray(list) && list.length) setLeaders(list);
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    fetchAdminReviewOverview().then((ov) => {
+      if (alive && ov && typeof ov === 'object') setServerOverview(ov);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [rows]);
+
+  useEffect(() => {
+    if (!detailDialog) {
+      setDetailPhotos([]);
+      return;
+    }
+    let alive = true;
+    attachAdminReviewPhotoUrls([detailDialog]).then(([enriched]) => {
+      if (alive) setDetailPhotos(Array.isArray(enriched?.signed_photos) ? enriched.signed_photos : []);
+    }).catch(() => {
+      if (alive) setDetailPhotos([]);
+    });
+    return () => { alive = false; };
+  }, [detailDialog]);
 
   const trekName = useMemo(() => Object.fromEntries((treks.rows || []).map((t) => [t.id, t.name])), [treks.rows]);
+
+  // Distinct provider options pulled cleanly from real tables + existing review records (never fabricated)
+  const homestayOptions = useMemo(() => {
+    const map = new Map();
+    for (const h of homestays.rows || []) {
+      if (h?.name) map.set(h.name.toLowerCase(), h.name);
+    }
+    for (const r of rows) {
+      if (r.homestay_name) map.set(r.homestay_name.toLowerCase(), r.homestay_name);
+    }
+    return [
+      { value: 'all', label: 'All homestays' },
+      ...Array.from(map.values()).sort().map((n) => ({ value: n, label: n }))
+    ];
+  }, [homestays.rows, rows]);
+
+  const busOptions = useMemo(() => {
+    const set = new Set(rows.map((r) => r.bus_provider_name || r.bus_provider).filter(Boolean));
+    return [{ value: 'all', label: 'All bus / tempo providers' }, ...Array.from(set).sort().map((n) => ({ value: n, label: n }))];
+  }, [rows]);
+
+  const jeepOptions = useMemo(() => {
+    const set = new Set(rows.map((r) => r.jeep_provider_name || r.jeep_provider).filter(Boolean));
+    return [{ value: 'all', label: 'All jeep / local providers' }, ...Array.from(set).sort().map((n) => ({ value: n, label: n }))];
+  }, [rows]);
+
+  const leaderOptions = useMemo(() => {
+    const map = new Map();
+    for (const l of leaders) {
+      if (l?.display_name) map.set(l.display_name.toLowerCase(), l.display_name);
+    }
+    for (const r of rows) {
+      if (r.trek_leader_name) map.set(r.trek_leader_name.toLowerCase(), r.trek_leader_name);
+    }
+    return [
+      { value: 'all', label: 'All trek leaders' },
+      ...Array.from(map.values()).map((n) => ({ value: n, label: n }))
+    ];
+  }, [leaders, rows]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows.filter((r) => {
+      if (activeTab === 'homestay' && !(r.homestay_rating || r.homestay_name || r.homestay_feedback)) return false;
+      if (activeTab === 'bus' && !(r.bus_rating || r.bus_provider_name || r.bus_provider || r.bus_feedback)) return false;
+      if (activeTab === 'jeep' && !(r.jeep_rating || r.jeep_provider_name || r.jeep_provider || r.jeep_feedback)) return false;
+      if (activeTab === 'trek_leader' && !(r.trek_leader_rating || r.trek_leader_name || r.trek_leader_id || r.trek_leader_feedback)) return false;
+      if (activeTab === 'food' && !(r.food_rating || r.food_feedback)) return false;
+
       if (status !== 'all' && r.moderation_status !== status) return false;
       if (source === 'customer' && r.source !== 'customer') return false;
       if (source === 'editorial' && r.source === 'customer') return false;
       if (trekId !== 'all' && r.trek_id !== trekId) return false;
-      if (q && !`${r.reviewer_name} ${r.body} ${r.trek_id}`.toLowerCase().includes(q)) return false;
+
+      if (activeTab === 'homestay' && homestayFilter !== 'all' && String(r.homestay_name || '').toLowerCase() !== homestayFilter.toLowerCase()) return false;
+      if (activeTab === 'trek_leader' && leaderFilter !== 'all' && String(r.trek_leader_name || '').toLowerCase() !== leaderFilter.toLowerCase()) return false;
+      if (activeTab === 'bus' && busFilter !== 'all' && String(r.bus_provider_name || r.bus_provider || '').toLowerCase() !== busFilter.toLowerCase()) return false;
+      if (activeTab === 'jeep' && jeepFilter !== 'all' && String(r.jeep_provider_name || r.jeep_provider || '').toLowerCase() !== jeepFilter.toLowerCase()) return false;
+
+      const dStr = String(r.review_date || r.submitted_at || r.created_at || '').slice(0, 10);
+      if (dateFrom && dStr && dStr < dateFrom) return false;
+      if (dateTo && dStr && dStr > dateTo) return false;
+
+      if (q) {
+        const hay = `${r.reviewer_name} ${r.private_traveller_name || ''} ${r.body || ''} ${r.overall_review || ''} ${r.trek_id || ''} ${r.batch_label || ''} ${r.homestay_name || ''} ${r.trek_leader_name || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
-  }, [rows, status, source, trekId, query]);
+  }, [rows, activeTab, status, source, trekId, homestayFilter, leaderFilter, busFilter, jeepFilter, dateFrom, dateTo, query]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE));
   const visible = filtered.slice(page * PAGE, page * PAGE + PAGE);
+
   const counts = useMemo(() => rows.reduce((acc, r) => {
     acc[r.moderation_status] = (acc[r.moderation_status] || 0) + 1;
     return acc;
   }, {}), [rows]);
 
+  // Overview metrics (prefers server aggregate RPC when available, falls back to local computation)
+  const overview = useMemo(() => {
+    const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    const local = {
+      total_reviews: rows.length,
+      pending_reviews: counts.pending || 0,
+      approved_reviews: counts.approved || 0,
+      rejected_reviews: counts.rejected || 0,
+      deleted_reviews: 0,
+      overall_avg: computeCategoryAverage(rows, 'rating').average,
+      homestay_avg: computeCategoryAverage(rows, 'homestay_rating').average,
+      bus_avg: computeCategoryAverage(rows, 'bus_rating').average,
+      jeep_avg: computeCategoryAverage(rows, 'jeep_rating').average,
+      leader_avg: computeCategoryAverage(rows, 'trek_leader_rating').average,
+      food_avg: computeCategoryAverage(rows, 'food_rating').average,
+      new_last_24h: rows.filter((r) => new Date(r.submitted_at || r.created_at || 0).getTime() >= dayAgo).length,
+      awaiting_photo_approval: rows.filter((r) => Array.isArray(r.photo_paths) && r.photo_paths.length > 0 && r.photo_moderation_status === 'pending').length
+    };
+    return serverOverview ? { ...local, ...serverOverview } : local;
+  }, [rows, counts, serverOverview]);
+
+  // Active tab filtered category average (updates dynamically as homestay/leader/bus/jeep filter changes)
+  const activeTabMetric = useMemo(() => {
+    const fieldMap = {
+      overall: 'rating',
+      homestay: 'homestay_rating',
+      bus: 'bus_rating',
+      jeep: 'jeep_rating',
+      trek_leader: 'trek_leader_rating',
+      food: 'food_rating'
+    };
+    const field = fieldMap[activeTab];
+    if (!field) return null;
+    return computeCategoryAverage(filtered, field);
+  }, [activeTab, filtered]);
+
+  async function refreshAll() {
+    reload();
+    fetchAdminReviewOverview().then((ov) => {
+      if (ov && typeof ov === 'object') setServerOverview(ov);
+    }).catch(() => {});
+  }
+
   async function runDecision(review, decision, reason) {
     setBusyId(review.id);
     try {
       const res = await moderateReview(review.id, decision, reason);
-      toast(`${MODERATION_DECISIONS[decision].label}: done${res.is_published ? ' · now public' : ''}`);
+      const { kind, message } = describeModerationResult(res, MODERATION_DECISIONS[decision].label);
+      toast(message, kind);
       setReasonDialog(null);
-      reload();
+      refreshAll();
     } catch (err) {
-      toast(err?.message || 'Moderation failed', 'error');
+      const msg = String(err?.message || '');
+      toast(/Unknown moderation decision/i.test(msg)
+        ? 'This action needs database step 45/96 installed on this environment.'
+        : msg || 'Moderation failed', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function runPhotoDecision(review, photoStatus) {
+    setBusyId(review.id);
+    try {
+      await moderateReviewPhotos(review.id, photoStatus, `Photo ${photoStatus} via admin panel`);
+      toast(`Review photos marked ${photoStatus}.`);
+      setDetailDialog((prev) => (prev && prev.id === review.id ? { ...prev, photo_moderation_status: photoStatus } : prev));
+      refreshAll();
+    } catch (err) {
+      toast(err?.message || 'Photo moderation failed.', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function runSetTrek(review, nextTrekId, reason) {
+    setBusyId(review.id);
+    try {
+      const res = await setReviewTrek(review.id, nextTrekId, reason);
+      toast(res.unchanged ? 'Trek unchanged.' : `Trek updated to ${res.trek_name || 'no specific trek'} and logged.`);
+      setTrekDialog(null);
+      refreshAll();
+    } catch (err) {
+      toast(err?.message || 'Could not change the trek', 'error');
     } finally {
       setBusyId(null);
     }
@@ -99,10 +344,15 @@ export default function ReviewModerationView({ embedded = false }) {
   async function runDelete(review, reason) {
     setBusyId(review.id);
     try {
-      await adminDeleteReview(review.id, reason);
-      toast('Review deleted and logged.');
+      const res = await adminDeleteReview(review.id, reason);
+      toast(
+        res?.cooldown_cleared
+          ? 'Review deleted, audit logged, and 24-hour account cooldown cleared.'
+          : 'Review deleted and logged.'
+      );
       setReasonDialog(null);
-      reload();
+      if (detailDialog?.id === review.id) setDetailDialog(null);
+      refreshAll();
     } catch (err) {
       toast(err?.message || 'Delete failed', 'error');
     } finally {
@@ -123,115 +373,353 @@ export default function ReviewModerationView({ embedded = false }) {
       {!canModerate && (
         <div className="mb-5 rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4 text-sm text-amber-100 flex gap-2">
           <ShieldAlert size={16} className="mt-0.5 shrink-0" aria-hidden />
-          Your role ({roleKey.replace(/_/g, ' ')}) can view reviews but only super admins and content admins can moderate them.
+          Your role ({roleKey.replace(/_/g, ' ')}) can view reviews but only authorized moderators can approve, delete, or issue QR tokens.
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2 mb-4 text-[11px] uppercase tracking-[0.14em] text-cream/55">
-        {STATUS_OPTIONS.slice(1).map((s) => (
-          <span key={s.value} className={`px-2.5 py-1 rounded-full border ${STATUS_STYLE[s.value]}`}>{s.label}: {counts[s.value] || 0}</span>
-        ))}
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-6">
-        <Select value={status} onChange={(v) => { setStatus(v); setPage(0); }} options={STATUS_OPTIONS} aria-label="Filter by status" />
-        <Select value={source} onChange={(v) => { setSource(v); setPage(0); }} options={SOURCE_OPTIONS} aria-label="Filter by source" />
-        <Select
-          value={trekId}
-          onChange={(v) => { setTrekId(v); setPage(0); }}
-          options={[{ value: 'all', label: 'All treks' }, ...(treks.rows || []).map((t) => ({ value: t.id, label: t.name }))]}
-          aria-label="Filter by trek"
-        />
-        <TextInput value={query} onChange={(v) => { setQuery(v); setPage(0); }} placeholder="Search name or text…" aria-label="Search reviews" />
-      </div>
-
-      {loading ? (
-        <div className="text-cream/50 text-sm" role="status">Loading reviews…</div>
-      ) : error ? (
-        <div role="alert" className="rounded-2xl border border-red-400/30 bg-red-500/10 p-5 text-sm text-red-200">
-          {error}
-          <div className="mt-3"><Button variant="ghost" onClick={reload}>Retry</Button></div>
+      {/* A. Overview Dashboard */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-5">
+        <div className="rounded-xl border border-cream/10 bg-cream/[0.03] px-3 py-2.5">
+          <div className="text-[10px] uppercase tracking-[0.14em] text-cream/50">Total / New 24h</div>
+          <div className="mt-0.5 text-lg font-bold text-cream">{overview.total_reviews} <span className="text-xs font-normal text-amber-300">(+{overview.new_last_24h || 0})</span></div>
         </div>
-      ) : filtered.length === 0 ? (
-        <EmptyState>No reviews match these filters.</EmptyState>
+        <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2.5">
+          <div className="text-[10px] uppercase tracking-[0.14em] text-amber-200/80">Pending Queue</div>
+          <div className="mt-0.5 text-lg font-bold text-amber-100">{overview.pending_reviews}</div>
+        </div>
+        <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-3 py-2.5">
+          <div className="text-[10px] uppercase tracking-[0.14em] text-emerald-200/80">Approved / Rejected</div>
+          <div className="mt-0.5 text-lg font-bold text-emerald-100">{overview.approved_reviews} <span className="text-xs font-normal text-red-200">/ {overview.rejected_reviews}</span></div>
+        </div>
+        <div className="rounded-xl border border-cream/10 bg-cream/[0.03] px-3 py-2.5">
+          <div className="text-[10px] uppercase tracking-[0.14em] text-cream/50">Deleted (Audit)</div>
+          <div className="mt-0.5 text-lg font-bold text-cream/85">{overview.deleted_reviews ?? 0}</div>
+        </div>
+        <div className="rounded-xl border border-cream/10 bg-cream/[0.03] px-3 py-2.5">
+          <div className="text-[10px] uppercase tracking-[0.14em] text-cream/50">Overall Avg</div>
+          <div className="mt-0.5 text-lg font-bold text-amber-300">{fmtAvg(overview.overall_avg)}</div>
+        </div>
+        <div className="rounded-xl border border-sky-400/25 bg-sky-500/10 px-3 py-2.5">
+          <div className="text-[10px] uppercase tracking-[0.14em] text-sky-200/80">Photos Pending</div>
+          <div className="mt-0.5 text-lg font-bold text-sky-100">{overview.awaiting_photo_approval ?? 0}</div>
+        </div>
+      </div>
+
+      {/* Category averages strip */}
+      <div className="flex flex-wrap items-center gap-2 mb-5 text-[11px] text-cream/75">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-cream/50 mr-1">Internal Queue Averages (All Statuses):</span>
+        <span className="rounded-full border border-cream/15 bg-cream/[0.03] px-3 py-1">Homestay avg: <strong className="text-cream">{fmtAvg(overview.homestay_avg)}</strong></span>
+        <span className="rounded-full border border-cream/15 bg-cream/[0.03] px-3 py-1">Bus avg: <strong className="text-cream">{fmtAvg(overview.bus_avg)}</strong></span>
+        <span className="rounded-full border border-cream/15 bg-cream/[0.03] px-3 py-1">Jeep avg: <strong className="text-cream">{fmtAvg(overview.jeep_avg)}</strong></span>
+        <span className="rounded-full border border-cream/15 bg-cream/[0.03] px-3 py-1">Trek Leader avg: <strong className="text-cream">{fmtAvg(overview.leader_avg)}</strong></span>
+        <span className="rounded-full border border-cream/15 bg-cream/[0.03] px-3 py-1">Food avg: <strong className="text-cream">{fmtAvg(overview.food_avg)}</strong></span>
+      </div>
+
+      {/* B. Separate Category Tabs */}
+      <div role="tablist" aria-label="Review category sections" className="flex flex-wrap gap-2 mb-6 border-b border-cream/10 pb-3">
+        {CATEGORY_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => { setActiveTab(tab.id); setPage(0); }}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition border ${
+                active
+                  ? 'bg-[#D4A843] text-[#091529] border-[#D4A843]'
+                  : 'border-cream/15 bg-cream/[0.03] text-cream/75 hover:border-cream/40 hover:text-cream'
+              }`}
+            >
+              <Icon size={13} aria-hidden /> {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === 'qr_export' ? (
+        <ReviewQrAndExportPanel treks={treks.rows || []} canModerate={canModerate} />
       ) : (
-        <ul className="space-y-3">
-          {visible.map((r) => {
-            const decisions = availableDecisions(r);
-            const busy = busyId === r.id;
-            return (
-              <li key={r.id} className="rounded-2xl border border-cream/10 bg-cream/[0.03] p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="font-semibold text-cream">{r.reviewer_name}</span>
-                      <span className="inline-flex items-center gap-0.5 text-amber-300" aria-label={`${r.rating} out of 5`}>
-                        {[1, 2, 3, 4, 5].map((i) => (
-                          <Star key={i} size={12} fill={i <= r.rating ? 'currentColor' : 'none'} strokeWidth={1.5} aria-hidden />
-                        ))}
-                      </span>
-                      <span className={`px-2 py-0.5 rounded-full border text-[10px] uppercase tracking-[0.12em] ${STATUS_STYLE[r.moderation_status] || 'border-cream/20 text-cream/60'}`}>
-                        {String(r.moderation_status).replace(/_/g, ' ')}
-                      </span>
-                      {r.source === 'customer' && r.is_verified && (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-300"><BadgeCheck size={12} aria-hidden /> Booking-verified</span>
-                      )}
-                      {r.source !== 'customer' && <span className="text-[11px] text-cream/50">Editorial</span>}
-                    </div>
-                    <div className="text-xs text-cream/50">
-                      {trekName[r.trek_id] || r.trek_id || 'No trek'} · {r.submitted_at || r.created_at ? new Date(r.submitted_at || r.created_at).toLocaleDateString('en-IN') : ''}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2 text-[11px]">
-                    <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border ${r.permission_granted ? 'border-emerald-400/30 text-emerald-200' : 'border-cream/15 text-cream/55'}`}>
-                      {r.permission_granted ? 'Permission granted' : 'No publication permission'}
-                      {r.permission_source === 'offline_recorded' ? ' (offline)' : ''}
-                    </span>
-                    <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border ${r.is_published ? 'border-ember/40 text-ember' : 'border-cream/15 text-cream/55'}`}>
-                      {r.is_published ? <Eye size={11} aria-hidden /> : <EyeOff size={11} aria-hidden />}
-                      {r.is_published ? 'Public' : 'Not public'}
-                    </span>
-                  </div>
-                </div>
+        <>
+          {/* C. Dynamic Filtering per Category */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-4">
+            <Select value={status} onChange={(v) => { setStatus(v); setPage(0); }} options={STATUS_OPTIONS} aria-label="Filter by status" />
+            <Select value={source} onChange={(v) => { setSource(v); setPage(0); }} options={SOURCE_OPTIONS} aria-label="Filter by source" />
+            <Select
+              value={trekId}
+              onChange={(v) => { setTrekId(v); setPage(0); }}
+              options={[{ value: 'all', label: 'All treks' }, ...(treks.rows || []).map((t) => ({ value: t.id, label: t.name }))]}
+              aria-label="Filter by trek"
+            />
+            <TextInput value={query} onChange={(v) => { setQuery(v); setPage(0); }} placeholder="Search name, batch or comment…" aria-label="Search reviews" />
+          </div>
 
-                <p className="mt-3 text-sm text-cream/80 leading-relaxed">"{r.body}"</p>
-                {r.moderation_reason && (
-                  <p className="mt-2 text-xs text-cream/50">Last note: {r.moderation_reason}</p>
-                )}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-5">
+            {activeTab === 'homestay' && (
+              <Select value={homestayFilter} onChange={(v) => { setHomestayFilter(v); setPage(0); }} options={homestayOptions} aria-label="Filter by homestay" />
+            )}
+            {activeTab === 'trek_leader' && (
+              <Select value={leaderFilter} onChange={(v) => { setLeaderFilter(v); setPage(0); }} options={leaderOptions} aria-label="Filter by trek leader" />
+            )}
+            {activeTab === 'bus' && (
+              <Select value={busFilter} onChange={(v) => { setBusFilter(v); setPage(0); }} options={busOptions} aria-label="Filter by bus provider" />
+            )}
+            {activeTab === 'jeep' && (
+              <Select value={jeepFilter} onChange={(v) => { setJeepFilter(v); setPage(0); }} options={jeepOptions} aria-label="Filter by jeep provider" />
+            )}
+            <TextInput type="date" value={dateFrom} onChange={(v) => { setDateFrom(v); setPage(0); }} aria-label="Filter from date" />
+            <TextInput type="date" value={dateTo} onChange={(v) => { setDateTo(v); setPage(0); }} aria-label="Filter to date" />
+          </div>
 
-                {canModerate && (
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {decisions.map((d) => (
-                      <Button
-                        key={d}
-                        variant={d === 'reject' || d === 'revoke_permission' ? 'danger' : 'ghost'}
-                        onClick={() => onDecision(r, d)}
-                        loading={busy && !reasonDialog}
-                        disabled={busy}
-                      >
-                        {MODERATION_DECISIONS[d].label}
+          {activeTabMetric && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D4A843]/30 bg-[#091529]/60 px-4 py-2.5 text-xs">
+              <span className="font-semibold text-cream">
+                Filtered {CATEGORY_TABS.find((t) => t.id === activeTab)?.label} Summary
+                {activeTab === 'homestay' && homestayFilter !== 'all' ? ` · ${homestayFilter}` : ''}
+                {activeTab === 'trek_leader' && leaderFilter !== 'all' ? ` · ${leaderFilter}` : ''}
+              </span>
+              <span className="text-[#E6C265] font-bold">
+                Average: {fmtAvg(activeTabMetric.average)} ({activeTabMetric.count} non-N/A rating{activeTabMetric.count === 1 ? '' : 's'})
+              </span>
+            </div>
+          )}
+
+          {loading ? (
+            <div className="text-cream/50 text-sm" role="status">Loading reviews…</div>
+          ) : error ? (
+            <div role="alert" className="rounded-2xl border border-red-400/30 bg-red-500/10 p-5 text-sm text-red-200">
+              {error}
+              <div className="mt-3"><Button variant="ghost" onClick={refreshAll}>Retry</Button></div>
+            </div>
+          ) : filtered.length === 0 ? (
+            <EmptyState>No reviews match these filters.</EmptyState>
+          ) : (
+            <ul className="space-y-3">
+              {visible.map((r) => {
+                const decisions = availableDecisions(r);
+                const busy = busyId === r.id;
+                const displayText = r.overall_review || r.body || '';
+                const categorySnippet =
+                  activeTab === 'homestay' ? r.homestay_feedback :
+                    activeTab === 'bus' ? r.bus_feedback :
+                      activeTab === 'jeep' ? r.jeep_feedback :
+                        activeTab === 'trek_leader' ? r.trek_leader_feedback :
+                          activeTab === 'food' ? r.food_feedback : '';
+
+                return (
+                  <li key={r.id} className="rounded-2xl border border-cream/10 bg-cream/[0.03] p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2 text-sm">
+                          <span className="font-semibold text-cream">
+                            {r.private_traveller_name ? `${r.private_traveller_name} ` : ''}
+                            <span className="text-xs font-normal text-cream/60">
+                              (Public: {r.public_name_consent ? r.reviewer_name : 'Anonymous'})
+                            </span>
+                          </span>
+                          <span className="inline-flex items-center gap-0.5 text-amber-300" aria-label={`${r.rating} out of 5`}>
+                            {[1, 2, 3, 4, 5].map((i) => (
+                              <Star key={i} size={12} fill={i <= r.rating ? 'currentColor' : 'none'} strokeWidth={1.5} aria-hidden />
+                            ))}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-full border text-[10px] uppercase tracking-[0.12em] ${STATUS_STYLE[r.moderation_status] || 'border-cream/20 text-cream/60'}`}>
+                            {String(r.moderation_status).replace(/_/g, ' ')}
+                          </span>
+                          {r.source === 'customer' && r.is_verified && (
+                            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-300">
+                              <BadgeCheck size={12} aria-hidden /> Booking-verified
+                            </span>
+                          )}
+                          {r.certificate_email && (
+                            <span className="inline-flex items-center gap-1 text-[11px] text-[#E6C265]">
+                              <Award size={12} aria-hidden /> Cert requested
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="text-xs text-cream/55 flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span>
+                            Trek: <span className="text-cream/80">{r.trek_id ? (trekName[r.trek_id] || r.trek_id) : 'No specific trek'}</span>
+                            {r.source === 'customer' && r.trek_id ? ' (from booking)' : ''}
+                          </span>
+                          {r.batch_label && <span>· Batch: <span className="text-cream/80">{r.batch_label}</span></span>}
+                          {r.trek_leader_name && <span>· Leader: <span className="text-cream/80">{r.trek_leader_name}</span></span>}
+                          {r.homestay_name && <span>· Homestay: <span className="text-cream/80">{r.homestay_name}</span></span>}
+                          <span>· {r.review_date || r.submitted_at || r.created_at ? new Date(r.review_date || r.submitted_at || r.created_at).toLocaleDateString('en-IN') : ''}</span>
+                          {canModerate && r.source !== 'customer' && (
+                            <button type="button" className="underline underline-offset-2 hover:text-cream" onClick={() => setTrekDialog(r)} disabled={busy}>
+                              Change trek
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Service score pills */}
+                        <div className="flex flex-wrap gap-1.5 pt-1 text-[11px]">
+                          <span className="rounded-md bg-cream/5 px-2 py-0.5 text-cream/75">Overall: {scoreLabel(r.rating)}</span>
+                          <span className="rounded-md bg-cream/5 px-2 py-0.5 text-cream/75">Homestay: {scoreLabel(r.homestay_rating)}</span>
+                          <span className="rounded-md bg-cream/5 px-2 py-0.5 text-cream/75">Bus: {scoreLabel(r.bus_rating)}</span>
+                          <span className="rounded-md bg-cream/5 px-2 py-0.5 text-cream/75">Jeep: {scoreLabel(r.jeep_rating)}</span>
+                          <span className="rounded-md bg-cream/5 px-2 py-0.5 text-cream/75">Leader: {scoreLabel(r.trek_leader_rating)}</span>
+                          <span className="rounded-md bg-cream/5 px-2 py-0.5 text-cream/75">Food: {scoreLabel(r.food_rating)}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 text-[11px]">
+                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border ${r.permission_granted ? 'border-emerald-400/30 text-emerald-200' : 'border-cream/15 text-cream/55'}`}>
+                          {r.permission_granted ? 'Public consent: Yes' : 'Public consent: No'}
+                        </span>
+                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border ${r.public_name_consent ? 'border-emerald-400/30 text-emerald-200' : 'border-cream/15 text-cream/55'}`}>
+                          {r.public_name_consent ? 'Show name' : 'Anonymous'}
+                        </span>
+                        {Array.isArray(r.photo_paths) && r.photo_paths.length > 0 && (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full border border-sky-400/30 text-sky-200">
+                            <Camera size={11} aria-hidden /> {r.photo_paths.length} photo(s) ({r.photo_moderation_status || 'pending'})
+                          </span>
+                        )}
+                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border ${r.is_published ? 'border-ember/40 text-ember' : 'border-cream/15 text-cream/55'}`}>
+                          {r.is_published ? <Eye size={11} aria-hidden /> : <EyeOff size={11} aria-hidden />}
+                          {r.is_published ? 'Public' : 'Not public'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {categorySnippet ? (
+                      <p className="mt-3 text-sm text-cream/85 leading-relaxed">
+                        <span className="text-xs uppercase tracking-wider text-amber-300 mr-1.5">Category note:</span>
+                        "{categorySnippet}"
+                      </p>
+                    ) : displayText ? (
+                      <p className="mt-3 text-sm text-cream/80 leading-relaxed">"{displayText}"</p>
+                    ) : (
+                      <p className="mt-3 text-xs italic text-cream/45">No written overall comment provided (ratings-only submission).</p>
+                    )}
+
+                    {r.moderation_reason && (
+                      <p className="mt-2 text-xs text-cream/50">Last note: {r.moderation_reason}</p>
+                    )}
+
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Button variant="ghost" onClick={() => setDetailDialog(r)}>
+                        <FileSearch size={13} aria-hidden /> Full details
                       </Button>
-                    ))}
-                    <Button variant="danger" onClick={() => onDecision(r, 'delete')} disabled={busy}>Delete</Button>
-                  </div>
-                )}
-                {canModerate && r.moderation_status === 'approved' && !r.permission_granted && (
-                  <p className="mt-2 text-[11px] text-amber-200/80">
-                    Approved but not public: {r.source === 'customer' ? 'the reviewer has not granted publication permission.' : 'record written permission to publish.'}
-                  </p>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                      {canModerate && decisions.map((d) => (
+                        <Button
+                          key={d}
+                          variant={d === 'reject' || d === 'revoke_permission' ? 'danger' : 'ghost'}
+                          onClick={() => onDecision(r, d)}
+                          loading={busy && !reasonDialog}
+                          disabled={busy}
+                        >
+                          {MODERATION_DECISIONS[d].label}
+                        </Button>
+                      ))}
+                      {canModerate && (
+                        <Button variant="danger" onClick={() => onDecision(r, 'delete')} disabled={busy}>Delete</Button>
+                      )}
+                    </div>
+
+                    {r.moderation_status === 'approved' && !r.is_published && (
+                      <p className="mt-2 text-[11px] text-amber-200/80">
+                        Approved but not public:{' '}
+                        {!r.permission_granted
+                          ? (r.source === 'customer' ? NOT_PUBLIC_REASONS.reviewer_permission_missing : `${NOT_PUBLIC_REASONS.written_permission_not_recorded}; use “Record written permission”`)
+                          : NOT_PUBLIC_REASONS.unpublished}
+                        .
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {pageCount > 1 && (
+            <div className="mt-6 flex items-center justify-between text-xs text-cream/60">
+              <Button variant="ghost" onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0}>← Previous</Button>
+              <span>Page {page + 1} of {pageCount} · {filtered.length} reviews</span>
+              <Button variant="ghost" onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))} disabled={page >= pageCount - 1}>Next →</Button>
+            </div>
+          )}
+        </>
       )}
 
-      {pageCount > 1 && (
-        <div className="mt-6 flex items-center justify-between text-xs text-cream/60">
-          <Button variant="ghost" onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0}>← Previous</Button>
-          <span>Page {page + 1} of {pageCount} · {filtered.length} reviews</span>
-          <Button variant="ghost" onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))} disabled={page >= pageCount - 1}>Next →</Button>
-        </div>
+      {/* Full Review Inspection & Photo Moderation Dialog */}
+      {detailDialog && (
+        <AdminDialog
+          title={`Review Inspection · ${detailDialog.private_traveller_name || detailDialog.reviewer_name}`}
+          onCancel={() => setDetailDialog(null)}
+          maxWidthClass="max-w-2xl"
+        >
+          <div className="space-y-4 text-xs text-cream/80 max-h-[70vh] overflow-y-auto pr-1">
+            <div className="grid sm:grid-cols-2 gap-3 rounded-xl border border-cream/10 bg-cream/[0.03] p-3">
+              <div><strong>Private Traveller:</strong> {detailDialog.private_traveller_name || '—'}</div>
+              <div><strong>Public Display Name:</strong> {detailDialog.public_name_consent ? detailDialog.reviewer_name : 'Anonymous (consent not checked)'}</div>
+              <div><strong>Booking Verified:</strong> {detailDialog.is_verified ? 'Yes (server verified)' : 'No / Editorial'}</div>
+              <div><strong>Trek / Batch:</strong> {detailDialog.trek_id ? (trekName[detailDialog.trek_id] || detailDialog.trek_id) : '—'} {detailDialog.batch_label ? `(${detailDialog.batch_label})` : ''}</div>
+              <div><strong>Trek Leader:</strong> {detailDialog.trek_leader_name || '—'} ({scoreLabel(detailDialog.trek_leader_rating)})</div>
+              <div><strong>Homestay:</strong> {detailDialog.homestay_name || '—'} ({scoreLabel(detailDialog.homestay_rating)})</div>
+              <div><strong>Bus / Tempo:</strong> {detailDialog.bus_provider_name || detailDialog.bus_provider || '—'} ({scoreLabel(detailDialog.bus_rating)})</div>
+              <div><strong>Jeep / Local:</strong> {detailDialog.jeep_provider_name || detailDialog.jeep_provider || '—'} ({scoreLabel(detailDialog.jeep_rating)})</div>
+              <div><strong>Food:</strong> {scoreLabel(detailDialog.food_rating)}</div>
+              <div><strong>Consent Version / At:</strong> {detailDialog.consent_version || 'legacy'} · {detailDialog.consent_recorded_at ? new Date(detailDialog.consent_recorded_at).toLocaleString('en-IN') : '—'}</div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="font-bold uppercase tracking-wider text-cream/60">Written Feedback</div>
+              <p><strong>Overall:</strong> {detailDialog.overall_review || detailDialog.body || '—'}</p>
+              {detailDialog.homestay_feedback && <p><strong>Homestay:</strong> {detailDialog.homestay_feedback}</p>}
+              {detailDialog.bus_feedback && <p><strong>Bus / Tempo:</strong> {detailDialog.bus_feedback}</p>}
+              {detailDialog.jeep_feedback && <p><strong>Jeep / Local:</strong> {detailDialog.jeep_feedback}</p>}
+              {detailDialog.trek_leader_feedback && <p><strong>Trek Leader:</strong> {detailDialog.trek_leader_feedback}</p>}
+              {detailDialog.food_feedback && <p><strong>Food:</strong> {detailDialog.food_feedback}</p>}
+              {detailDialog.general_suggestion && <p><strong>General Suggestion:</strong> {detailDialog.general_suggestion}</p>}
+            </div>
+
+            {(detailDialog.bus_subratings || detailDialog.homestay_subratings || detailDialog.jeep_subratings || detailDialog.trek_leader_subratings || detailDialog.food_subratings) && (
+              <div>
+                <div className="font-bold uppercase tracking-wider text-cream/60 mb-1">Sub-Ratings Breakdown</div>
+                <pre className="rounded-xl bg-black/40 p-3 text-[11px] overflow-x-auto">
+                  {JSON.stringify({
+                    ...(Object.keys(detailDialog.homestay_subratings || {}).length ? { homestay: detailDialog.homestay_subratings } : {}),
+                    ...(Object.keys(detailDialog.bus_subratings || {}).length ? { bus: detailDialog.bus_subratings } : {}),
+                    ...(Object.keys(detailDialog.jeep_subratings || {}).length ? { jeep: detailDialog.jeep_subratings } : {}),
+                    ...(Object.keys(detailDialog.trek_leader_subratings || {}).length ? { trek_leader: detailDialog.trek_leader_subratings } : {}),
+                    ...(Object.keys(detailDialog.food_subratings || {}).length ? { food: detailDialog.food_subratings } : {})
+                  }, null, 2)}
+                </pre>
+              </div>
+            )}
+
+            {Array.isArray(detailDialog.photo_paths) && detailDialog.photo_paths.length > 0 && (
+              <div className="space-y-2 border-t border-cream/10 pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <strong>Uploaded Photos</strong> · Photo publish permission: {detailDialog.photo_permission_granted ? 'Granted' : 'NOT granted'} · Status: {detailDialog.photo_moderation_status || 'pending'}
+                  </span>
+                  {canModerate && (
+                    <div className="flex gap-2">
+                      <Button onClick={() => runPhotoDecision(detailDialog, 'approved')} loading={busyId === detailDialog.id}>Approve Photos</Button>
+                      <Button variant="danger" onClick={() => runPhotoDecision(detailDialog, 'rejected')} loading={busyId === detailDialog.id}>Reject Photos</Button>
+                    </div>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {detailPhotos.map((p) => (
+                    <a key={p.path} href={p.url} target="_blank" rel="noreferrer" className="block rounded-lg overflow-hidden border border-cream/15">
+                      <img src={p.url} alt="Submitted review attachment" className="h-24 w-full object-cover" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end pt-2">
+              <Button variant="ghost" onClick={() => setDetailDialog(null)}>Close</Button>
+            </div>
+          </div>
+        </AdminDialog>
       )}
 
       {reasonDialog && (
@@ -240,10 +728,10 @@ export default function ReviewModerationView({ embedded = false }) {
           destructive={['delete', 'reject', 'revoke_permission'].includes(reasonDialog.decision)}
           description={
             reasonDialog.decision === 'delete'
-              ? 'This permanently deletes the review. The deletion, your reason and the reviewer are recorded in the audit log.'
-              : reasonDialog.decision === 'record_offline_permission'
+              ? 'This permanently deletes the review, records the moderator action in the audit log, and clears the traveller account’s 24-hour review cooldown so they may submit again.'
+              : ['record_offline_permission', 'approve_with_offline_permission'].includes(reasonDialog.decision)
                 ? 'Confirm you hold the reviewer’s written permission to publish, and say where it is recorded (e.g. "Email from reviewer, 2 Dec 2026").'
-                : 'Your reason is stored with the review and in the audit log. For change requests, the reviewer sees it in My Bookings.'
+                : 'Your reason is stored with the review and in the audit log. Rejected reviews preserve the 24-hour cooldown unless explicitly deleted.'
           }
           busy={busyId === reasonDialog.review.id}
           onCancel={() => setReasonDialog(null)}
@@ -253,11 +741,21 @@ export default function ReviewModerationView({ embedded = false }) {
         />
       )}
 
+      {trekDialog && (
+        <TrekDialog
+          review={trekDialog}
+          treks={treks.rows || []}
+          busy={busyId === trekDialog.id}
+          onCancel={() => setTrekDialog(null)}
+          onConfirm={(nextTrekId, reason) => runSetTrek(trekDialog, nextTrekId, reason)}
+        />
+      )}
+
       {adding && (
         <AddEditorialDialog
           treks={treks.rows || []}
           onCancel={() => setAdding(null)}
-          onSaved={() => { setAdding(null); reload(); }}
+          onSaved={() => { setAdding(null); refreshAll(); }}
         />
       )}
     </>
@@ -266,8 +764,8 @@ export default function ReviewModerationView({ embedded = false }) {
   if (embedded) return body;
   return (
     <EditorShell
-      title="Reviews & Ratings"
-      subtitle="Moderate booking-verified reviews. A review is public only when approved AND the reviewer (or recorded written consent) allows publication. Every decision is audit-logged."
+      title="Reviews, Ratings & QR Management"
+      subtitle="Moderate booking-verified reviews across Overall, Homestay, Bus, Jeep, Trek Leader & Food categories, issue signed Trek Leader QR codes, and export certificate data."
       action={
         <div className="flex items-center gap-3">
           <LiveBadge />
@@ -284,21 +782,46 @@ function ReasonDialog({ title, description, destructive, busy, onCancel, onConfi
   const [reason, setReason] = useState('');
   const valid = reason.trim().length >= 5 && reason.trim().length <= 500;
   return (
-    <div className="fixed inset-0 z-[210] bg-black/75 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="reason-title">
-      <div className="w-full max-w-md rounded-2xl border border-cream/20 bg-base p-6 text-cream shadow-2xl space-y-4">
-        <h2 id="reason-title" className="serif text-2xl">{title}</h2>
-        <p className="text-xs text-cream/65 leading-relaxed">{description}</p>
-        <Field label="Reason (5–500 characters)">
-          <TextArea rows={3} value={reason} onChange={setReason} maxLength={500} autoFocus />
-        </Field>
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
-          <Button variant={destructive ? 'danger' : 'primary'} onClick={() => onConfirm(reason.trim())} loading={busy} disabled={!valid || busy}>
-            Confirm
-          </Button>
-        </div>
+    <AdminDialog title={title} onCancel={onCancel} dismissible={!busy} maxWidthClass="max-w-md">
+      <p className="text-xs text-cream/65 leading-relaxed">{description}</p>
+      <Field label="Reason (5–500 characters)">
+        <TextArea rows={3} value={reason} onChange={setReason} maxLength={500} autoFocus />
+      </Field>
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
+        <Button variant={destructive ? 'danger' : 'primary'} onClick={() => onConfirm(reason.trim())} loading={busy} disabled={!valid || busy}>
+          Confirm
+        </Button>
       </div>
-    </div>
+    </AdminDialog>
+  );
+}
+
+function TrekDialog({ review, treks, busy, onCancel, onConfirm }) {
+  const [trek, setTrek] = useState(review.trek_id || '');
+  const [reason, setReason] = useState('');
+  const valid = reason.trim().length >= 5 && reason.trim().length <= 500;
+  return (
+    <AdminDialog title="Change trek" onCancel={onCancel} dismissible={!busy} maxWidthClass="max-w-md">
+      <p className="text-xs text-cream/65 leading-relaxed">
+        For editorial testimonials only. The change, your reason and the previous trek are recorded in the audit log. If the testimonial is public it
+        moves to the new trek's page straight away.
+      </p>
+      <Field label="Trek">
+        <Select
+          value={trek}
+          onChange={setTrek}
+          options={[{ value: '', label: 'No specific trek' }, ...treks.map((t) => ({ value: t.id, label: t.name }))]}
+        />
+      </Field>
+      <Field label="Reason (5–500 characters)">
+        <TextArea rows={2} value={reason} onChange={setReason} maxLength={500} />
+      </Field>
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
+        <Button onClick={() => onConfirm(trek, reason.trim())} loading={busy} disabled={!valid || busy}>Save trek</Button>
+      </div>
+    </AdminDialog>
   );
 }
 
@@ -307,7 +830,7 @@ function AddEditorialDialog({ treks, onCancel, onSaved }) {
   const [busy, setBusy] = useState(false);
 
   async function save() {
-    const problem = validateReviewInput({ rating: Number(draft.rating), body: draft.body });
+    const problem = validateReviewInput({ rating: Number(draft.rating), body: draft.body, requireBody: true });
     if (problem) return toast(problem, 'error');
     if (draft.reviewer_name.trim().length < 2) return toast('Reviewer name is required.', 'error');
     setBusy(true);
@@ -323,7 +846,7 @@ function AddEditorialDialog({ treks, onCancel, onSaved }) {
         moderation_status: 'pending',
         permission_granted: false
       });
-      toast('Editorial testimonial added as pending and private. Record written permission and approve it to publish.');
+      toast('Editorial testimonial added as pending and private. Use “Approve & record written permission” to publish it.');
       onSaved();
     } catch (err) {
       toast(err?.message || 'Could not add testimonial', 'error');
@@ -333,37 +856,34 @@ function AddEditorialDialog({ treks, onCancel, onSaved }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[210] bg-black/75 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="add-ed-title">
-      <div className="w-full max-w-lg rounded-2xl border border-cream/20 bg-base p-6 text-cream shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
-        <h2 id="add-ed-title" className="serif text-2xl">Add editorial testimonial</h2>
-        <p className="text-xs text-cream/60">
-          For feedback received outside the website (e.g. WhatsApp, email). It starts pending and private, and can be published only
-          after you record the person's written permission.
-        </p>
-        <Field label="Reviewer name"><TextInput value={draft.reviewer_name} onChange={(v) => setDraft({ ...draft, reviewer_name: v })} maxLength={60} /></Field>
-        <div className="grid sm:grid-cols-2 gap-4">
-          <Field label="Trek">
-            <Select
-              value={draft.trek_id}
-              onChange={(v) => setDraft({ ...draft, trek_id: v })}
-              options={[{ value: '', label: 'No specific trek' }, ...treks.map((t) => ({ value: t.id, label: t.name }))]}
-            />
-          </Field>
-          <Field label="Rating">
-            <Select
-              value={String(draft.rating)}
-              onChange={(v) => setDraft({ ...draft, rating: Number(v) })}
-              options={[5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: `${n} star${n === 1 ? '' : 's'}` }))}
-            />
-          </Field>
-        </div>
-        <Field label="Review date (optional)"><TextInput type="date" value={draft.review_date} onChange={(v) => setDraft({ ...draft, review_date: v })} /></Field>
-        <Field label="Review text (10–600 characters)"><TextArea rows={4} value={draft.body} onChange={(v) => setDraft({ ...draft, body: v.slice(0, 600) })} /></Field>
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
-          <Button onClick={save} loading={busy}>Add as pending</Button>
-        </div>
+    <AdminDialog title="Add editorial testimonial" onCancel={onCancel} dismissible={!busy}>
+      <p className="text-xs text-cream/60">
+        For feedback received outside the website (e.g. WhatsApp, email). It starts pending and private, and can be published only
+        after you record the person's written permission.
+      </p>
+      <Field label="Reviewer name"><TextInput value={draft.reviewer_name} onChange={(v) => setDraft({ ...draft, reviewer_name: v })} maxLength={60} /></Field>
+      <div className="grid sm:grid-cols-2 gap-4">
+        <Field label="Trek">
+          <Select
+            value={draft.trek_id}
+            onChange={(v) => setDraft({ ...draft, trek_id: v })}
+            options={[{ value: '', label: 'No specific trek' }, ...treks.map((t) => ({ value: t.id, label: t.name }))]}
+          />
+        </Field>
+        <Field label="Rating">
+          <Select
+            value={String(draft.rating)}
+            onChange={(v) => setDraft({ ...draft, rating: Number(v) })}
+            options={[5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: `${n} star${n === 1 ? '' : 's'}` }))}
+          />
+        </Field>
       </div>
-    </div>
+      <Field label="Review date (optional)"><TextInput type="date" value={draft.review_date} onChange={(v) => setDraft({ ...draft, review_date: v })} /></Field>
+      <Field label="Review text (10–1200 characters)"><TextArea rows={4} value={draft.body} onChange={(v) => setDraft({ ...draft, body: v.slice(0, 1200) })} /></Field>
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
+        <Button onClick={save} loading={busy}>Add as pending</Button>
+      </div>
+    </AdminDialog>
   );
 }

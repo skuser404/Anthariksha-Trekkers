@@ -13,6 +13,7 @@ import DestinationCard from '../components/DestinationCard.jsx';
 import ExplorerPhoto, { PhotoCredit } from '../components/ExplorerPhoto.jsx';
 import {
   INDIA_ZONES,
+  applyStateSettings,
   availableIndiaRegions,
   buildIndiaExplorer,
   buildInternationalExplorer,
@@ -24,6 +25,7 @@ import {
 } from '../data/explorerData.js';
 import { buildDestinationRecords, filterDestinations } from '../data/destinationAdapter.js';
 import { destinationPhoto } from '../data/destinationPhotos.js';
+import { useCatalogueStates } from '../../../lib/catalogueStates.js';
 
 const VIEW_COPY = {
   india: {
@@ -36,8 +38,8 @@ const VIEW_COPY = {
   international: {
     title: 'International adventures',
     pageTitle: 'International Destinations',
-    eyebrow: 'Destination explorer · Beyond India',
-    intro: 'Trekking and travel beyond India, planned around your dates. There are no fixed international departures yet — every trip here is arranged on request.',
+    eyebrow: 'Destination explorer · Worldwide',
+    intro: 'Worldwide trekking and travel experiences beyond India, planned around your dates. Browse featured international hubs or ask our planners to arrange an expedition anywhere in the world — every international trip is curated on request.',
     photo: 'card-international'
   },
   popular: {
@@ -157,8 +159,13 @@ export default function DestinationExplorerPage({ view = 'india' }) {
     return () => { alive = false; };
   }, [view, guideAttempt]);
 
-  // Only states / UTs with listed trips or a verified state guide are shown.
-  const india = useMemo(() => availableIndiaRegions(buildIndiaExplorer(experiences, guides.data)), [experiences, guides.data]);
+  // Only states / UTs with listed trips or a verified state guide are shown, plus the admin's
+  // state settings (hidden / always shown / currently unavailable).
+  const stateSettings = useCatalogueStates();
+  const india = useMemo(
+    () => availableIndiaRegions(applyStateSettings(buildIndiaExplorer(experiences, guides.data), stateSettings)),
+    [experiences, guides.data, stateSettings]
+  );
   const zonesShown = useMemo(() => INDIA_ZONES.filter((z) => india.some((r) => r.zone === z.key)), [india]);
   const indiaFiltered = useMemo(() => filterIndiaRegions(india, { q, zone, status }), [india, q, zone, status]);
   const indiaSummary = useMemo(() => summarizeIndia(india), [india]);

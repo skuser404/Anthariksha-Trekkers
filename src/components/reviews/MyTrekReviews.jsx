@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { Star, PenLine, Trash2, Eye, EyeOff, Loader2, RefreshCw } from 'lucide-react';
 import Modal from '../../design/Modal.jsx';
@@ -101,7 +102,7 @@ export default function MyTrekReviews({ user, experiences }) {
             <Star size={20} className="text-[#E2A62A]" aria-hidden /> Review your completed treks
           </h2>
           <p className="text-small text-muted mt-1">
-            One review per completed booking. Reviews are moderated, and published only if you give permission.
+            One review per completed booking (with a 24-hour account cooldown between submissions). Reviews are moderated before appearing publicly.
           </p>
         </div>
       </div>
@@ -139,20 +140,33 @@ export default function MyTrekReviews({ user, experiences }) {
                 </div>
 
                 {!review ? (
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-small text-muted">You haven't reviewed this trek yet.</span>
-                    <Button
-                      size="sm"
-                      onClick={() => setForm({ mode: 'create', booking: row, trekTitle: title })}
-                    >
-                      <PenLine size={14} aria-hidden /> Write a review
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        to={`/review?booking=${encodeURIComponent(row.booking_id)}`}
+                        className="btn btn-primary btn-sm"
+                      >
+                        <PenLine size={14} aria-hidden /> Detailed review & certificate
+                      </Link>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setForm({ mode: 'create', booking: row, trekTitle: title })}
+                      >
+                        Quick modal
+                      </Button>
+                    </div>
                   </div>
                 ) : (
                   <>
                     <div>
                       <StarDisplay value={review.rating} size={13} />
-                      <p className="mt-2 text-small text-charcoal line-clamp-3">"{review.body}"</p>
+                      {review.body ? (
+                        <p className="mt-2 text-small text-charcoal line-clamp-3">"{review.body}"</p>
+                      ) : (
+                        <p className="mt-2 text-small italic text-muted">Rating submitted (no written comment).</p>
+                      )}
                     </div>
                     {review.moderation_reason && ['changes_requested', 'rejected'].includes(review.moderation_status) && (
                       <p className="rounded-field bg-mist-50 border border-line px-3 py-2 text-xs text-muted-strong">
