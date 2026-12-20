@@ -41,8 +41,42 @@ export const BUSINESS_IDENTITY = {
   instagramUrl: 'https://www.instagram.com/anthariksha_trekkers/',
   linkedinUrl: 'https://www.linkedin.com/company/anthariksha-trekkers/home/?viewAsMember=true',
   leadership: [
-    { name: 'G. Sunil Kumar', role: 'Founder & CEO', discipline: 'Cybersecurity & Web Developer' },
-    { name: 'Anushka', role: 'Co-Founder', discipline: 'Data Analytics & AI' }
+    {
+      id: 'r-manoj',
+      name: 'R. Manoj',
+      role: 'Founder & Lead Organizer',
+      tier: 'founder',
+      department: 'Organisational Leadership',
+      reportsTo: null,
+      discipline: 'Overall organisational leadership, trek organisation, transport and vendor partnerships, availability and ground operations.'
+    },
+    {
+      id: 'g-sunil-kumar',
+      name: 'G. Sunil Kumar',
+      role: 'Technology & Operations Lead',
+      tier: 'lead',
+      department: 'Technology & Operations',
+      reportsTo: 'R. Manoj — Founder & Lead Organizer',
+      discipline: 'Leads the technology and operations function, including complete website development and maintenance, digital infrastructure, booking systems, ticketing and operational coordination.'
+    },
+    {
+      id: 'anushka',
+      name: 'Anushka',
+      role: 'Data & Operations Coordinator',
+      tier: 'coordinator',
+      department: 'Technology & Operations',
+      reportsTo: 'G. Sunil Kumar — Technology & Operations Lead',
+      discipline: 'Data management, trek information, booking records, documentation, information organisation and operational support.'
+    },
+    {
+      id: 's-priyanshi',
+      name: 'S Priyanshi',
+      role: 'Finance & Accounts Coordinator',
+      tier: 'coordinator',
+      department: 'Finance',
+      reportsTo: 'R. Manoj — Founder & Lead Organizer',
+      discipline: 'Financial documentation, expense tracking, payment records and accounts coordination.'
+    }
   ]
 };
 

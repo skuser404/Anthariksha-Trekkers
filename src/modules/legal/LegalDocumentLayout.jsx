@@ -153,7 +153,7 @@ export default function LegalDocumentLayout({
                 </p>
                 <p>
                   <strong className="text-forest-900">Leadership:</strong>{' '}
-                  {(BUSINESS_IDENTITY.leadership || []).map((l) => `${l.name} (${l.role})`).join(' · ') || 'G. Sunil Kumar (Founder & CEO) · Anushka (Co-Founder)'}
+                  {(BUSINESS_IDENTITY.leadership || []).map((l) => `${l.name} (${l.role})`).join(' · ') || 'R. Manoj (Founder & Lead Organizer) · G. Sunil Kumar (Technology & Operations Lead) · Anushka (Data & Operations Coordinator) · S Priyanshi (Finance & Accounts Coordinator)'}
                 </p>
                 <p>
                   <strong className="text-forest-900">Contact:</strong>{' '}

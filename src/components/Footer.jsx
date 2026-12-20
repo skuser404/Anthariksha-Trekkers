@@ -120,27 +120,37 @@ export default function Footer() {
             <button onClick={() => setOpenKind('safety')} className="link-underline hover:text-cream transition-colors">Safety Guidelines</button>
           </nav>
 
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 text-xs text-cream/50">
+          <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 text-xs text-cream/50">
             <span>© 2026 Anthariksha Trekkers · Bangalore · Made with the mountains in mind.</span>
 
-            <div className="flex flex-col sm:flex-row md:items-end gap-6 sm:gap-10">
-              <div className="flex flex-col md:items-end gap-1 text-left md:text-right">
-                <span className="eyebrow text-cream/40">Designed by</span>
-                <span className="serif text-base text-cream/85 leading-none transition-[text-shadow] duration-700 hover:[text-shadow:0_0_18px_rgba(210,119,46,0.45)]">
-                  G. Sunil Kumar
-                </span>
-                <span className="text-[10px] uppercase tracking-[0.2em] text-cream/45">
-                  Cybersecurity &amp; Web Developer
-                </span>
+            <div className="rounded-2xl border border-cream/10 bg-white/[0.02] px-5 py-4 space-y-3 text-left">
+              <div className="border-b border-cream/10 pb-2.5">
+                <div className="serif text-base text-cream/95 leading-snug">R. Manoj</div>
+                <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-cream/70">
+                  Founder &amp; Lead Organizer
+                </div>
               </div>
-              <div className="flex flex-col md:items-end gap-1 text-left md:text-right">
-                <span className="eyebrow text-cream/40">Alongside</span>
-                <span className="serif text-base text-cream/85 leading-none transition-[text-shadow] duration-700 hover:[text-shadow:0_0_18px_rgba(210,119,46,0.45)]">
-                  Anushka
-                </span>
-                <span className="text-[10px] uppercase tracking-[0.2em] text-cream/45">
-                  Data Analytics &amp; AI
-                </span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
+                <div>
+                  <div className="serif text-sm text-cream/90 leading-snug">G. Sunil Kumar</div>
+                  <div className="text-[9.5px] uppercase tracking-[0.16em] text-cream/55">
+                    Technology &amp; Operations Lead
+                  </div>
+                </div>
+                <div>
+                  <div className="serif text-sm text-cream/90 leading-snug">Anushka</div>
+                  <div className="text-[9.5px] uppercase tracking-[0.16em] text-cream/55">
+                    Data &amp; Operations Coordinator
+                  </div>
+                  <div className="text-[9.5px] text-cream/40">Reports to G. Sunil Kumar</div>
+                </div>
+                <div>
+                  <div className="serif text-sm text-cream/90 leading-snug">S Priyanshi</div>
+                  <div className="text-[9.5px] uppercase tracking-[0.16em] text-cream/55">
+                    Finance &amp; Accounts Coordinator
+                  </div>
+                  <div className="text-[9.5px] text-cream/40">Department: Finance</div>
+                </div>
               </div>
             </div>
           </div>

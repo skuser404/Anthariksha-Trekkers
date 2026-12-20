@@ -255,8 +255,8 @@ export default function MainFooter() {
               Safety Guidelines
             </button>
           </nav>
-          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-5 text-[12.5px] text-white/70">
-            <div>
+          <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 text-[12.5px] text-white/70">
+            <div className="min-w-0 lg:max-w-lg">
               {exp.footerNote && currentTheme?.slug !== 'forest-standard' && (
                 <div className="mb-1.5 font-semibold text-sand-100/95">{exp.footerNote}</div>
               )}
@@ -267,18 +267,40 @@ export default function MainFooter() {
             </div>
             <div
               data-testid="footer-leadership-attribution"
-              aria-label="Organization leadership"
-              className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-7 rounded-2xl border border-sand-100/15 bg-white/[0.03] px-5 py-4"
+              aria-label="Organisational leadership and team"
+              className="w-full lg:w-auto lg:min-w-[540px] lg:max-w-[680px] rounded-2xl border border-sand-100/15 bg-white/[0.03] px-5 py-4 space-y-3.5"
             >
-              <div>
-                <div className="serif text-[16px] font-medium text-sand-100 tracking-wide">G. Sunil Kumar</div>
-                <div className="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-sand-100/90">Founder &amp; CEO</div>
-                <div className="mt-0.5 text-[10px] uppercase tracking-[0.16em] text-sand-100/65">Cybersecurity &amp; Web Developer</div>
+              <div className="border-b border-sand-100/15 pb-3">
+                <div className="serif text-[17px] font-medium text-sand-100 tracking-wide">R. Manoj</div>
+                <div className="mt-0.5 text-[10px] font-bold uppercase tracking-[0.2em] text-sand-100/95">
+                  Founder &amp; Lead Organizer
+                </div>
               </div>
-              <div className="border-t border-sand-100/10 pt-3 sm:border-t-0 sm:border-l sm:border-sand-100/15 sm:pl-7 sm:pt-0">
-                <div className="serif text-[16px] font-medium text-sand-100 tracking-wide">Anushka</div>
-                <div className="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-sand-100/90">Co-Founder</div>
-                <div className="mt-0.5 text-[10px] uppercase tracking-[0.16em] text-sand-100/65">Data Analytics &amp; AI</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                <div>
+                  <div className="serif text-[15px] font-medium text-sand-100 tracking-wide">G. Sunil Kumar</div>
+                  <div className="mt-0.5 text-[9.5px] font-bold uppercase tracking-[0.16em] text-sand-100/90">
+                    Technology &amp; Operations Lead
+                  </div>
+                </div>
+                <div className="border-t border-sand-100/10 pt-2.5 sm:border-t-0 sm:border-l sm:border-sand-100/15 sm:pl-4 sm:pt-0">
+                  <div className="serif text-[15px] font-medium text-sand-100 tracking-wide">Anushka</div>
+                  <div className="mt-0.5 text-[9.5px] font-bold uppercase tracking-[0.16em] text-sand-100/90">
+                    Data &amp; Operations Coordinator
+                  </div>
+                  <div className="mt-0.5 text-[9.5px] text-sand-100/65">
+                    Reports to G. Sunil Kumar
+                  </div>
+                </div>
+                <div className="border-t border-sand-100/10 pt-2.5 sm:col-span-2 lg:col-span-1 lg:border-t-0 lg:border-l lg:border-sand-100/15 lg:pl-4 lg:pt-0">
+                  <div className="serif text-[15px] font-medium text-sand-100 tracking-wide">S Priyanshi</div>
+                  <div className="mt-0.5 text-[9.5px] font-bold uppercase tracking-[0.16em] text-sand-100/90">
+                    Finance &amp; Accounts Coordinator
+                  </div>
+                  <div className="mt-0.5 text-[9.5px] text-sand-100/65">
+                    Department: Finance
+                  </div>
+                </div>
               </div>
             </div>
           </div>
