@@ -83,8 +83,8 @@ export default function TrendingSeasonalTreks({
     return (
       <section aria-labelledby="trending-seasonal-title" className="bg-mist-50 py-10 lg:py-14">
         <Container>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {[0, 1, 2, 3].map((i) => <CardSkeleton key={i} />)}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6">
+            {[0, 1, 2].map((i) => <CardSkeleton key={i} />)}
           </div>
         </Container>
       </section>
@@ -144,7 +144,7 @@ export default function TrendingSeasonalTreks({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 lg:gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6">
           {items.map(({ cfg, exp, displayTitle }, index) => {
             const isNyCampaign = cfg.id === GOKARNA_NY27_CAMPAIGN.id;
             const pv = exp.pricing || computeDisplayPricing({
@@ -181,7 +181,7 @@ export default function TrendingSeasonalTreks({
                 initial={{ opacity: 1, y: 12 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.01 }}
-                transition={{ duration: 0.35, delay: (index % 4) * 0.04 }}
+                transition={{ duration: 0.35, delay: (index % 3) * 0.04 }}
                 data-testid={`trending-card-${cfg.id}`}
                 className={`group relative flex h-full flex-col overflow-hidden rounded-card transition-[transform,box-shadow] duration-base hover:-translate-y-1 ${
                   isNyCampaign
@@ -194,7 +194,7 @@ export default function TrendingSeasonalTreks({
                     src={exp.image}
                     alt={`${displayTitle} landscape photography`}
                     className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.06]"
-                    sizes={isNyCampaign ? '(max-width: 768px) 96vw, 680px' : '(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 310px'}
+                    sizes={isNyCampaign ? '(max-width: 768px) 96vw, 820px' : '(max-width: 767px) 94vw, (max-width: 1023px) 46vw, 410px'}
                   />
                   <div
                     className={`absolute inset-0 ${
@@ -205,39 +205,41 @@ export default function TrendingSeasonalTreks({
                     aria-hidden="true"
                   />
 
-                  <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] shadow-sm ${
-                        isNyCampaign
-                          ? 'bg-amber-400 text-[#0B1726]'
-                          : 'bg-white/95 text-forest-900'
-                      }`}
-                    >
-                      {isNyCampaign ? <Compass size={11} aria-hidden /> : <Mountain size={11} aria-hidden />}
-                      {cfg.eyebrow}
-                    </span>
+                  <div className="absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-1.5">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold uppercase leading-none tracking-[0.07em] shadow-sm ${
+                          isNyCampaign
+                            ? 'bg-amber-400 text-[#0B1726]'
+                            : 'bg-white/95 text-forest-900'
+                        }`}
+                      >
+                        {isNyCampaign ? <Compass size={11} aria-hidden /> : <Mountain size={11} aria-hidden />}
+                        {cfg.eyebrow}
+                      </span>
 
-                    {!isNyCampaign && exp.difficultyLabel && (
-                      <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-bold ${TONE_MAP[toneKey]}`}>
-                        {exp.difficultyLabel}
-                      </span>
-                    )}
-                  </div>
+                      {!isNyCampaign && exp.difficultyLabel && (
+                        <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-bold leading-none ${TONE_MAP[toneKey]}`}>
+                          {exp.difficultyLabel}
+                        </span>
+                      )}
+                    </div>
 
-                  <div className="absolute top-3 right-3">
-                    {isClosed ? (
-                      <span className="rounded-full bg-rose-950/90 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-rose-100 border border-rose-400/40">
-                        Closed
-                      </span>
-                    ) : isComingSoon ? (
-                      <span className="rounded-full bg-amber-950/90 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-amber-100 border border-amber-400/40">
-                        Coming Soon
-                      </span>
-                    ) : (
-                      <span className="rounded-full bg-emerald-950/85 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-emerald-100 border border-emerald-400/40">
-                        Available
-                      </span>
-                    )}
+                    <div className="shrink-0">
+                      {isClosed ? (
+                        <span className="inline-flex items-center whitespace-nowrap rounded-full bg-rose-950/90 px-2.5 py-1 text-[11px] font-bold uppercase leading-none tracking-[0.07em] text-rose-100 border border-rose-400/40">
+                          Closed
+                        </span>
+                      ) : isComingSoon ? (
+                        <span className="inline-flex items-center whitespace-nowrap rounded-full bg-amber-950/90 px-2.5 py-1 text-[11px] font-bold uppercase leading-none tracking-[0.07em] text-amber-100 border border-amber-400/40">
+                          Coming Soon
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center whitespace-nowrap rounded-full bg-emerald-950/85 px-2.5 py-1 text-[11px] font-bold uppercase leading-none tracking-[0.07em] text-emerald-100 border border-emerald-400/40">
+                          Available
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {isNyCampaign && (
@@ -285,7 +287,7 @@ export default function TrendingSeasonalTreks({
                     )}
                   </div>
 
-                  <div className={`mt-auto pt-4 flex flex-wrap items-end justify-between gap-2 border-t ${isNyCampaign ? 'border-white/15' : 'border-line'}`}>
+                  <div className={`mt-auto pt-4 flex flex-wrap items-end justify-between gap-3 border-t ${isNyCampaign ? 'border-white/15' : 'border-line'}`}>
                     <div>
                       {isClosed ? (
                         <span className={`text-[13px] font-bold ${isNyCampaign ? 'text-rose-300' : 'text-rose-700'}`}>
@@ -317,7 +319,7 @@ export default function TrendingSeasonalTreks({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-2">
                       <Link
                         to={cfg.route}
                         state={cfg.route.startsWith('/experiences/') ? modalState : undefined}

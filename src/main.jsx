@@ -9,11 +9,14 @@ import './index.css';
 const inviteTarget = typeof window !== 'undefined' ? adminSetupRedirect(window.location) : null;
 if (inviteTarget) window.history.replaceState(null, '', inviteTarget);
 
-// Public pages: apply the last known site theme before the first paint so a
-// festival theme does not flash Forest Standard. The admin panel (ADMIN_PATHS
-// in App.jsx) keeps its own colours and is skipped.
-if (typeof window !== 'undefined' && !/^\/(antariksha-control-panel|control-room)/.test(window.location.pathname)) {
-  bootstrapThemeFromCache();
+// Apply public-site light theme class synchronously before first React paint
+// so public routes never flash the dark legacy body background.
+if (typeof window !== 'undefined') {
+  const isPortal = /^\/(antariksha-control-panel|control-room|trek-lead|lead-portal)/.test(window.location.pathname);
+  document.body.classList.toggle('public-site', !isPortal);
+  if (!/^\/(antariksha-control-panel|control-room)/.test(window.location.pathname)) {
+    bootstrapThemeFromCache();
+  }
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(

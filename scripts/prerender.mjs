@@ -451,6 +451,33 @@ export function resolvePagePayload(pathname) {
   return null;
 }
 
+const PRERENDER_CRITICAL_CSS = `<style id="anth-prerender-style">
+      html,body{margin:0;background:#FAF8F4;color:#14251E;font-family:Manrope,system-ui,-apple-system,sans-serif;}
+      .anth-boot-splash{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#FAF8F4;color:#14251E;text-align:center;padding:24px;}
+      .anth-boot-logo{width:64px;height:64px;border-radius:9999px;object-fit:cover;border:1px solid #E2DACB;box-shadow:0 8px 24px -10px rgba(20,37,30,0.18);}
+      .anth-boot-name{margin:0;font-family:Fraunces,Georgia,serif;font-size:22px;font-weight:500;letter-spacing:-0.015em;color:#14251E;}
+      .anth-boot-tagline{margin:0;font-family:Fraunces,Georgia,serif;font-style:italic;font-size:13px;letter-spacing:0.02em;color:#8B6420;}
+      .anth-boot-track{width:132px;height:2px;margin-top:6px;border-radius:9999px;background:#E8E1D3;overflow:hidden;position:relative;}
+      .anth-boot-bar{position:absolute;inset:0;width:45%;border-radius:9999px;background:linear-gradient(90deg,#14251E,#B88E38);animation:anthBootSlide 1.15s cubic-bezier(0.4,0,0.2,1) infinite;}
+      @keyframes anthBootSlide{0%{transform:translateX(-110%);}100%{transform:translateX(240%);}}
+      @keyframes anthSplashReveal{to{opacity:0;visibility:hidden;pointer-events:none;}}
+      .anth-boot-splash{animation:anthSplashReveal 0.35s ease 5s forwards;}
+      @media (scripting:none){.anth-boot-splash{display:none!important;}}
+      @media (prefers-reduced-motion:reduce){.anth-boot-bar{animation:none;width:100%;opacity:0.65;}}
+      .anth-prerender{max-width:72rem;margin:0 auto;padding:5.5rem 1.25rem 3.5rem;color:#14251E;background:#FAF8F4;font-family:Manrope,system-ui,-apple-system,sans-serif;line-height:1.65;}
+      .anth-prerender main{display:flex;flex-direction:column;gap:1.75rem;}
+      .anth-prerender h1{margin:0;font-family:Fraunces,Georgia,serif;font-size:clamp(1.85rem,4vw,2.75rem);font-weight:500;line-height:1.12;letter-spacing:-0.02em;color:#14251E;}
+      .anth-prerender h2{margin:1rem 0 0.5rem;font-family:Fraunces,Georgia,serif;font-size:1.35rem;font-weight:500;color:#14251E;}
+      .anth-prerender p{margin:0.5rem 0 0;color:#4B5650;max-width:64ch;}
+      .anth-prerender nav ul,.anth-prerender section ul{list-style:none;margin:0.5rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:0.5rem;}
+      .anth-prerender nav a,.anth-prerender section li a{display:inline-block;padding:0.35rem 0.75rem;border:1px solid #E2DACB;border-radius:9999px;background:#FFFFFF;color:#14251E;text-decoration:none;font-size:0.875rem;}
+      .anth-prerender nav a:hover,.anth-prerender section li a:hover{border-color:#B88E38;}
+    </style>`;
+
+function bootSplashHtml() {
+  return `<div class="anth-boot-splash" role="status" aria-label="Anthariksha Trekkers"><img src="/images/web/logo-192.png" alt="Anthariksha Trekkers" width="64" height="64" class="anth-boot-logo" /><p class="anth-boot-name">Anthariksha Trekkers</p><p class="anth-boot-tagline">Born to Trek, Built to Explore</p><div class="anth-boot-track" aria-hidden="true"><span class="anth-boot-bar"></span></div></div>`;
+}
+
 function injectHeadAndRoot(templateHtml, { pathname, payload, chunks = [] }) {
   let out = templateHtml;
 
@@ -495,6 +522,7 @@ function injectHeadAndRoot(templateHtml, { pathname, payload, chunks = [] }) {
 
   const canonicalUrl = pathname === '/' ? `${SITE_ORIGIN}/` : `${SITE_ORIGIN}${pathname}`;
   const headExtras = [];
+  headExtras.push(PRERENDER_CRITICAL_CSS);
   headExtras.push(`<link rel="canonical" href="${htmlEscape(canonicalUrl)}" />`);
   headExtras.push(`<meta property="og:url" content="${htmlEscape(canonicalUrl)}" />`);
   headExtras.push(`<link rel="alternate" hreflang="en-IN" href="${htmlEscape(canonicalUrl)}" />`);
@@ -509,8 +537,9 @@ function injectHeadAndRoot(templateHtml, { pathname, payload, chunks = [] }) {
     out = out.replace('</head>', `    ${headExtras.join('\n    ')}\n  </head>`);
   }
 
-  // Put semantic HTML inside <div id="root"> (visually lightweight container replaced on React createRoot mount)
-  const semanticWrapper = `<div id="root"><div class="anth-prerender" data-prerender="true" style="max-width:72rem;margin:0 auto;padding:6rem 1rem 3rem;color:#14251e;background:#f8faf9;font-family:Manrope,system-ui,sans-serif">${pathname === '/' ? payload.body : arrangeBody(payload)}</div></div>`;
+  // Keep full semantic HTML inside <div id="root"> for search crawlers and no-JS visitors,
+  // paired with a branded warm-ivory loading shell while the JS bundle initializes.
+  const semanticWrapper = `<div id="root">${bootSplashHtml()}<div class="anth-prerender" data-prerender="true">${pathname === '/' ? payload.body : arrangeBody(payload)}</div></div>`;
   out = out.replace('<div id="root"></div>', semanticWrapper);
 
   return out;

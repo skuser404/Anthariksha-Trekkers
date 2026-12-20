@@ -154,10 +154,13 @@ function PublicLayout() {
       ? '/destinations'
       : rawPath;
   const motionKey = rawPath.split('/')[1] || 'home';
+  const isReviewRoute = rawPath === '/review' || rawPath.startsWith('/review/');
 
   return (
     <div className="relative min-h-screen bg-mist-50 text-charcoal [color-scheme:light]">
-      <ThemeAtmosphereOverlay effect={currentTheme?.experience?.animationEffect} themeSlug={currentTheme?.slug} />
+      {!isReviewRoute && (
+        <ThemeAtmosphereOverlay effect={currentTheme?.experience?.animationEffect} themeSlug={currentTheme?.slug} />
+      )}
       <AnnouncementBanner />
       <MainHeader />
       <main id="main" tabIndex={-1} className="outline-none">

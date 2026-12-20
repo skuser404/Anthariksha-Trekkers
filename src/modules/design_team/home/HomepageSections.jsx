@@ -40,16 +40,16 @@ const Band = ({ tone = 'mist', id, labelledBy, children, className = '', nature 
   );
 };
 
-function ExperienceRail({ items, loading, label, carousel = false }) {
+function ExperienceRail({ items, loading, label, carousel = false, cols = 'lg:grid-cols-3' }) {
   if (loading && !items.length) {
     return (
-      <CardRail label={label} carousel={carousel}>
-        {[0, 1, 2, 3].map((i) => <RailItem key={i} carousel={carousel}><CardSkeleton /></RailItem>)}
+      <CardRail label={label} carousel={carousel} cols={cols}>
+        {[0, 1, 2].map((i) => <RailItem key={i} carousel={carousel}><CardSkeleton /></RailItem>)}
       </CardRail>
     );
   }
   return (
-    <CardRail label={label} carousel={carousel}>
+    <CardRail label={label} carousel={carousel} cols={cols}>
       {items.map((x, i) => (
         <RailItem key={x.slug} carousel={carousel}><ExperienceCard exp={x} index={i} /></RailItem>
       ))}
@@ -135,7 +135,7 @@ export function WeekendGetaways({ experiences, loading, excludeGokarna = false }
         action={{ to: '/search?cat=explore&experience=weekend', label: 'All weekend trips' }}
       />
       {items.length ? (
-        <ExperienceRail items={items} loading={loading} label="Weekend getaways" />
+        <ExperienceRail items={items} loading={loading} label="Weekend getaways" cols="lg:grid-cols-3" />
       ) : (
         <EmptyState icon={CalendarHeart} title="No weekend trips listed right now" />
       )}

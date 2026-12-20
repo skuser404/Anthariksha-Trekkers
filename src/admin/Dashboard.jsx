@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Calendar, Image as ImageIcon, Share2, Tag, Megaphone, FileText,
@@ -213,6 +213,7 @@ function DashboardShell({ user }) {
   const [section, setSection] = useState('overview');
   const [filterText, setFilterText] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const mainRef = useRef(null);
 
   const visibleGroups = useMemo(() => {
     const q = filterText.trim().toLowerCase();
@@ -230,15 +231,19 @@ function DashboardShell({ user }) {
   const ActiveView = section !== 'overview' ? VIEWS[section] : null;
 
   useEffect(() => {
-    window.scrollTo({ top: 0 });
+    // Scroll only the independent main workspace container; never move the sidebar or window.
+    mainRef.current?.scrollTo({ top: 0 });
   }, [section]);
 
   return (
-    <div className="min-h-screen bg-base text-cream flex flex-col">
+    <div
+      data-testid="admin-shell"
+      className="h-screen h-[100dvh] bg-base text-cream flex flex-col overflow-hidden"
+    >
       <ToastHost />
 
-      {/* Top Enterprise Control Header */}
-      <header className="sticky top-0 z-30 bg-base/90 backdrop-blur-xl border-b border-cream/10">
+      {/* Top Enterprise Control Header (pinned outside both scroll containers) */}
+      <header className="shrink-0 z-50 bg-base/95 backdrop-blur-xl border-b border-cream/10">
         <div className="px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -295,25 +300,46 @@ function DashboardShell({ user }) {
         </div>
       </header>
 
-      <div className="flex-1 flex relative">
-        {/* Responsive Sidebar */}
+      <div className="flex-1 min-h-0 flex relative overflow-hidden">
+        {/* Mobile drawer backdrop */}
+        {mobileNavOpen && (
+          <button
+            type="button"
+            aria-label="Close admin navigation"
+            onClick={() => setMobileNavOpen(false)}
+            className="lg:hidden absolute inset-0 z-30 bg-black/55 cursor-default"
+          />
+        )}
+
+        {/* Responsive Sidebar — header/filter stay pinned; nav list scrolls independently */}
         <aside
+          data-testid="admin-sidebar"
           className={`${
-            mobileNavOpen ? 'fixed inset-y-0 left-0 z-40 pt-16 block' : 'hidden lg:block'
-          } w-72 shrink-0 border-r border-cream/10 bg-base p-4 overflow-y-auto`}
+            mobileNavOpen ? 'absolute inset-y-0 left-0 z-40 flex shadow-2xl' : 'hidden lg:flex'
+          } flex-col min-h-0 h-full w-72 max-w-[85vw] shrink-0 border-r border-cream/10 bg-base overflow-hidden`}
         >
-          <div className="relative mb-4">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-cream/40" />
-            <input
-              type="search"
-              placeholder="Filter modules…"
-              value={filterText}
-              onChange={(e) => setFilterText(e.target.value)}
-              className="w-full rounded-full border border-cream/15 bg-cream/[0.04] pl-8 pr-3 py-1.5 text-xs text-cream placeholder:text-cream/40 outline-none focus:border-ember"
-            />
+          <div className="shrink-0 p-4 pb-3 border-b border-cream/10">
+            <div className="px-1 mb-2.5 text-[10.5px] font-bold uppercase tracking-[0.16em] text-cream/55">
+              Control Centre
+            </div>
+            <div className="relative">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-cream/40" />
+              <input
+                type="search"
+                placeholder="Filter modules…"
+                value={filterText}
+                onChange={(e) => setFilterText(e.target.value)}
+                className="w-full rounded-full border border-cream/15 bg-cream/[0.04] pl-8 pr-3 py-1.5 text-xs text-cream placeholder:text-cream/40 outline-none focus:border-ember"
+              />
+            </div>
           </div>
 
-          <nav aria-label="Control Centre Sections" className="space-y-5">
+          <nav
+            data-testid="admin-sidebar-nav"
+            data-lenis-prevent
+            aria-label="Control Centre Sections"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 pb-8 space-y-5"
+          >
             {visibleGroups.map((g) => (
               <div key={g.group}>
                 <div className="px-2 mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-cream/45">
@@ -346,8 +372,13 @@ function DashboardShell({ user }) {
           </nav>
         </aside>
 
-        {/* Main Workspace */}
-        <main className="flex-1 min-w-0 px-5 sm:px-8 lg:px-10 py-8 lg:py-10">
+        {/* Main Workspace — independent vertical scroll container */}
+        <main
+          ref={mainRef}
+          data-testid="admin-main"
+          data-lenis-prevent
+          className="flex-1 min-h-0 min-w-0 h-full overflow-y-auto overflow-x-hidden overscroll-contain px-5 sm:px-8 lg:px-10 py-8 lg:py-10 pb-14"
+        >
           <AnimatePresence mode="wait">
             {section === 'overview' && (
               <motion.div

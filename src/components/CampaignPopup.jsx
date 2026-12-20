@@ -20,7 +20,7 @@ const COOLDOWN_BY_FREQ = {
   once_per_week: 7 * 24 * 60 * 60 * 1000,
   once_per_campaign: 365 * 24 * 60 * 60 * 1000,
 };
-const SUPPRESSED_PREFIXES = ['/admin', '/login', '/my-bookings', '/trek-lead', '/account', '/privacy-dashboard'];
+const SUPPRESSED_PREFIXES = ['/admin', '/login', '/my-bookings', '/trek-lead', '/account', '/privacy-dashboard', '/review'];
 
 function readDismissedMap(freq = 'once_per_day') {
   if (typeof window === 'undefined') return {};

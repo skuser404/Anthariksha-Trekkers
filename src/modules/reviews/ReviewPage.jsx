@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertCircle,
+  ArrowLeft,
+  ArrowRight,
   Award,
   Calendar,
   Camera,
@@ -17,7 +19,6 @@ import {
   Mountain,
   Send,
   ShieldCheck,
-  Sparkles,
   Star,
   User,
   X
@@ -65,26 +66,30 @@ const OVERALL_SENTIMENTS = [
   'Outstanding — unforgettable!'
 ];
 
-const CELEBRATION_PARTICLES = [
-  { x: -118, y: -74, size: 7, delay: 0.08, color: '#F6E6B8' },
-  { x: 112, y: -82, size: 8, delay: 0.1, color: '#34D399' },
-  { x: -136, y: 12, size: 6, delay: 0.14, color: '#D4A843' },
-  { x: 138, y: 18, size: 6, delay: 0.12, color: '#F0C75E' },
-  { x: -82, y: -114, size: 5, delay: 0.16, color: '#6EE7B7' },
-  { x: 84, y: -112, size: 5, delay: 0.18, color: '#F6E6B8' },
-  { x: -94, y: 84, size: 6, delay: 0.15, color: '#F0C75E' },
-  { x: 96, y: 80, size: 7, delay: 0.13, color: '#34D399' },
-  { x: -34, y: -128, size: 6, delay: 0.2, color: '#D4A843' },
-  { x: 38, y: -126, size: 5, delay: 0.22, color: '#A7F3D0' }
-];
+const CARD_CLASS =
+  'rounded-3xl border border-[#E7E1D5] bg-white p-6 sm:p-9 shadow-[0_1px_2px_rgba(20,37,30,0.04),0_14px_36px_-22px_rgba(20,37,30,0.14)] scroll-mt-28';
+
+const LABEL_CLASS = 'block text-[13px] font-semibold text-[#1E2622]';
 
 const INPUT_CLASS =
-  'mt-1.5 h-12 w-full rounded-xl border border-white/15 bg-[#061124]/90 px-4 text-[14.5px] text-white placeholder:text-white/35 outline-none transition-colors duration-200 hover:border-white/25 focus:border-[#F0C75E] focus:bg-[#07152D] focus:ring-2 focus:ring-[#F0C75E]/25 disabled:opacity-55';
+  'mt-1.5 h-12 w-full rounded-xl border border-[#D4CEC2] bg-white px-4 text-[14.5px] text-[#18201D] placeholder:text-[#818A84] outline-none transition-colors duration-200 hover:border-[#A89F8D] focus:border-[#9A7228] focus:ring-4 focus:ring-[#C59B43]/15 disabled:bg-[#F7F5F0] disabled:text-[#66736A] disabled:cursor-not-allowed';
 
-const SELECT_CLASS = `${INPUT_CLASS} [color-scheme:dark] cursor-pointer`;
+const SELECT_CLASS =
+  `${INPUT_CLASS} appearance-none pr-10 bg-no-repeat [color-scheme:light] cursor-pointer`;
+
+const SELECT_STYLE = {
+  backgroundImage:
+    'url("data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'16\' height=\'16\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2356625A\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'><path d=\'m6 9 6 6 6-6\'/></svg>")',
+  backgroundPosition: 'right 0.9rem center'
+};
+
+const DATE_CLASS = `${INPUT_CLASS} [color-scheme:light] cursor-pointer`;
 
 const TEXTAREA_CLASS =
-  'mt-1.5 w-full rounded-xl border border-white/15 bg-[#061124]/90 px-4 py-3 text-[14.5px] leading-relaxed text-white placeholder:text-white/35 outline-none transition-colors duration-200 hover:border-white/25 focus:border-[#F0C75E] focus:bg-[#07152D] focus:ring-2 focus:ring-[#F0C75E]/25 disabled:opacity-55 resize-y';
+  'mt-1.5 w-full rounded-xl border border-[#D4CEC2] bg-white px-4 py-3 text-[14.5px] leading-relaxed text-[#18201D] placeholder:text-[#818A84] outline-none transition-colors duration-200 hover:border-[#A89F8D] focus:border-[#9A7228] focus:ring-4 focus:ring-[#C59B43]/15 disabled:bg-[#F7F5F0] disabled:text-[#66736A] resize-y';
+
+const CHECKBOX_CLASS =
+  'mt-0.5 h-4 w-4 shrink-0 rounded border-[#C6BFB0] accent-[#14251E] cursor-pointer';
 
 function readSavedDraft() {
   try {
@@ -153,24 +158,24 @@ const StarRatingInput = memo(function StarRatingInput({
     <div
       className={`rounded-2xl border transition-colors duration-200 ${
         hero
-          ? 'border-[#D4A843]/40 bg-gradient-to-br from-[#0F2445] via-[#0B1C37] to-[#08152B] p-5 sm:p-6 shadow-[0_14px_38px_rgba(0,0,0,0.28)]'
+          ? 'border-[#DFC996] bg-[#FCF9F2] p-5 sm:p-6'
           : current > 0
-            ? 'border-[#D4A843]/30 bg-[#081830] p-4'
-            : 'border-white/10 bg-[#07152B]/85 p-4 hover:border-white/20'
+            ? 'border-[#DFCFA8] bg-[#FEFCF8] p-4'
+            : 'border-[#EAE4D8] bg-[#FDFCFA] p-4 hover:border-[#D5CCBC]'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className={hero ? 'text-sm font-semibold text-white' : 'text-[13px] font-semibold text-[#F5EFE0]'}>
+        <span className={hero ? 'text-[14.5px] font-semibold text-forest-900' : 'text-[13px] font-semibold text-[#1E2622]'}>
           {label}
-          {required && <span className="text-[#F0C75E] ml-1">*</span>}
+          {required && <span className="text-[#9A7228] ml-1">*</span>}
         </span>
         <span
-          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
             active > 0
-              ? 'bg-[#D4A843]/15 text-[#F6E6B8] border border-[#D4A843]/35'
+              ? 'bg-[#F6E6B8]/55 text-[#6D4E15] border border-[#D4B46A]/55'
               : value === null && allowNA
-                ? 'bg-white/10 text-white/75 border border-white/15'
-                : 'text-white/50'
+                ? 'bg-[#EFECE5] text-[#4B5650] border border-[#DDD7CB]'
+                : 'text-[#66736A]'
           }`}
         >
           {value === null && allowNA
@@ -182,10 +187,10 @@ const StarRatingInput = memo(function StarRatingInput({
                 : 'Select 1–5 stars'}
         </span>
       </div>
-      {hint && <p className="mt-1 text-[11.5px] text-white/55">{hint}</p>}
+      {hint && <p className="mt-1 text-[12px] text-[#5E6963]">{hint}</p>}
 
       <div
-        className={`mt-3 flex flex-wrap items-center ${hero ? 'gap-2.5' : 'gap-1.5'}`}
+        className={`mt-3.5 flex flex-wrap items-center ${hero ? 'gap-2.5' : 'gap-1.5'}`}
         role="group"
         aria-label={label}
         onMouseLeave={() => setHover(0)}
@@ -203,13 +208,13 @@ const StarRatingInput = memo(function StarRatingInput({
               onClick={() => onChange(star)}
               className={`${
                 hero ? 'h-12 w-12 rounded-xl' : 'h-10 w-10 rounded-xl'
-              } flex items-center justify-center border transition-all duration-150 active:scale-95 ${
+              } flex items-center justify-center border transition-all duration-150 outline-none focus-visible:ring-4 focus-visible:ring-[#C59B43]/25 active:scale-95 ${
                 filled
-                  ? 'border-[#F0C75E] bg-gradient-to-b from-[#F0C75E]/25 to-[#C8963E]/15 text-[#F6D377] shadow-[0_4px_16px_rgba(240,199,94,0.22)]'
-                  : 'border-white/15 bg-white/[0.03] text-white/35 hover:border-[#F0C75E]/50 hover:text-white/80'
+                  ? 'border-[#C89F46] bg-[#FBF2DA] text-[#B08328]'
+                  : 'border-[#DCD5C8] bg-white text-[#B2ABA0] hover:border-[#C59B43] hover:text-[#9A7228]'
               } disabled:opacity-50`}
             >
-              <Star size={hero ? 22 : 17} fill={filled ? 'currentColor' : 'none'} aria-hidden />
+              <Star size={hero ? 21 : 17} fill={filled ? 'currentColor' : 'none'} strokeWidth={1.85} aria-hidden />
             </button>
           );
         })}
@@ -220,10 +225,10 @@ const StarRatingInput = memo(function StarRatingInput({
             disabled={disabled}
             aria-pressed={value === null}
             onClick={() => onChange(null)}
-            className={`ml-auto h-9 px-3 rounded-xl border text-[11.5px] font-medium transition-colors duration-150 ${
+            className={`ml-auto h-9 px-3 rounded-xl border text-[11.5px] font-semibold transition-colors duration-150 outline-none focus-visible:ring-4 focus-visible:ring-[#C59B43]/20 ${
               value === null
-                ? 'border-[#D4A843]/55 bg-[#D4A843]/20 text-[#F6E6B8]'
-                : 'border-white/15 bg-white/[0.03] text-white/60 hover:border-white/30 hover:text-white'
+                ? 'border-[#C59B43]/70 bg-[#F6E6B8]/50 text-[#6D4E15]'
+                : 'border-[#DCD5C8] bg-white text-[#5E6963] hover:border-[#A89F8D] hover:text-[#18201D]'
             } disabled:opacity-50`}
           >
             N/A
@@ -236,28 +241,30 @@ const StarRatingInput = memo(function StarRatingInput({
 
 function SectionCardHeader({ step, icon: Icon, title, subtitle, done }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-white/10">
+    <div className="flex flex-wrap items-start justify-between gap-3 pb-5 border-b border-[#EFEAE0]">
       <div className="flex items-start gap-3.5">
         <div
           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors ${
             done
-              ? 'border-emerald-400/45 bg-emerald-400/15 text-emerald-300'
-              : 'border-[#D4A843]/35 bg-[#D4A843]/15 text-[#F6E6B8]'
+              ? 'border-[#B9DBC7] bg-[#ECF6F0] text-[#226B46]'
+              : 'border-[#E2D2AC] bg-[#FAF4E4] text-[#8E671F]'
           }`}
         >
-          {done ? <Check size={18} aria-hidden /> : <Icon size={18} aria-hidden />}
+          {done ? <Check size={18} strokeWidth={2.2} aria-hidden /> : <Icon size={18} strokeWidth={1.8} aria-hidden />}
         </div>
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#F0C75E]">
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#8E671F]">
             Section {step} of 3
           </p>
-          <h2 className="serif mt-0.5 text-xl sm:text-2xl font-medium text-white">{title}</h2>
-          {subtitle && <p className="mt-0.5 text-xs text-white/60">{subtitle}</p>}
+          <h2 className="serif mt-0.5 text-[22px] sm:text-[26px] leading-tight font-medium text-forest-900">
+            {title}
+          </h2>
+          {subtitle && <p className="mt-1 text-[13.5px] text-[#5E6963]">{subtitle}</p>}
         </div>
       </div>
       {done && (
-        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
-          <CheckCircle2 size={12} aria-hidden /> Ready
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#B9DBC7] bg-[#ECF6F0] px-3 py-1 text-[11.5px] font-semibold text-[#226B46]">
+          <CheckCircle2 size={13} aria-hidden /> Complete
         </span>
       )}
     </div>
@@ -285,159 +292,123 @@ function ThankYouExperience({
       setStage('message');
       return undefined;
     }
-    const timer = window.setTimeout(() => setStage('message'), 1550);
+    const timer = window.setTimeout(() => setStage('message'), 1450);
     return () => window.clearTimeout(timer);
   }, [prefersReduced]);
 
   const refNumber = formatPublicReviewRef(submittedResult?.review_id);
 
   return (
-    <div className="min-h-[420px] flex items-center justify-center">
+    <div className="min-h-[420px] flex items-center justify-center py-4">
       <AnimatePresence mode="wait">
         {stage === 'celebrate' ? (
           <motion.div
             key="celebrate"
-            initial={{ opacity: 0, scale: 0.92 }}
+            initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 1.04, y: -12 }}
-            transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-            className="relative w-full rounded-3xl border border-[#D4A843]/35 bg-gradient-to-b from-[#0E2344]/95 to-[#08162C]/95 p-12 sm:p-16 text-center shadow-[0_28px_80px_rgba(2,8,20,0.65)] overflow-hidden"
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            className="w-full rounded-3xl border border-[#E7E1D5] bg-white p-12 sm:p-16 text-center shadow-[0_1px_2px_rgba(20,37,30,0.04),0_20px_50px_-24px_rgba(20,37,30,0.16)]"
             aria-live="polite"
           >
-            {/* Ambient radial glow */}
-            <motion.div
-              initial={{ scale: 0.4, opacity: 0 }}
-              animate={{ scale: 1.45, opacity: 0.42 }}
-              transition={{ duration: 1.2, ease: 'easeOut' }}
-              style={{
-                background: 'radial-gradient(circle, rgba(52,211,153,0.45) 0%, rgba(212,168,67,0.24) 45%, transparent 72%)'
-              }}
-              className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-72 w-72 rounded-full blur-2xl"
-              aria-hidden
-            />
-
-            {/* Floating celebratory shimmer particles */}
-            <div className="relative mx-auto flex h-28 w-28 items-center justify-center">
-              {CELEBRATION_PARTICLES.map((p, i) => (
-                <motion.span
-                  key={i}
-                  initial={{ x: 0, y: 0, scale: 0, opacity: 0 }}
-                  animate={{ x: p.x, y: p.y, scale: [0, 1.2, 0.7], opacity: [0, 1, 0] }}
-                  transition={{ duration: 1.25, delay: p.delay, ease: [0.22, 1, 0.36, 1] }}
-                  style={{ width: p.size, height: p.size, backgroundColor: p.color }}
-                  className="pointer-events-none absolute rounded-full"
-                  aria-hidden
-                />
-              ))}
-
-              {/* Expanding pulse rings */}
+            <div className="relative mx-auto flex h-24 w-24 items-center justify-center">
               <motion.span
-                initial={{ scale: 0.65, opacity: 0.7 }}
-                animate={{ scale: 1.85, opacity: 0 }}
-                transition={{ duration: 1.15, ease: 'easeOut' }}
-                className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#F0C75E]/60"
+                initial={{ scale: 0.78, opacity: 0.7 }}
+                animate={{ scale: 1.35, opacity: 0 }}
+                transition={{ duration: 1.1, ease: 'easeOut' }}
+                className="pointer-events-none absolute inset-0 rounded-full border border-[#C59B43]/70"
                 aria-hidden
               />
-              <motion.span
-                initial={{ scale: 0.7, opacity: 0.6 }}
-                animate={{ scale: 1.55, opacity: 0 }}
-                transition={{ duration: 1.05, delay: 0.16, ease: 'easeOut' }}
-                className="pointer-events-none absolute inset-0 rounded-full border border-emerald-400/60"
-                aria-hidden
-              />
-
-              {/* Animated SVG check crest */}
               <motion.div
-                initial={{ scale: 0.5, rotate: -10 }}
-                animate={{ scale: 1, rotate: 0 }}
-                transition={{ type: 'spring', stiffness: 260, damping: 18 }}
-                className="relative flex h-24 w-24 items-center justify-center rounded-full border border-[#F0C75E]/50 bg-gradient-to-br from-emerald-400/25 via-[#0E2A4A] to-[#D4A843]/25 shadow-[0_12px_40px_rgba(52,211,153,0.28)]"
+                initial={{ scale: 0.65 }}
+                animate={{ scale: 1 }}
+                transition={{ type: 'spring', stiffness: 260, damping: 20 }}
+                className="relative flex h-20 w-20 items-center justify-center rounded-full border-2 border-[#DFC996] bg-[#FCF9F2]"
               >
-                <svg viewBox="0 0 52 52" className="h-12 w-12" fill="none" aria-hidden>
+                <svg viewBox="0 0 52 52" className="h-10 w-10" fill="none" aria-hidden>
                   <motion.path
-                    d="M13 27.5L22 36.5L39.5 17"
-                    stroke="#6EE7B7"
-                    strokeWidth="4.2"
+                    d="M14 27L22.5 35.5L38.5 18"
+                    stroke="#287A50"
+                    strokeWidth="4"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     initial={{ pathLength: 0 }}
                     animate={{ pathLength: 1 }}
-                    transition={{ duration: 0.55, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    transition={{ duration: 0.55, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
                   />
                 </svg>
               </motion.div>
             </div>
 
             <motion.p
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.36, duration: 0.42 }}
-              className="serif mt-6 text-3xl sm:text-4xl font-medium tracking-tight text-white"
-            >
-              Thank you!
-            </motion.p>
-            <motion.p
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.52, duration: 0.4 }}
-              className="mt-2 text-sm text-[#F6E6B8]"
+              transition={{ delay: 0.32, duration: 0.38 }}
+              className="serif mt-6 text-3xl sm:text-4xl font-medium tracking-tight text-forest-900"
             >
-              Saving your trek story securely…
+              Thank you
+            </motion.p>
+            <motion.p
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.45, duration: 0.35 }}
+              className="mt-2 text-sm text-[#8E671F] font-medium"
+            >
+              Recording your trek story securely…
             </motion.p>
           </motion.div>
         ) : (
           <motion.div
             key="message"
-            initial={{ opacity: 0, y: 18, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
-            className="w-full rounded-3xl border border-emerald-400/30 bg-gradient-to-b from-[#0E2444]/95 to-[#08162C]/95 p-7 sm:p-11 text-center shadow-[0_28px_80px_rgba(2,8,20,0.65)] backdrop-blur-md"
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+            className="w-full rounded-3xl border border-[#E7E1D5] bg-white p-8 sm:p-12 text-center shadow-[0_1px_2px_rgba(20,37,30,0.04),0_20px_50px_-24px_rgba(20,37,30,0.16)]"
             role="status"
             aria-live="polite"
           >
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-emerald-400/40 bg-emerald-400/15 text-emerald-300 shadow-[0_8px_28px_rgba(52,211,153,0.2)]">
-              <CheckCircle2 size={34} aria-hidden />
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-[#B9DBC7] bg-[#ECF6F0] text-[#226B46]">
+              <CheckCircle2 size={32} strokeWidth={1.9} aria-hidden />
             </div>
 
-            <p className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-[#D4A843]/35 bg-[#D4A843]/15 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-[#F6E6B8]">
-              <Sparkles size={12} aria-hidden /> Submission Received
+            <p className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-[#D4B46A]/55 bg-[#F6E6B8]/45 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[#6D4E15]">
+              <Check size={12} strokeWidth={2.4} aria-hidden /> Submission Received
             </p>
 
-            <h2 className="serif mt-4 text-3xl sm:text-4xl font-medium text-white tracking-tight">
+            <h2 className="serif mt-4 text-3xl sm:text-4xl font-medium text-forest-900 tracking-tight">
               Thank you for sharing your trek experience
             </h2>
 
-            <p className="mt-3 mx-auto max-w-xl text-sm sm:text-[15px] text-white/80 leading-relaxed">
-              Your review (<span className="font-mono font-semibold text-[#F6E6B8]">#{refNumber}</span>) is stored securely with status{' '}
-              <strong className="text-white">Pending Review</strong>.
+            <p className="mt-3 mx-auto max-w-xl text-[14.5px] sm:text-[15.5px] text-[#4B5650] leading-relaxed">
+              Your review (<span className="font-mono font-semibold text-forest-900">#{refNumber}</span>) is stored securely with status{' '}
+              <strong className="text-forest-900">Pending Review</strong>.
               {hasCertificate
                 ? ' Our team will verify participation and inspect your certificate display name spelling before sending it to your email.'
                 : ' Our moderation team will inspect your feedback before publishing it on the website.'}
             </p>
 
-            {/* Clean Submission Summary Strip */}
-            <div className="mt-7 mx-auto max-w-2xl grid grid-cols-2 sm:grid-cols-4 gap-3 text-left">
-              <div className="rounded-2xl border border-white/10 bg-[#061124]/80 p-3.5">
-                <p className="text-[10.5px] uppercase tracking-[0.14em] text-white/50">Reference</p>
-                <p className="mt-1 font-mono text-sm font-semibold text-[#F6E6B8]">#{refNumber}</p>
+            <div className="mt-8 mx-auto max-w-2xl grid grid-cols-2 sm:grid-cols-4 gap-3 text-left">
+              <div className="rounded-2xl border border-[#E7E1D5] bg-[#FAF8F4] p-4">
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#66736A]">Reference</p>
+                <p className="mt-1 font-mono text-sm font-bold text-forest-900">#{refNumber}</p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-[#061124]/80 p-3.5">
-                <p className="text-[10.5px] uppercase tracking-[0.14em] text-white/50">Status</p>
-                <p className="mt-1 text-sm font-semibold text-emerald-300">Pending Review</p>
+              <div className="rounded-2xl border border-[#E7E1D5] bg-[#FAF8F4] p-4">
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#66736A]">Status</p>
+                <p className="mt-1 text-sm font-semibold text-[#226B46]">Pending Review</p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-[#061124]/80 p-3.5">
-                <p className="text-[10.5px] uppercase tracking-[0.14em] text-white/50">Rating</p>
-                <p className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-[#F6D377]">
+              <div className="rounded-2xl border border-[#E7E1D5] bg-[#FAF8F4] p-4">
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#66736A]">Rating</p>
+                <p className="mt-1 inline-flex items-center gap-1 text-sm font-bold text-[#8E671F]">
                   <Star size={14} fill="currentColor" aria-hidden /> {overallRating}/5
                 </p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-[#061124]/80 p-3.5">
-                <p className="text-[10.5px] uppercase tracking-[0.14em] text-white/50">Trek</p>
-                <p className="mt-1 text-xs font-semibold text-white truncate" title={trekTitle || 'Submitted trek'}>
+              <div className="rounded-2xl border border-[#E7E1D5] bg-[#FAF8F4] p-4">
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#66736A]">Trek</p>
+                <p className="mt-1 text-[13px] font-semibold text-forest-900 truncate" title={trekTitle || 'Submitted trek'}>
                   {trekTitle || 'Submitted trek'}
                 </p>
                 {participationDate && (
-                  <p className="text-[10.5px] text-white/50 mt-0.5">{formatReadableDate(participationDate)}</p>
+                  <p className="text-[11px] text-[#66736A] mt-0.5">{formatReadableDate(participationDate)}</p>
                 )}
               </div>
             </div>
@@ -446,21 +417,21 @@ function ThankYouExperience({
               <button
                 type="button"
                 onClick={onReset}
-                className="rounded-full bg-gradient-to-r from-[#C8963E] via-[#E1B95C] to-[#F0C75E] px-6 py-2.5 text-sm font-semibold text-[#071326] shadow-lg transition hover:brightness-105 active:scale-[0.98]"
+                className="btn btn-primary px-6"
               >
                 Submit another review
               </button>
               {user && (
                 <Link
                   to="/my-bookings"
-                  className="rounded-full border border-[#D4A843]/40 bg-[#D4A843]/10 px-6 py-2.5 text-sm font-medium text-[#F6E6B8] transition hover:bg-[#D4A843]/20"
+                  className="btn border border-[#D4B46A]/60 bg-[#FAF4E4] text-forest-900 hover:bg-[#F4EBCE] px-6"
                 >
                   View my bookings &amp; reviews
                 </Link>
               )}
               <Link
                 to="/"
-                className="rounded-full border border-white/20 px-6 py-2.5 text-sm font-medium text-white transition hover:bg-white/10"
+                className="btn btn-secondary px-6"
               >
                 Back to homepage
               </Link>
@@ -557,8 +528,25 @@ export default function ReviewPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
   const [submittedResult, setSubmittedResult] = useState(null);
+  const [activeSection, setActiveSection] = useState(1);
 
   const draftTimerRef = useRef(null);
+  const sectionRefs = {
+    1: useRef(null),
+    2: useRef(null),
+    3: useRef(null)
+  };
+
+  const scrollToSection = useCallback(
+    (num) => {
+      setActiveSection(num);
+      const node = sectionRefs[num]?.current;
+      if (node) {
+        node.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' });
+      }
+    },
+    [prefersReduced]
+  );
 
   const trekOptions = useMemo(() => {
     const map = new Map();
@@ -717,7 +705,7 @@ export default function ReviewPage() {
   );
 
   const completedSectionCount = (section1Done ? 1 : 0) + (section2Done ? 1 : 0) + (section3Done ? 1 : 0);
-  const progressPct = submittedResult ? 100 : Math.max(12, Math.round((completedSectionCount / 3) * 100));
+  const progressPct = submittedResult ? 100 : Math.max(8, Math.round((completedSectionCount / 3) * 100));
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -807,6 +795,7 @@ export default function ReviewPage() {
   function resetForAnother() {
     clearSavedDraft();
     setSubmittedResult(null);
+    setActiveSection(1);
     setOverallRating(0);
     setTrekExperienceRating(undefined);
     setTrekLeaderRating(undefined);
@@ -842,43 +831,29 @@ export default function ReviewPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#050E1E] pt-header pb-24 text-[#F5EFE0]">
-      {/* Atmospheric Photography Hero Header */}
-      <div className="relative overflow-hidden border-b border-[#D4A843]/20 bg-[#071326]">
-        <img
-          src="/images/web/mist-ridge-1600.webp"
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-25"
-        />
-        <div
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#050E1E]/85 via-[#07162B]/90 to-[#050E1E]"
-          aria-hidden
-        />
-
-        <Container className="relative py-8 sm:py-10">
+    <div className="min-h-screen bg-[#FAF8F4] pt-header pb-24 text-[#18201D]">
+      {/* Editorial White Header Band — matches homepage typography & calm premium hierarchy */}
+      <header className="border-b border-[#E8E2D6] bg-white">
+        <Container className="py-8 sm:py-11">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <BrandLogo tone="light" />
-              <span className="hidden sm:inline-block h-7 w-px bg-[#D4A843]/35" aria-hidden />
-              <p
-                className="font-serif italic text-sm sm:text-base font-medium tracking-wide"
-                style={{ color: '#F6E6B8' }}
-              >
+            <div className="flex items-center gap-3.5">
+              <BrandLogo tone="dark" />
+              <span className="hidden sm:inline-block h-6 w-px bg-[#E3DCCE]" aria-hidden />
+              <p className="font-serif italic text-[14px] sm:text-[15px] font-medium text-[#8E671F]">
                 Born to Trek, Built to Explore
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2.5">
               <Link
                 to="/experiences"
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.04] px-3.5 py-2 text-[#F5EFE0] transition hover:bg-white/10"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#D4CEC2] bg-white px-4 py-2 text-[12.5px] font-semibold text-forest-900 transition-colors hover:border-forest-900 hover:bg-[#FAF8F4]"
               >
                 <Compass size={13} aria-hidden /> Explore Treks
               </Link>
               {user && (
                 <Link
                   to="/my-bookings"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#D4A843]/40 bg-[#D4A843]/10 px-3.5 py-2 text-[#F6E6B8] transition hover:bg-[#D4A843]/20"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#D4B46A]/60 bg-[#FAF4E4] px-4 py-2 text-[12.5px] font-semibold text-[#6D4E15] transition-colors hover:bg-[#F3E9CB]"
                 >
                   My Bookings
                 </Link>
@@ -886,84 +861,107 @@ export default function ReviewPage() {
             </div>
           </div>
 
-          <div className="mt-7 max-w-3xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4A843]/35 bg-[#D4A843]/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#F6E6B8] backdrop-blur-sm">
-              <Mountain size={12} aria-hidden /> Official Traveller Feedback &amp; Certificate Portal
-            </span>
-            <h1 className="serif mt-3.5 text-3xl sm:text-[42px] sm:leading-[1.12] font-medium tracking-tight text-white">
-              Share your Anthariksha Trekkers experience
-            </h1>
-            <p className="mt-2.5 text-sm sm:text-[15px] text-white/75 leading-relaxed max-w-2xl">
-              Every review is inspected by our moderation team before publication. Your contact details stay
-              strictly private, and certificate display names are verified before issuance.
-            </p>
-          </div>
+          <div className="mt-8 grid gap-8 lg:grid-cols-12 lg:items-center">
+            <div className="lg:col-span-7">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4B46A]/55 bg-[#F6E6B8]/40 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-[#6D4E15]">
+                <Mountain size={12} aria-hidden /> Official Traveller Feedback &amp; Certificate Portal
+              </span>
+              <h1 className="serif mt-4 text-[32px] sm:text-[42px] lg:text-[46px] leading-[1.08] font-medium tracking-[-0.02em] text-forest-900">
+                Share your Anthariksha Trekkers experience
+              </h1>
+              <p className="mt-3 text-[15px] sm:text-[16px] text-[#56625A] leading-relaxed max-w-2xl">
+                Every review is inspected by our moderation team before publication. Your contact details stay
+                strictly private, and certificate display names are verified before issuance.
+              </p>
 
-          {/* 3-Step Visual Progress Tracker */}
-          <div className="mt-7 max-w-3xl space-y-3">
-            <div className="grid grid-cols-3 gap-2 sm:gap-3">
-              {stepItems.map((s) => (
-                <div
-                  key={s.num}
-                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-[11.5px] sm:text-xs font-medium transition-colors ${
-                    submittedResult || s.done
-                      ? 'border-emerald-400/35 bg-emerald-400/10 text-emerald-200'
-                      : 'border-white/12 bg-white/[0.03] text-white/70'
-                  }`}
-                >
-                  <span
-                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10.5px] font-bold ${
-                      submittedResult || s.done
-                        ? 'bg-emerald-400/25 text-emerald-200'
-                        : 'bg-[#D4A843]/20 text-[#F6E6B8]'
-                    }`}
-                  >
-                    {submittedResult || s.done ? <Check size={11} aria-hidden /> : s.num}
-                  </span>
-                  <span className="truncate">{s.label}</span>
+              {/* Clickable 3-Step Visual Progress Tracker */}
+              <div className="mt-7 max-w-2xl space-y-3" aria-label="Review progress">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {stepItems.map((s) => {
+                    const complete = Boolean(submittedResult || s.done);
+                    const isActive = activeSection === s.num && !submittedResult;
+                    return (
+                      <button
+                        key={s.num}
+                        type="button"
+                        onClick={() => !submittedResult && scrollToSection(s.num)}
+                        disabled={Boolean(submittedResult)}
+                        className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-[12.5px] font-semibold transition-colors outline-none focus-visible:ring-4 focus-visible:ring-[#C59B43]/25 ${
+                          complete
+                            ? 'border-[#B9DBC7] bg-[#ECF6F0] text-[#226B46]'
+                            : isActive
+                              ? 'border-[#C59B43] bg-[#FCF9F2] text-forest-900'
+                              : 'border-[#E6DFD2] bg-white text-[#56625A] hover:border-[#C59B43]/60'
+                        }`}
+                      >
+                        <span
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                            complete
+                              ? 'bg-[#287A50] text-white'
+                              : isActive
+                                ? 'bg-[#C59B43] text-white'
+                                : 'bg-[#EFEBE2] text-[#5E6963]'
+                          }`}
+                        >
+                          {complete ? <Check size={11} strokeWidth={2.5} aria-hidden /> : s.num}
+                        </span>
+                        <span className="truncate">{s.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
-              ))}
+
+                <div className="flex items-center gap-3 pt-0.5">
+                  <div className="h-1.5 flex-1 rounded-full bg-[#ECE6D9] overflow-hidden">
+                    <motion.div
+                      className="h-full rounded-full bg-[#B88E38]"
+                      initial={false}
+                      animate={{ width: `${progressPct}%` }}
+                      transition={{ duration: prefersReduced ? 0 : 0.4, ease: [0.22, 1, 0.36, 1] }}
+                    />
+                  </div>
+                  <span className="text-[12px] font-semibold text-[#7A591B] shrink-0 tabular-nums">
+                    {progressPct}% ready
+                  </span>
+                </div>
+              </div>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="h-2 flex-1 rounded-full bg-white/10 overflow-hidden">
-                <motion.div
-                  className="h-full rounded-full bg-gradient-to-r from-[#C8963E] via-[#E6C265] to-[#F6E6B8]"
-                  initial={false}
-                  animate={{ width: `${progressPct}%` }}
-                  transition={{ duration: prefersReduced ? 0 : 0.45, ease: [0.22, 1, 0.36, 1] }}
+            <div className="hidden lg:block lg:col-span-5">
+              <div className="relative aspect-[16/10] overflow-hidden rounded-2xl border border-[#E7E1D5] bg-[#EFECE5] shadow-[0_18px_40px_-24px_rgba(20,37,30,0.22)]">
+                <img
+                  src="/images/web/mist-ridge-1600.webp"
+                  alt="Misty Western Ghats mountain ridge at morning light"
+                  className="h-full w-full object-cover object-center"
                 />
               </div>
-              <span className="text-[11.5px] font-semibold text-[#F6E6B8] shrink-0 tabular-nums">
-                {progressPct}% ready
-              </span>
             </div>
           </div>
         </Container>
-      </div>
+      </header>
 
-      <Container className="mt-8 max-w-4xl">
+      <Container className="mt-8 sm:mt-10 max-w-4xl">
         {qrTokenParam && qrContext?.valid && (
-          <div className="mb-6 rounded-2xl border border-[#D4A843]/40 bg-[#0B1E3B]/90 p-4 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+          <div className="mb-6 rounded-2xl border border-[#DFC996] bg-[#FCF9F2] p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <ShieldCheck size={20} className="text-[#F0C75E] shrink-0" aria-hidden />
+              <ShieldCheck size={20} className="text-[#8E671F] shrink-0" aria-hidden />
               <div>
-                <p className="text-sm font-semibold text-white">
+                <p className="text-sm font-semibold text-forest-900">
                   Verified Trek Leader QR: {qrContext.leader_name || 'Campaign Link'}
                 </p>
-                <p className="text-xs text-white/75">
+                <p className="text-xs text-[#5E6963]">
                   Token validated and locked server-side{qrContext.leader_name ? ` to ${qrContext.leader_name}` : ''}.
                 </p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#D4A843]/40 bg-[#D4A843]/15 px-3 py-1 text-[11px] font-medium text-[#F6E6B8]">
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#D4B46A]/60 bg-[#F6E6B8]/50 px-3 py-1 text-[11px] font-semibold text-[#6D4E15]">
               <Lock size={11} aria-hidden /> Verified QR Context
             </span>
           </div>
         )}
 
         {qrTokenParam && !loading && !qrContext?.valid && (
-          <div className="mb-6 rounded-2xl border border-amber-400/35 bg-amber-500/10 p-4 flex items-start gap-3 text-sm text-amber-100">
+          <div className="mb-6 rounded-2xl border border-[#E6D09B] bg-[#FDF8EC] p-4 flex items-start gap-3 text-[13.5px] text-[#6B4E12]">
             <AlertCircle size={18} className="mt-0.5 shrink-0" aria-hidden />
             <div>
               This QR code could not be verified or has been revoked. You may still complete the review and select a trek lead manually.
@@ -972,23 +970,23 @@ export default function ReviewPage() {
         )}
 
         {loadError && (
-          <div className="mb-6 rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4 text-xs text-amber-100">
+          <div className="mb-6 rounded-2xl border border-[#E6D09B] bg-[#FDF8EC] p-4 text-[13px] text-[#6B4E12]">
             {loadError}
           </div>
         )}
 
         {loading && !ready ? (
-          <div className="rounded-3xl border border-white/10 bg-[#0A1A33]/90 p-12 text-center shadow-2xl">
-            <Loader2 size={28} className="mx-auto animate-spin text-[#F0C75E]" />
-            <p className="mt-3 text-sm text-white/75">Preparing the review portal...</p>
+          <div className="rounded-3xl border border-[#E7E1D5] bg-white p-14 text-center shadow-[0_1px_2px_rgba(20,37,30,0.04)]">
+            <Loader2 size={26} className="mx-auto animate-spin text-[#8E671F]" />
+            <p className="mt-3 text-sm text-[#5E6963]">Preparing the review portal...</p>
           </div>
         ) : loginGateRequired ? (
-          <section className="rounded-3xl border border-white/10 bg-cream p-6 sm:p-8 text-forest-900 shadow-2xl space-y-5">
-            <div className="rounded-2xl border border-amber-600/25 bg-amber-50 p-4 text-sm text-forest-900">
+          <section className="rounded-3xl border border-[#E7E1D5] bg-white p-6 sm:p-9 text-forest-900 shadow-[0_1px_2px_rgba(20,37,30,0.04),0_16px_40px_-24px_rgba(20,37,30,0.14)] space-y-5">
+            <div className="rounded-2xl border border-[#E6D09B] bg-[#FDF8EC] p-4 text-sm text-forest-900">
               <p className="font-semibold flex items-center gap-2">
-                <Lock size={15} aria-hidden /> Customer Sign-In Required by Administrator
+                <Lock size={15} className="text-[#8E671F]" aria-hidden /> Customer Sign-In Required by Administrator
               </p>
-              <p className="mt-1 text-xs text-forest-800/80">
+              <p className="mt-1 text-[13px] text-[#56625A]">
                 Sign in or create a free customer account to submit your trek review. Any review draft you started in this browser tab is preserved automatically.
               </p>
             </div>
@@ -1007,9 +1005,9 @@ export default function ReviewPage() {
         ) : (
           <div className="space-y-6">
             {!user && (
-              <div className="rounded-2xl border border-white/12 bg-[#0A1A33]/85 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-start gap-2.5 text-xs text-white/80">
-                  <Info size={16} className="text-[#F0C75E] shrink-0 mt-0.5" aria-hidden />
+              <div className="rounded-2xl border border-[#E7E1D5] bg-white px-5 py-4 flex flex-wrap items-center justify-between gap-3 shadow-[0_1px_2px_rgba(20,37,30,0.03)]">
+                <div className="flex items-start gap-2.5 text-[13px] text-[#4B5650]">
+                  <Info size={16} className="text-[#8E671F] shrink-0 mt-0.5" aria-hidden />
                   <span>
                     Direct review submission is open — no prior website login or booking lookup required. Want to link your account for faster verification?
                   </span>
@@ -1017,7 +1015,7 @@ export default function ReviewPage() {
                 <button
                   type="button"
                   onClick={() => setShowOptionalSignIn((s) => !s)}
-                  className="rounded-full border border-[#D4A843]/40 bg-[#D4A843]/15 px-3.5 py-1.5 text-xs font-semibold text-[#F6E6B8] transition hover:bg-[#D4A843]/25"
+                  className="rounded-full border border-[#D4B46A]/65 bg-[#FAF4E4] px-4 py-1.5 text-[12px] font-semibold text-[#6D4E15] transition-colors hover:bg-[#F3E9CB]"
                 >
                   {showOptionalSignIn ? 'Hide sign-in' : 'Optional sign-in'}
                 </button>
@@ -1032,14 +1030,21 @@ export default function ReviewPage() {
                   exit={{ opacity: 0, height: 0 }}
                   className="overflow-hidden"
                 >
-                  <div className="rounded-3xl border border-white/15 bg-cream p-6 text-forest-900 shadow-xl">
-                    <CustomerAuthPanel intent="review" returnPath="/review" onAuthenticated={() => { setShowOptionalSignIn(false); loadContext(); }} />
+                  <div className="rounded-3xl border border-[#E7E1D5] bg-white p-6 sm:p-8 text-forest-900 shadow-[0_14px_36px_-22px_rgba(20,37,30,0.14)]">
+                    <CustomerAuthPanel
+                      intent="review"
+                      returnPath="/review"
+                      onAuthenticated={() => {
+                        setShowOptionalSignIn(false);
+                        loadContext();
+                      }}
+                    />
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
 
-            <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+            <form onSubmit={handleSubmit} className="space-y-7" noValidate>
               {/* Hidden spam honeypot */}
               <div className="sr-only" aria-hidden="true">
                 <label htmlFor="review-website-url">Leave blank</label>
@@ -1054,7 +1059,11 @@ export default function ReviewPage() {
               </div>
 
               {/* SECTION 1 — Identity & Trek Context */}
-              <fieldset className="rounded-3xl border border-[#F0C75E]/15 bg-[#0A1A33]/90 p-5 sm:p-8 shadow-[0_20px_56px_rgba(2,8,20,0.45)] backdrop-blur-md space-y-6">
+              <fieldset
+                ref={sectionRefs[1]}
+                onFocusCapture={() => setActiveSection(1)}
+                className={`${CARD_CLASS} space-y-6`}
+              >
                 <legend className="sr-only">Section 1 of 3 · Traveller Identity &amp; Trek Context</legend>
                 <SectionCardHeader
                   step={1}
@@ -1064,10 +1073,10 @@ export default function ReviewPage() {
                   done={section1Done}
                 />
 
-                <div className="grid gap-4 sm:gap-5 sm:grid-cols-2">
+                <div className="grid gap-5 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="review-customer-name" className="block text-xs font-semibold text-[#F5EFE0]">
-                      Full Name <span className="text-[#F0C75E]">*</span>
+                    <label htmlFor="review-customer-name" className={LABEL_CLASS}>
+                      Full Name <span className="text-[#9A7228]">*</span>
                     </label>
                     <input
                       id="review-customer-name"
@@ -1084,12 +1093,12 @@ export default function ReviewPage() {
                   </div>
 
                   <div>
-                    <label htmlFor="review-email" className="block text-xs font-semibold text-[#F5EFE0]">
+                    <label htmlFor="review-email" className={LABEL_CLASS}>
                       Email Address{' '}
                       {!user || certificateName.trim() ? (
-                        <span className="text-[#F0C75E]">*</span>
+                        <span className="text-[#9A7228]">*</span>
                       ) : (
-                        <span className="font-normal text-white/50">(optional unless requesting certificate)</span>
+                        <span className="font-normal text-[#66736A]">(optional unless requesting certificate)</span>
                       )}
                     </label>
                     <input
@@ -1106,12 +1115,12 @@ export default function ReviewPage() {
                       placeholder="you@example.com"
                       className={INPUT_CLASS}
                     />
-                    <p className="mt-1.5 text-[11px] text-white/50">Kept strictly private — never displayed publicly.</p>
+                    <p className="mt-1.5 text-[11.5px] text-[#66736A]">Kept strictly private — never displayed publicly.</p>
                   </div>
 
                   <div>
-                    <label htmlFor="review-trek" className="block text-xs font-semibold text-[#F5EFE0]">
-                      Trek / Destination <span className="text-[#F0C75E]">*</span>
+                    <label htmlFor="review-trek" className={LABEL_CLASS}>
+                      Trek / Destination <span className="text-[#9A7228]">*</span>
                     </label>
                     <select
                       id="review-trek"
@@ -1119,6 +1128,7 @@ export default function ReviewPage() {
                       onChange={(e) => setTrekId(e.target.value)}
                       disabled={submitting}
                       className={SELECT_CLASS}
+                      style={SELECT_STYLE}
                     >
                       <option value="">Select trek or destination...</option>
                       {trekOptions.map((t) => (
@@ -1129,8 +1139,8 @@ export default function ReviewPage() {
                   </div>
 
                   <div>
-                    <label htmlFor="review-participation-date" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F5EFE0]">
-                      <Calendar size={12} className="text-[#F0C75E]" aria-hidden /> Trek Participation Date <span className="text-[#F0C75E]">*</span>
+                    <label htmlFor="review-participation-date" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#1E2622]">
+                      <Calendar size={13} className="text-[#8E671F]" aria-hidden /> Trek Participation Date <span className="text-[#9A7228]">*</span>
                     </label>
                     <input
                       id="review-participation-date"
@@ -1140,15 +1150,15 @@ export default function ReviewPage() {
                       value={participationDate}
                       onChange={(e) => setParticipationDate(e.target.value)}
                       disabled={submitting}
-                      className={SELECT_CLASS}
+                      className={DATE_CLASS}
                     />
                   </div>
                 </div>
 
                 {trekId === '__other__' && (
                   <div>
-                    <label htmlFor="review-custom-trek" className="block text-xs font-semibold text-[#F5EFE0]">
-                      Specify Trek or Trip Name <span className="text-[#F0C75E]">*</span>
+                    <label htmlFor="review-custom-trek" className={LABEL_CLASS}>
+                      Specify Trek or Trip Name <span className="text-[#9A7228]">*</span>
                     </label>
                     <input
                       id="review-custom-trek"
@@ -1163,15 +1173,15 @@ export default function ReviewPage() {
                   </div>
                 )}
 
-                <div className="grid gap-4 sm:gap-5 sm:grid-cols-2">
+                <div className="grid gap-5 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="review-leader" className="block text-xs font-semibold text-[#F5EFE0]">
-                      Trek Lead <span className="font-normal text-white/50">(optional)</span>
+                    <label htmlFor="review-leader" className={LABEL_CLASS}>
+                      Trek Lead <span className="font-normal text-[#66736A]">(optional)</span>
                     </label>
                     {activeLeader?.locked ? (
-                      <div className="mt-1.5 h-12 rounded-xl border border-[#D4A843]/40 bg-[#08152B] px-4 flex items-center justify-between text-sm text-white">
+                      <div className="mt-1.5 h-12 rounded-xl border border-[#DFC996] bg-[#FCF9F2] px-4 flex items-center justify-between text-[14.5px] font-medium text-forest-900">
                         <span>{activeLeader.display_name}</span>
-                        <span className="inline-flex items-center gap-1 text-[11px] text-[#F0C75E]">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8E671F]">
                           <Lock size={11} aria-hidden /> QR Locked
                         </span>
                       </div>
@@ -1182,6 +1192,7 @@ export default function ReviewPage() {
                         onChange={(e) => setSelectedLeaderId(e.target.value)}
                         disabled={submitting}
                         className={SELECT_CLASS}
+                        style={SELECT_STYLE}
                       >
                         <option value="">Select trek lead (or skip)</option>
                         {leaders.map((l) => (
@@ -1193,8 +1204,8 @@ export default function ReviewPage() {
 
                   {user && bookings.length > 0 && (
                     <div>
-                      <label htmlFor="review-booking" className="block text-xs font-semibold text-[#F5EFE0]">
-                        Link Completed Booking <span className="font-normal text-white/50">(adds verified badge)</span>
+                      <label htmlFor="review-booking" className={LABEL_CLASS}>
+                        Link Completed Booking <span className="font-normal text-[#66736A]">(adds verified badge)</span>
                       </label>
                       <select
                         id="review-booking"
@@ -1202,6 +1213,7 @@ export default function ReviewPage() {
                         onChange={(e) => handleOptionalBookingChange(e.target.value)}
                         disabled={submitting}
                         className={SELECT_CLASS}
+                        style={SELECT_STYLE}
                       >
                         <option value="">None (direct participation review)</option>
                         {bookings.map((b) => (
@@ -1213,14 +1225,28 @@ export default function ReviewPage() {
                     </div>
                   )}
                 </div>
+
+                <div className="flex justify-end pt-2 border-t border-[#EFEAE0]">
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection(2)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#D4CEC2] bg-white px-5 py-2 text-[13px] font-semibold text-forest-900 transition-colors hover:border-forest-900 hover:bg-[#FAF8F4]"
+                  >
+                    Continue to Ratings &amp; Story <ArrowRight size={14} aria-hidden />
+                  </button>
+                </div>
               </fieldset>
 
               {/* SECTION 2 — Ratings & Experience Feedback */}
-              <fieldset className="rounded-3xl border border-[#F0C75E]/15 bg-[#0A1A33]/90 p-5 sm:p-8 shadow-[0_20px_56px_rgba(2,8,20,0.45)] backdrop-blur-md space-y-6">
+              <fieldset
+                ref={sectionRefs[2]}
+                onFocusCapture={() => setActiveSection(2)}
+                className={`${CARD_CLASS} space-y-6`}
+              >
                 <legend className="sr-only">Section 2 of 3 · Ratings &amp; Trek Feedback</legend>
                 <SectionCardHeader
                   step={2}
-                  icon={Sparkles}
+                  icon={Star}
                   title={selectedTrekTitle ? `Ratings & Story · ${selectedTrekTitle}` : 'Ratings & Trek Story'}
                   subtitle="Rate your overall journey and share highlights for fellow trekkers."
                   done={section2Done}
@@ -1238,7 +1264,7 @@ export default function ReviewPage() {
                 />
 
                 {/* Secondary Ratings Grid */}
-                <div className="grid gap-3.5 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <StarRatingInput
                     label="Trek Experience"
                     allowNA
@@ -1278,13 +1304,13 @@ export default function ReviewPage() {
                 </div>
 
                 {/* Written Story Fields with Live Counters */}
-                <div className="grid gap-4 sm:gap-5 sm:grid-cols-2">
+                <div className="grid gap-5 sm:grid-cols-2">
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <label htmlFor="review-enjoyed-most" className="text-xs font-semibold text-[#F5EFE0]">
-                        What did you enjoy most? <span className="font-normal text-white/50">(optional)</span>
+                      <label htmlFor="review-enjoyed-most" className={LABEL_CLASS}>
+                        What did you enjoy most? <span className="font-normal text-[#66736A]">(optional)</span>
                       </label>
-                      <span className="text-[11px] tabular-nums text-white/40">{enjoyedMost.length}/600</span>
+                      <span className="text-[11px] tabular-nums text-[#66736A]">{enjoyedMost.length}/600</span>
                     </div>
                     <textarea
                       id="review-enjoyed-most"
@@ -1299,10 +1325,10 @@ export default function ReviewPage() {
                   </div>
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <label htmlFor="review-could-improve" className="text-xs font-semibold text-[#F5EFE0]">
-                        What could be improved? <span className="font-normal text-white/50">(optional)</span>
+                      <label htmlFor="review-could-improve" className={LABEL_CLASS}>
+                        What could be improved? <span className="font-normal text-[#66736A]">(optional)</span>
                       </label>
-                      <span className="text-[11px] tabular-nums text-white/40">{couldImprove.length}/600</span>
+                      <span className="text-[11px] tabular-nums text-[#66736A]">{couldImprove.length}/600</span>
                     </div>
                     <textarea
                       id="review-could-improve"
@@ -1319,10 +1345,10 @@ export default function ReviewPage() {
 
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="review-overall-body" className="text-xs font-semibold text-[#F5EFE0]">
-                      Detailed Review &amp; Story <span className="font-normal text-white/50">(optional)</span>
+                    <label htmlFor="review-overall-body" className={LABEL_CLASS}>
+                      Detailed Review &amp; Story <span className="font-normal text-[#66736A]">(optional)</span>
                     </label>
-                    <span className="text-[11px] tabular-nums text-white/40">{overallBody.length}/1200</span>
+                    <span className="text-[11px] tabular-nums text-[#66736A]">{overallBody.length}/1200</span>
                   </div>
                   <textarea
                     id="review-overall-body"
@@ -1337,16 +1363,18 @@ export default function ReviewPage() {
                 </div>
 
                 {/* Collapsible Extended Service Breakdown & Signed-In Photos */}
-                <div className="rounded-2xl border border-white/10 bg-[#07152B]/85 overflow-hidden">
+                <div className="rounded-2xl border border-[#E7E1D5] bg-[#FAF8F4] overflow-hidden">
                   <button
                     type="button"
+                    aria-expanded={showServiceExtras}
                     onClick={() => setShowServiceExtras((s) => !s)}
-                    className="w-full px-4 py-3.5 flex items-center justify-between text-xs font-semibold text-[#F6E6B8] transition hover:bg-white/[0.04]"
+                    className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left text-[13px] font-semibold text-forest-900 transition-colors hover:bg-[#F3EFE6]"
                   >
                     <span className="inline-flex items-center gap-2">
-                      <Compass size={14} aria-hidden /> Optional Service Breakdown (Bus, Homestay, Jeep, Food &amp; Photos)
+                      <Compass size={15} className="text-[#8E671F] shrink-0" aria-hidden />
+                      Optional Service Breakdown (Bus, Homestay, Jeep, Food &amp; Photos)
                     </span>
-                    {showServiceExtras ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                    {showServiceExtras ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                   </button>
                   <AnimatePresence initial={false}>
                     {showServiceExtras && (
@@ -1355,19 +1383,19 @@ export default function ReviewPage() {
                         animate={{ opacity: 1, height: 'auto' }}
                         exit={{ opacity: 0, height: 0 }}
                         transition={{ duration: prefersReduced ? 0 : 0.24 }}
-                        className="overflow-hidden border-t border-white/10"
+                        className="overflow-hidden border-t border-[#E7E1D5] bg-white"
                       >
-                        <div className="p-4 sm:p-5 space-y-4">
-                          <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="p-5 space-y-4">
+                          <div className="grid gap-3.5 sm:grid-cols-2">
                             <StarRatingInput label="Bus / Tempo Traveller" allowNA value={busRating} onChange={setBusRating} disabled={submitting} />
                             <StarRatingInput label="Homestay Stay" allowNA value={homestayRating} onChange={setHomestayRating} disabled={submitting} />
                             <StarRatingInput label="Jeep / Local Transfer" allowNA value={jeepRating} onChange={setJeepRating} disabled={submitting} />
                             <StarRatingInput label="Meals & Food" allowNA value={foodRating} onChange={setFoodRating} disabled={submitting} />
                           </div>
                           {user && (
-                            <div className="rounded-xl border border-white/10 bg-[#061124]/60 p-4 space-y-3">
-                              <label htmlFor="review-photos" className="text-xs font-semibold text-[#F5EFE0] flex items-center gap-2">
-                                <Camera size={14} className="text-[#F0C75E]" aria-hidden /> Upload Trek Photos (Up to 4 JPG/PNG/WebP images, optional)
+                            <div className="rounded-xl border border-[#E7E1D5] bg-[#FAF8F4] p-4 space-y-3">
+                              <label htmlFor="review-photos" className="text-[13px] font-semibold text-[#1E2622] flex items-center gap-2">
+                                <Camera size={15} className="text-[#8E671F]" aria-hidden /> Upload Trek Photos (Up to 4 JPG/PNG/WebP images, optional)
                               </label>
                               <input
                                 id="review-photos"
@@ -1376,31 +1404,31 @@ export default function ReviewPage() {
                                 multiple
                                 disabled={photoFiles.length >= 4 || submitting}
                                 onChange={handlePhotoPick}
-                                className="block w-full text-xs text-white/75 file:mr-3 file:rounded-full file:border-0 file:bg-[#D4A843]/20 file:px-4 file:py-1.5 file:text-xs file:font-semibold file:text-[#F6E6B8] hover:file:bg-[#D4A843]/30"
+                                className="block w-full text-xs text-[#56625A] file:mr-3 file:rounded-full file:border file:border-[#D4B46A]/60 file:bg-[#FAF4E4] file:px-4 file:py-1.5 file:text-xs file:font-semibold file:text-[#6D4E15] hover:file:bg-[#F3E9CB]"
                               />
                               {photoFiles.length > 0 && (
                                 <>
                                   <ul className="flex flex-wrap gap-2">
                                     {photoFiles.map((f, idx) => (
-                                      <li key={`${f.name}-${idx}`} className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs">
+                                      <li key={`${f.name}-${idx}`} className="inline-flex items-center gap-2 rounded-full border border-[#DDD7CB] bg-white px-3 py-1 text-xs text-forest-900">
                                         <span className="truncate max-w-[160px]">{f.name}</span>
                                         <button
                                           type="button"
                                           onClick={() => setPhotoFiles((prev) => prev.filter((_, i) => i !== idx))}
                                           aria-label={`Remove ${f.name}`}
-                                          className="text-white/60 hover:text-white"
+                                          className="text-[#66736A] hover:text-forest-900"
                                         >
                                           <X size={13} />
                                         </button>
                                       </li>
                                     ))}
                                   </ul>
-                                  <label className="flex items-start gap-2.5 text-xs text-white/80 cursor-pointer pt-1">
+                                  <label className="flex items-start gap-2.5 text-xs text-[#4B5650] cursor-pointer pt-1">
                                     <input
                                       type="checkbox"
                                       checked={photoPermission}
                                       onChange={(e) => setPhotoPermission(e.target.checked)}
-                                      className="mt-0.5 h-4 w-4 accent-[#D4A843]"
+                                      className={CHECKBOX_CLASS}
                                     />
                                     <span>Allow Anthariksha Trekkers to display my uploaded photos on the website (subject to photo moderation).</span>
                                   </label>
@@ -1413,10 +1441,31 @@ export default function ReviewPage() {
                     )}
                   </AnimatePresence>
                 </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#EFEAE0]">
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection(1)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#D4CEC2] bg-white px-4 py-2 text-[13px] font-semibold text-[#4B5650] transition-colors hover:border-forest-900 hover:text-forest-900"
+                  >
+                    <ArrowLeft size={14} aria-hidden /> Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection(3)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#D4CEC2] bg-white px-5 py-2 text-[13px] font-semibold text-forest-900 transition-colors hover:border-forest-900 hover:bg-[#FAF8F4]"
+                  >
+                    Continue to Certificate &amp; Privacy <ArrowRight size={14} aria-hidden />
+                  </button>
+                </div>
               </fieldset>
 
               {/* SECTION 3 — Certificate & Privacy Consents */}
-              <fieldset className="rounded-3xl border border-[#F0C75E]/15 bg-[#0A1A33]/90 p-5 sm:p-8 shadow-[0_20px_56px_rgba(2,8,20,0.45)] backdrop-blur-md space-y-6">
+              <fieldset
+                ref={sectionRefs[3]}
+                onFocusCapture={() => setActiveSection(3)}
+                className={`${CARD_CLASS} space-y-6`}
+              >
                 <legend className="sr-only">Section 3 of 3 · Participation Certificate &amp; Privacy</legend>
                 <SectionCardHeader
                   step={3}
@@ -1426,13 +1475,13 @@ export default function ReviewPage() {
                   done={section3Done && section1Done && section2Done}
                 />
 
-                <div className="rounded-2xl border border-[#D4A843]/25 bg-[#07152B]/85 p-4 sm:p-5 space-y-4">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-[#F6E6B8]">
-                    <Award size={15} aria-hidden /> Participation Certificate Request (Optional)
+                <div className="rounded-2xl border border-[#E4D7BA] bg-[#FCF9F2] p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center gap-2 text-[13px] font-semibold text-[#6D4E15]">
+                    <Award size={16} aria-hidden /> Participation Certificate Request (Optional)
                   </div>
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-5 sm:grid-cols-2">
                     <div>
-                      <label htmlFor="cert-full-name" className="block text-xs font-semibold text-[#F5EFE0]">
+                      <label htmlFor="cert-full-name" className={LABEL_CLASS}>
                         Certificate Display Name
                       </label>
                       <input
@@ -1445,13 +1494,18 @@ export default function ReviewPage() {
                         placeholder="Exact spelling for certificate"
                         className={INPUT_CLASS}
                       />
-                      <p className="mt-1.5 text-[11px] text-white/55">
+                      <p className="mt-1.5 text-[11.5px] text-[#5E6963]">
                         Separate from review display name. Administrators verify eligibility and spell-check before issuing.
                       </p>
                     </div>
                     <div>
-                      <label htmlFor="cert-email" className="block text-xs font-semibold text-[#F5EFE0]">
-                        Certificate Delivery Email {certificateName.trim() ? <span className="text-[#F0C75E]">*</span> : <span className="font-normal text-white/50">(defaults to Email)</span>}
+                      <label htmlFor="cert-email" className={LABEL_CLASS}>
+                        Certificate Delivery Email{' '}
+                        {certificateName.trim() ? (
+                          <span className="text-[#9A7228]">*</span>
+                        ) : (
+                          <span className="font-normal text-[#66736A]">(defaults to Email)</span>
+                        )}
                       </label>
                       <input
                         id="cert-email"
@@ -1468,14 +1522,14 @@ export default function ReviewPage() {
                 </div>
 
                 {/* Public display & anonymity controls */}
-                <div className="space-y-3 rounded-2xl border border-white/10 bg-[#07152B]/85 p-4 sm:p-5 text-xs sm:text-[13px] text-white/85">
+                <div className="space-y-3.5 rounded-2xl border border-[#E7E1D5] bg-[#FAF8F4] p-5 sm:p-6 text-[13.5px] text-[#2F3934]">
                   <label className="flex items-start gap-3 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={permissionGranted}
                       onChange={(e) => setPermissionGranted(e.target.checked)}
                       disabled={submitting}
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#D4A843]"
+                      className={CHECKBOX_CLASS}
                     />
                     <span>
                       I grant Anthariksha Trekkers permission to showcase this feedback on the website once reviewed and approved by a moderator.
@@ -1487,60 +1541,75 @@ export default function ReviewPage() {
                       checked={publicNameConsent}
                       onChange={(e) => setPublicNameConsent(e.target.checked)}
                       disabled={submitting}
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#D4A843]"
+                      className={CHECKBOX_CLASS}
                     />
                     <span>
-                      Display my name publicly if published (leave unchecked to display as <strong className="text-white">Anonymous</strong>).
+                      Display my name publicly if published (leave unchecked to display as <strong className="text-forest-900">Anonymous</strong>).
                     </span>
                   </label>
                 </div>
 
                 {/* Verbatim DPDP / Privacy Notice + Separate Optional Marketing Consent */}
-                <div className="rounded-2xl border border-[#D4A843]/30 bg-[#08172F] p-4 sm:p-5 space-y-3">
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#F6E6B8] flex items-center gap-1.5">
-                    <ShieldCheck size={14} aria-hidden /> Privacy &amp; Data Protection Notice
+                <div className="rounded-2xl border border-[#E4D7BA] bg-white p-5 sm:p-6 space-y-3.5">
+                  <p className="text-[11.5px] font-bold uppercase tracking-[0.16em] text-[#6D4E15] flex items-center gap-1.5">
+                    <ShieldCheck size={15} aria-hidden /> Privacy &amp; Data Protection Notice
                   </p>
-                  <p className="text-xs text-white/85 leading-relaxed" data-testid="review-privacy-notice">
+                  <p className="text-[13px] text-[#4B5650] leading-relaxed" data-testid="review-privacy-notice">
                     {REVIEW_PRIVACY_NOTICE}
                   </p>
-                  <div className="text-[11px] text-white/65">
+                  <div className="text-[12px] text-[#5E6963]">
                     Read our full{' '}
-                    <Link to="/privacy-policy" className="text-[#F0C75E] underline hover:text-[#F6E6B8]">Privacy Policy</Link> &amp;{' '}
-                    <Link to="/data-protection" className="text-[#F0C75E] underline hover:text-[#F6E6B8]">Data Protection Policy</Link>.
+                    <Link to="/privacy-policy" className="font-semibold text-[#8E671F] underline underline-offset-2 hover:text-forest-900">
+                      Privacy Policy
+                    </Link>{' '}
+                    &amp;{' '}
+                    <Link to="/data-protection" className="font-semibold text-[#8E671F] underline underline-offset-2 hover:text-forest-900">
+                      Data Protection Policy
+                    </Link>
+                    .
                   </div>
-                  <div className="border-t border-white/10 pt-3">
-                    <label className="flex items-start gap-3 cursor-pointer text-xs text-white/85">
+                  <div className="border-t border-[#EFEAE0] pt-3.5">
+                    <label className="flex items-start gap-3 cursor-pointer text-[13px] text-[#2F3934]">
                       <input
                         type="checkbox"
                         checked={marketingConsent}
                         onChange={(e) => setMarketingConsent(e.target.checked)}
                         disabled={submitting}
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-[#D4A843]"
+                        className={CHECKBOX_CLASS}
                         data-testid="marketing-consent-checkbox"
                       />
                       <span>
-                        <strong className="text-white">Optional:</strong> Keep me informed about upcoming Anthariksha Trekkers routes and seasonal updates (completely separate from submitting your review or receiving a certificate).
+                        <strong className="text-forest-900">Optional:</strong> Keep me informed about upcoming Anthariksha Trekkers routes and seasonal updates (completely separate from submitting your review or receiving a certificate).
                       </span>
                     </label>
                   </div>
                 </div>
 
                 {submitError && (
-                  <div className="rounded-xl border border-red-400/40 bg-red-500/15 px-4 py-3 text-xs text-red-100 flex items-start gap-2.5" role="alert">
-                    <AlertCircle size={16} className="shrink-0 mt-0.5" aria-hidden />
+                  <div className="rounded-xl border border-[#E8C4C4] bg-[#FCF2F2] px-4 py-3.5 text-[13px] font-medium text-[#8E2F2F] flex items-start gap-2.5" role="alert">
+                    <AlertCircle size={17} className="shrink-0 mt-0.5" aria-hidden />
                     <span>{submitError}</span>
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-white/10">
-                  <p className="text-[11.5px] text-white/55 flex items-center gap-1.5">
-                    <ShieldCheck size={13} className="text-[#F0C75E]" aria-hidden />
-                    Protected against duplicate submissions · Stored in moderation queue until reviewed.
-                  </p>
+                <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[#EFEAE0]">
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={() => scrollToSection(2)}
+                      className="inline-flex items-center gap-1.5 self-start text-[12.5px] font-semibold text-[#5E6963] hover:text-forest-900"
+                    >
+                      <ArrowLeft size={13} aria-hidden /> Back to Ratings &amp; Story
+                    </button>
+                    <p className="text-[12px] text-[#5E6963] flex items-center gap-1.5">
+                      <ShieldCheck size={14} className="text-[#8E671F] shrink-0" aria-hidden />
+                      Protected against duplicate submissions · Stored in moderation queue until reviewed.
+                    </p>
+                  </div>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#C8963E] via-[#E1B95C] to-[#F0C75E] px-8 py-3.5 text-sm font-semibold text-[#071326] shadow-[0_10px_28px_rgba(212,168,67,0.3)] transition-all duration-150 hover:brightness-105 hover:shadow-[0_14px_34px_rgba(212,168,67,0.4)] active:scale-[0.98] disabled:opacity-60"
+                    className="btn btn-primary h-12 px-8 text-[14.5px] font-semibold shadow-[0_10px_24px_-12px_rgba(20,37,30,0.45)] focus-visible:ring-4 focus-visible:ring-[#C59B43]/30"
                   >
                     {submitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} aria-hidden />}
                     {submitting ? 'Submitting Review...' : 'Submit Trek Review'}

@@ -19,7 +19,7 @@ export function DifficultyBadge({ level, label }) {
   const d = DIFFICULTY[level];
   if (!d && !label) return null;
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] ${TONES[d?.tone] || 'bg-surface-stone text-muted-strong'}`}>
+    <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold uppercase leading-none tracking-[0.07em] ${TONES[d?.tone] || 'bg-surface-stone text-muted-strong'}`}>
       {d?.label || label}
     </span>
   );
@@ -55,7 +55,7 @@ export default function ExperienceCard({ exp, index = 0 }) {
       initial={{ opacity: 0, y: 24 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-40px' }}
-      transition={{ duration: 0.55, ease: [0.2, 0.8, 0.2, 1], delay: (index % 4) * 0.06 }}
+      transition={{ duration: 0.55, ease: [0.2, 0.8, 0.2, 1], delay: (index % 3) * 0.05 }}
       data-card-theme={currentTheme?.slug || 'forest-standard'}
       className="glass-card group relative h-full flex flex-col rounded-card overflow-hidden hover:shadow-lift hover:-translate-y-1 transition-[transform,box-shadow] duration-base"
     >
@@ -70,19 +70,19 @@ export default function ExperienceCard({ exp, index = 0 }) {
           src={exp.image}
           alt={exp.title}
           className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.06]"
-          sizes="(max-width: 640px) 82vw, (max-width: 1024px) 45vw, 300px"
+          sizes="(max-width: 767px) 86vw, (max-width: 1023px) 46vw, 400px"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-forest-950/45 via-transparent to-transparent" aria-hidden />
-        <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+        <div className="absolute top-3 left-3 right-14 flex flex-wrap items-start gap-1.5">
           {exp.difficulty && <DifficultyBadge level={exp.difficulty} label={exp.difficultyLabel} />}
           {!isClosed && !isComingSoon && exp.offerPrice != null && (
-            <span className="inline-flex items-center rounded-full bg-forest-900 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-white">Offer</span>
+            <span className="inline-flex items-center whitespace-nowrap rounded-full bg-forest-900 px-2.5 py-1 text-[11px] font-bold uppercase leading-none tracking-[0.07em] text-white">Offer</span>
           )}
           {isClosed && (
-            <span className="inline-flex items-center rounded-full bg-charcoal/85 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-white">Closed</span>
+            <span className="inline-flex items-center whitespace-nowrap rounded-full bg-charcoal/85 px-2.5 py-1 text-[11px] font-bold uppercase leading-none tracking-[0.07em] text-white">Closed</span>
           )}
           {isComingSoon && (
-            <span className="inline-flex items-center rounded-full bg-amber-900/90 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-amber-50">Coming Soon</span>
+            <span className="inline-flex items-center whitespace-nowrap rounded-full bg-amber-900/90 px-2.5 py-1 text-[11px] font-bold uppercase leading-none tracking-[0.07em] text-amber-50">Coming Soon</span>
           )}
         </div>
         <button
