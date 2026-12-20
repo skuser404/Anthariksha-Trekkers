@@ -7,7 +7,7 @@ import { fetchStateCatalog, getLocalStateCatalogSync, getStateConfig } from '../
 
 export default function StateItinerariesPage({ stateCode = 'TN' }) {
   const cfg = getStateConfig(stateCode);
-  usePageTitle(`Curated ${cfg.name} Itineraries — Anthariksha Trekkers`, {
+  usePageTitle(`${cfg.name} Itineraries`, {
     description: `Browse geographically ordered multi-day ${cfg.name} circuits, district stops, and trek itineraries with custom planning from Bangalore.`
   });
   const [catalog, setCatalog] = useState(() => getLocalStateCatalogSync(cfg.code));

@@ -5,7 +5,7 @@ import { TREK_PRICES, useLiveTreks, formatINR } from '../lib/treks.js';
 import { computeDisplayPricing, formatPaise } from '../lib/pricing.js';
 import { openBooking } from './BookingModal.jsx';
 import { toDriveImageURL } from '../lib/drive.js';
-import { optimizedSrc } from '../lib/media.js';
+import { optimizedSrc, screenPhotoWidth } from '../lib/media.js';
 import DriveImage from './DriveImage.jsx';
 import TrekSlideshow from './TrekSlideshow.jsx';
 import TrekGuidelines from './TrekGuidelines.jsx';
@@ -466,7 +466,7 @@ export function TrekModal({ trek, onClose }) {
                 initial={{ scale: 1.15 }}
                 animate={{ scale: 1 }}
                 transition={{ duration: 1.4, ease: [0.7, 0, 0.2, 1] }}
-                src={optimizedSrc(toDriveImageURL(trek.image), 1600)}
+                src={optimizedSrc(toDriveImageURL(trek.image, screenPhotoWidth()), screenPhotoWidth())}
                 alt={trek.name}
                 referrerPolicy="no-referrer"
                 onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/ridge-peak.jpg'; }}

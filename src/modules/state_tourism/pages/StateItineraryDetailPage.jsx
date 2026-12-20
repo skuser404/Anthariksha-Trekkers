@@ -33,7 +33,7 @@ export default function StateItineraryDetailPage({ stateCode = 'TN' }) {
 
   const { loading, itinerary, stopDestinations } = state;
   usePageTitle(
-    itinerary ? `${itinerary.title} — ${cfg.name} Itinerary` : `${cfg.name} Itinerary`,
+    itinerary ? itinerary.title : `${cfg.name} Itinerary`,
     itinerary
       ? {
           description: itinerary.subtitle || itinerary.overview || `${itinerary.title} (${itinerary.duration_days}D/${itinerary.duration_nights}N) curated ${cfg.name} circuit by Anthariksha Trekkers.`

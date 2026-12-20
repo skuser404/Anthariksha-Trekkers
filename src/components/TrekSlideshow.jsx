@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { toDriveImageURL } from '../lib/drive.js';
-import { optimizedSrc } from '../lib/media.js';
+import { optimizedSrc, screenPhotoWidth } from '../lib/media.js';
 
 const AUTOPLAY_MS = 4800;
 const FALLBACK_SRC = '/images/web/ridge-peak-1600.webp';
@@ -45,7 +45,7 @@ export default function TrekSlideshow({ images, autoplay = true, className = '' 
     [ahead, behind].forEach((src) => {
       if (!src) return;
       const img = new Image();
-      img.src = optimizedSrc(toDriveImageURL(src, 1600), 1600);
+      img.src = optimizedSrc(toDriveImageURL(src, screenPhotoWidth()), screenPhotoWidth());
     });
   }, [index, total, clean]);
 
@@ -69,7 +69,7 @@ export default function TrekSlideshow({ images, autoplay = true, className = '' 
       <AnimatePresence mode="sync" initial={false}>
         <motion.img
           key={current + index}
-          src={optimizedSrc(toDriveImageURL(current, 1600), 1600)}
+          src={optimizedSrc(toDriveImageURL(current, screenPhotoWidth()), screenPhotoWidth())}
           alt=""
           referrerPolicy="no-referrer"
           onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = FALLBACK_SRC; }}

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, memo } from 'react';
 import { ImageOff } from 'lucide-react';
 import { toDriveImageURL, extractDriveId, isDriveURL } from '../lib/drive.js';
-import { localVariants, optimizedSrc } from '../lib/media.js';
+import { capPhoneSizes, localVariants, optimizedSrc } from '../lib/media.js';
 
 const FALLBACK_SRC = '/images/web/ridge-peak-1600.webp';
 const SIZES_DEFAULT = '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw';
@@ -91,7 +91,7 @@ function DriveImage({
       ref={imgRef}
       src={effective || undefined}
       srcSet={isFallback || isDriveAlt ? undefined : local ? local.srcSet : buildSrcSet(src)}
-      sizes={!isFallback && !isDriveAlt && (local || isDriveURL(src)) ? sizes : undefined}
+      sizes={!isFallback && !isDriveAlt && (local || isDriveURL(src)) ? capPhoneSizes(sizes) : undefined}
       alt={alt}
       loading={loading}
       decoding="async"

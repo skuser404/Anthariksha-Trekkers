@@ -24,7 +24,7 @@ import { TREKS } from '../src/data/trekCatalog.js';
 import { TREK_LOCATIONS } from '../src/data/trekLocations.js';
 import { STATIC_PAGE_META, brandTitle, clampDescription, trekMeta, placeMeta, breadcrumbLd } from '../src/config/seoMeta.js';
 import { DESTINATION_GUIDES, destinationGuide } from '../src/data/destinationGuides.js';
-import { localVariants, HERO_SIZES } from '../src/lib/media.js';
+import { localVariants, wikimediaSrcSet, HERO_SIZES } from '../src/lib/media.js';
 import { getPathSync, getPlaceSync, isWithin, listChildrenSync, LEVEL_LABEL } from '../src/lib/geography.js';
 import { TAMIL_NADU_DESTINATIONS } from '../src/data/tamilNaduDestinations.js';
 import { TAMIL_NADU_ITINERARIES } from '../src/data/tamilNaduItineraries.js';
@@ -138,13 +138,13 @@ const WEBSITE_LD = {
   inLanguage: 'en-IN'
 };
 
-const HOME_PRELOAD = /\s*<link rel="preload" as="image" href="\/images\/web\/hero-sunrise-1600\.webp"[^>]*>/;
-
 /** Preload tag for the page's own main picture, matching what the app requests; '' when unknown. */
 function heroPreload(hero) {
   if (!hero) return '';
   const v = localVariants(hero);
   if (v) return `<link rel="preload" as="image" href="${v.src}" imagesrcset="${v.srcSet}" imagesizes="${HERO_SIZES}" fetchpriority="high" />`;
+  const wiki = wikimediaSrcSet(hero);
+  if (wiki) return `<link rel="preload" as="image" href="${htmlEscape(hero)}" imagesrcset="${htmlEscape(wiki)}" imagesizes="${HERO_SIZES}" fetchpriority="high" />`;
   return hero.startsWith('/') && !/\s/.test(hero) ? `<link rel="preload" as="image" href="${htmlEscape(hero)}" fetchpriority="high" />` : '';
 }
 
@@ -451,6 +451,8 @@ export function resolvePagePayload(pathname) {
   return null;
 }
 
+// The text under the loading screen uses device fonts: when the web fonts arrived it re-wrapped and
+// moved the page (layout shift 0.34 on desktop). The app and the loading screen keep the brand fonts.
 const PRERENDER_CRITICAL_CSS = `<style id="anth-prerender-style">
       html,body{margin:0;background:#FAF8F4;color:#14251E;font-family:Manrope,system-ui,-apple-system,sans-serif;}
       .anth-boot-splash{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#FAF8F4;color:#14251E;text-align:center;padding:24px;}
@@ -464,10 +466,10 @@ const PRERENDER_CRITICAL_CSS = `<style id="anth-prerender-style">
       .anth-boot-splash{animation:anthSplashReveal 0.35s ease 5s forwards;}
       @media (scripting:none){.anth-boot-splash{display:none!important;}}
       @media (prefers-reduced-motion:reduce){.anth-boot-bar{animation:none;width:100%;opacity:0.65;}}
-      .anth-prerender{max-width:72rem;margin:0 auto;padding:5.5rem 1.25rem 3.5rem;color:#14251E;background:#FAF8F4;font-family:Manrope,system-ui,-apple-system,sans-serif;line-height:1.65;}
+      .anth-prerender{max-width:72rem;margin:0 auto;padding:5.5rem 1.25rem 3.5rem;color:#14251E;background:#FAF8F4;font-family:system-ui,-apple-system,sans-serif;line-height:1.65;}
       .anth-prerender main{display:flex;flex-direction:column;gap:1.75rem;}
-      .anth-prerender h1{margin:0;font-family:Fraunces,Georgia,serif;font-size:clamp(1.85rem,4vw,2.75rem);font-weight:500;line-height:1.12;letter-spacing:-0.02em;color:#14251E;}
-      .anth-prerender h2{margin:1rem 0 0.5rem;font-family:Fraunces,Georgia,serif;font-size:1.35rem;font-weight:500;color:#14251E;}
+      .anth-prerender h1{margin:0;font-family:Georgia,serif;font-size:clamp(1.85rem,4vw,2.75rem);font-weight:500;line-height:1.12;letter-spacing:-0.02em;color:#14251E;}
+      .anth-prerender h2{margin:1rem 0 0.5rem;font-family:Georgia,serif;font-size:1.35rem;font-weight:500;color:#14251E;}
       .anth-prerender p{margin:0.5rem 0 0;color:#4B5650;max-width:64ch;}
       .anth-prerender nav ul,.anth-prerender section ul{list-style:none;margin:0.5rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:0.5rem;}
       .anth-prerender nav a,.anth-prerender section li a{display:inline-block;padding:0.35rem 0.75rem;border:1px solid #E2DACB;border-radius:9999px;background:#FFFFFF;color:#14251E;text-decoration:none;font-size:0.875rem;}
@@ -478,11 +480,10 @@ function bootSplashHtml() {
   return `<div class="anth-boot-splash" role="status" aria-label="Anthariksha Trekkers"><img src="/images/web/logo-192.png" alt="Anthariksha Trekkers" width="64" height="64" class="anth-boot-logo" /><p class="anth-boot-name">Anthariksha Trekkers</p><p class="anth-boot-tagline">Born to Trek, Built to Explore</p><div class="anth-boot-track" aria-hidden="true"><span class="anth-boot-bar"></span></div></div>`;
 }
 
+const FONTS_LINK = '<link href="https://fonts.googleapis.com/css2';
+
 function injectHeadAndRoot(templateHtml, { pathname, payload, chunks = [] }) {
   let out = templateHtml;
-
-  // Only the homepage shows the sunrise picture: other pages preload their own or nothing.
-  if (pathname !== '/') out = out.replace(HOME_PRELOAD, () => (payload.hero ? `\n    ${heroPreload(payload.hero)}` : ''));
 
   // Replace <title>
   out = out.replace(/<title>[\s\S]*?<\/title>/, `<title>${htmlEscape(payload.title)}</title>`);
@@ -522,6 +523,14 @@ function injectHeadAndRoot(templateHtml, { pathname, payload, chunks = [] }) {
 
   const canonicalUrl = pathname === '/' ? `${SITE_ORIGIN}/` : `${SITE_ORIGIN}${pathname}`;
   const headExtras = [];
+  // The page's own main picture. Not on the homepage: its picture depends on the theme that is live
+  // when the visitor arrives, so one chosen at build time would usually be downloaded for nothing.
+  // It goes before the fonts and scripts: after them, phones showed it about half a second later.
+  const preload = pathname !== '/' && heroPreload(payload.hero);
+  if (preload) {
+    if (!out.includes(FONTS_LINK)) throw new Error('prerender: index.html has no web font link to place the picture preload before');
+    out = out.replace(FONTS_LINK, () => `${preload}\n    ${FONTS_LINK}`);
+  }
   headExtras.push(PRERENDER_CRITICAL_CSS);
   headExtras.push(`<link rel="canonical" href="${htmlEscape(canonicalUrl)}" />`);
   headExtras.push(`<meta property="og:url" content="${htmlEscape(canonicalUrl)}" />`);
@@ -546,18 +555,29 @@ function injectHeadAndRoot(templateHtml, { pathname, payload, chunks = [] }) {
 }
 
 /**
+ * The build's own index.html. Once the homepage text is in it, it must not be used again as the
+ * template: every page would also carry the homepage's text and canonical link.
+ */
+async function readTemplate(outDir) {
+  const html = await readFile(resolve(outDir, 'index.html'), 'utf8');
+  if (html.includes('data-prerender="true"')) {
+    throw new Error(`prerender: ${outDir}/index.html is already prerendered. Run a full build instead.`);
+  }
+  return html;
+}
+
+/**
  * Writes the two pages that must never be indexed, from the untouched build template:
  *   404.html        served by Vercel with HTTP 404 for unknown addresses;
  *   app-shell.html  served by the rewrites in vercel.json for app routes with no HTML file of
  *                   their own (sign-in, account, staff portals, unlisted trips and places).
- * Both start the app. They carry no homepage text, canonical or homepage picture preload.
+ * Both start the app. They carry no homepage text or canonical.
  */
 export async function writeUtilityShells({ outDir }) {
-  const template = await readFile(resolve(outDir, 'index.html'), 'utf8');
+  const template = await readTemplate(outDir);
   const make = (title, robots) => {
     const html = template
       .replace(/<title>[\s\S]*?<\/title>/, `<title>${htmlEscape(title)}</title>`)
-      .replace(HOME_PRELOAD, '')
       .replace('</head>', `  <meta name="robots" content="${robots}" />\n  </head>`);
     if (!html.includes('name="robots"')) throw new Error('prerender: utility page template has no </head>');
     return html;
@@ -572,7 +592,7 @@ export async function writeUtilityShells({ outDir }) {
  */
 export async function prerenderSitemapRoutes({ outDir, entries = [] }) {
   const indexPath = resolve(outDir, 'index.html');
-  const baseTemplate = await readFile(indexPath, 'utf8');
+  const baseTemplate = await readTemplate(outDir);
   let count = 0;
   const chunks = await readdir(join(outDir, 'assets')).catch(() => []);
 

@@ -38,7 +38,7 @@ export default function StateDestinationDetailPage({ stateCode = 'TN' }) {
 
   const { loading, destination, relatedItineraries, nearbyDestinations } = state;
   usePageTitle(
-    destination ? `${destination.name}, ${destination.district} — ${cfg.name}` : `${cfg.name} Destination`,
+    destination ? `${destination.name}, ${destination.district}` : `${cfg.name} Destination`,
     destination
       ? {
           description: destination.short_summary || `${destination.name} in ${destination.district}, ${cfg.name} — travel guide, best season, access details & curated circuits.`,

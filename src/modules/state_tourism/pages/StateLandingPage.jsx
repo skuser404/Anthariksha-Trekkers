@@ -17,7 +17,7 @@ import StateEnquiryForm from '../components/StateEnquiryForm.jsx';
 
 export default function StateLandingPage({ stateCode = 'TN' }) {
   const cfg = getStateConfig(stateCode);
-  usePageTitle(`${cfg.name} Tourism — Destinations, Trails & Curated Itineraries`, {
+  usePageTitle(`${cfg.name} Travel Guide & Itineraries`, {
     description: cfg.heroIntro
   });
   const [searchParams, setSearchParams] = useSearchParams();

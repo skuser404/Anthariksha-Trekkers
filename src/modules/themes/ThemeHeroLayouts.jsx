@@ -7,6 +7,7 @@ import HomeHero from '../design_team/home/HomeHero.jsx';
 import FestivalSceneHero from './FestivalSceneHero.jsx';
 import { CountdownWidget } from './ThemeDecorations.jsx';
 import { useSiteTheme } from '../../lib/theme.js';
+import { localVariants } from '../../lib/media.js';
 
 const SAFE_HERO_FALLBACK = '/images/web/green-ridge-1600.webp';
 
@@ -20,6 +21,8 @@ function HeroPhotoBackdrop({ src, alt, overlayClass }) {
     <>
       <img
         src={imgSrc}
+        srcSet={localVariants(imgSrc)?.srcSet}
+        sizes="100vw"
         onError={() => {
           if (imgSrc !== SAFE_HERO_FALLBACK) setImgSrc(SAFE_HERO_FALLBACK);
         }}

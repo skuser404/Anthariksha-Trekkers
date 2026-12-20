@@ -248,13 +248,23 @@ export default function CampaignPopup() {
     const freq = activeOffer.frequency || 'once_per_day';
     if (isDismissedRecently(activeOffer.slug, freq)) return;
 
-    const timer = window.setTimeout(() => {
-      if (!isDismissedRecently(activeOffer.slug, freq)) {
-        setOpen(true);
-      }
-    }, 1600);
+    // The delay starts when the page has finished loading, so the offer and its picture never
+    // compete with the page's own content on a slow connection.
+    let timer = 0;
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        if (!isDismissedRecently(activeOffer.slug, freq)) {
+          setOpen(true);
+        }
+      }, 1600);
+    };
+    if (document.readyState === 'complete') schedule();
+    else window.addEventListener('load', schedule, { once: true });
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.removeEventListener('load', schedule);
+      window.clearTimeout(timer);
+    };
   }, [loading, activeOffer, pathname]);
 
   if (!activeOffer) return null;
@@ -306,6 +316,9 @@ export default function CampaignPopup() {
                 <DriveImage
                   src={activeOffer.imageUrl}
                   alt={activeOffer.title}
+                  width={800}
+                  sizes="(max-width: 640px) 260px, 448px"
+                  loading="eager"
                   className="h-full w-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
@@ -380,7 +393,7 @@ export default function CampaignPopup() {
                 <button
                   type="button"
                   onClick={handleRedeem}
-                  className="btn btn-primary h-11 flex-1 inline-flex items-center justify-center gap-2 font-bold"
+                  className="btn btn-primary h-11 sm:flex-1 inline-flex items-center justify-center gap-2 font-bold"
                 >
                   <TicketCheck size={16} aria-hidden />
                   <span>{activeOffer.ctaLabel}</span>

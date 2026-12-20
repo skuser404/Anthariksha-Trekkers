@@ -7,6 +7,7 @@ import { Container } from '../../../design/primitives.jsx';
 import { CloudMistLayer, SunriseAtmosphere, EASE_EDITORIAL } from '../../../design/motion.jsx';
 import { useSiteSettings } from '../../../lib/cms.js';
 import { useSiteTheme } from '../../../lib/theme.js';
+import { localVariants } from '../../../lib/media.js';
 
 const HERO = '/images/web/green-ridge-1600.webp';
 const HERO_SMALL = '/images/web/green-ridge-800.webp';
@@ -32,7 +33,7 @@ export default function HomeHero({ category, onCategoryChange }) {
         <motion.div style={{ y }} className="absolute inset-0 -z-20 h-[116%] w-full will-change-transform">
           <img
             src={heroOverride || HERO}
-            srcSet={heroOverride ? undefined : `${HERO_SMALL} 800w, ${HERO} 1600w`}
+            srcSet={heroOverride ? localVariants(heroOverride)?.srcSet : `${HERO_SMALL} 800w, ${HERO} 1600w`}
             sizes="100vw"
             alt="Western Ghats emerald mountain ridgeline rising above swirling morning clouds"
             fetchpriority="high"

@@ -31,6 +31,7 @@ export function extractDriveId(url) {
 /**
  * Convert a Drive URL → reliable direct image URL.
  * Width default 2000px works for hero & card images. Mobile auto-downscales.
+ * "-rj" asks Google for a JPEG: a photo uploaded as PNG is otherwise sent as PNG (3.2 MB instead of 0.6 MB at 1200 px).
  */
 export function toDriveImageURL(url, width = 2000) {
   if (!url) return '';
@@ -39,7 +40,7 @@ export function toDriveImageURL(url, width = 2000) {
   // their scheme is safe for <img src>; javascript:, svg data URIs etc. become ''.
   if (!id) return safeImageUrl(String(url)) || '';
   const w = Math.max(100, Math.min(4000, Number(width) || 2000));
-  return `https://drive.google.com/thumbnail?id=${id}&sz=w${w}`;
+  return `https://drive.google.com/thumbnail?id=${id}&sz=w${w}-rj`;
 }
 
 /** Shorter direct image URL — used inside the trek card on mobile */

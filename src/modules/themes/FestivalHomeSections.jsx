@@ -12,6 +12,7 @@ import { Container, SectionHeader } from '../../design/primitives.jsx';
 import { FestivalIcon } from './festival/ornaments.jsx';
 import { festivalDesignById } from '../../lib/festivalDesigns.js';
 import { useSiteTheme } from '../../lib/theme.js';
+import { localVariants } from '../../lib/media.js';
 
 export const FESTIVAL_STATES = [
   { name: 'Karnataka', to: '/destinations?place=in-ka', image: '/images/destinations/explorer/karnataka-800.webp', blurb: 'Western Ghats ridges, coffee valleys & cloud peaks' },
@@ -152,7 +153,7 @@ export function FestivalStateBand() {
             <li key={s.name}>
               <Link to={s.to} className="fx-state-card glass-card-dark group relative isolate flex aspect-[4/5] flex-col justify-end overflow-hidden rounded-2xl p-4 transition-transform duration-base hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/40">
                 <img
-                  src={s.image}
+                  src={localVariants(s.image)?.src || s.image}
                   alt={`${s.name} scenic mountain trail`}
                   loading="lazy"
                   decoding="async"

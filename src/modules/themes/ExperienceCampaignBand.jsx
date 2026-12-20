@@ -4,6 +4,7 @@ import { experienceModalLinkState } from '../../app/experienceNav.js';
 import { ArrowRight, Compass, Snowflake, Mountain } from 'lucide-react';
 import { Container, Reveal } from '../../design/primitives.jsx';
 import { useSiteTheme } from '../../lib/theme.js';
+import { localVariants } from '../../lib/media.js';
 
 const CAMPAIGN_PHOTOS = {
   winter: [
@@ -122,7 +123,7 @@ export default function ExperienceCampaignBand({ id }) {
                 const cardInner = (
                   <>
                     <img
-                      src={photo.src}
+                      src={localVariants(photo.src)?.src || photo.src}
                       alt={photo.alt}
                       loading="lazy"
                       decoding="async"

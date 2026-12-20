@@ -48,9 +48,8 @@ function FeaturedIndianTrekCard({ exp, modalState }) {
         <DriveImage
           src={exp.image}
           alt={exp.title}
-          loading="eager"
           width={800}
-          sizes="(max-width: 768px) 92vw, 390px"
+          sizes="(max-width: 768px) 92vw, 520px"
           className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.05]"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-forest-950/65 via-transparent to-transparent" aria-hidden="true" />

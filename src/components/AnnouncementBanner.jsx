@@ -77,14 +77,20 @@ export default function AnnouncementBanner() {
   const banner = visible.find((a) => a.display_as === 'banner' || a.display_as === 'both') || themeBanner;
   const popup = visible.find((a) => a.display_as === 'popup' || a.display_as === 'both') || null;
 
+  // Keyed on the id: `banner` is a new object on every render, and each run of this effect forces a
+  // layout of the whole page. A change of text in the same banner is caught by the ResizeObserver.
+  const bannerId = banner?.id ?? null;
   useLayoutEffect(() => {
+    let shown = null;
     const updateOffset = () => {
-      const h = banner && bannerRef.current ? bannerRef.current.offsetHeight : 0;
+      const h = bannerId && bannerRef.current ? bannerRef.current.offsetHeight : 0;
+      if (h === shown) return;
+      shown = h;
       document.documentElement.style.setProperty('--ann-h', `${h}px`);
     };
     updateOffset();
     let ro = null;
-    if (banner && bannerRef.current && typeof ResizeObserver !== 'undefined') {
+    if (bannerId && bannerRef.current && typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(updateOffset);
       ro.observe(bannerRef.current);
     }
@@ -95,7 +101,7 @@ export default function AnnouncementBanner() {
       window.removeEventListener('resize', updateOffset);
       document.documentElement.style.setProperty('--ann-h', '0px');
     };
-  }, [banner]);
+  }, [bannerId]);
 
   function dismiss(id) {
     const next = new Set(dismissed);
