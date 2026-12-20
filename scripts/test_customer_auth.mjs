@@ -25,7 +25,7 @@ import {
 } from '../src/lib/authFlow.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
 let passed = 0;
 let failed = 0;
 async function test(name, fn) {

@@ -55,6 +55,7 @@ drop function if exists public.admin_revoke_trek_certificate(uuid, text);
 drop function if exists public.admin_list_certificate_candidates(uuid);
 drop function if exists public.verify_trek_certificate(text);
 drop function if exists public.admin_create_trek_batch(text, text, date, date);
+drop function if exists public._is_certificate_eligible_trek(text);
 drop function if exists public._certificate_ref(integer);
 drop function if exists public._booking_participants(uuid);
 drop trigger if exists trg_tgp_feature_guard on public.trek_group_pictures;

@@ -1399,12 +1399,12 @@ const ICONS = {
 
 export const FESTIVAL_ICON_NAMES = [...Object.keys(ICONS), 'lamp', 'santa_hat', 'holly'];
 
-/** Ribbon and category-card icon. Unknown names fall back to sparkles. */
+/** Ribbon and category-card icon. Unknown names fall back to mountain. */
 export function FestivalIcon({ name, size = 20, className = '', strokeWidth = 2 }) {
   if (name === 'santa_hat') return <SantaHat size={size} />;
   if (name === 'holly') return <HollyIcon size={size} />;
   if (name === 'lamp') return <DiyaIcon size={size} strokeWidth={strokeWidth} className={className} />;
-  const Icon = ICONS[name] || Sparkles;
+  const Icon = ICONS[name] || Mountain;
   return <Icon size={size} className={className} strokeWidth={strokeWidth} aria-hidden="true" focusable="false" />;
 }
 

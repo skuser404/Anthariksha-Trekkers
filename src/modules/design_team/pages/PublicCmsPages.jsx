@@ -6,7 +6,8 @@
  * - /packages  (PackagesPage) : Curated multi-day & themed travel packages
  */
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { experienceModalLinkState } from '../../../app/experienceNav.js';
 import { HelpCircle, ChevronDown, Tag, ArrowRight, CheckCircle2, Compass } from 'lucide-react';
 import { PageHero, Container, SectionHeader, ButtonLink } from '../../../design/primitives.jsx';
 import Gallery from '../../../components/Gallery.jsx';
@@ -150,6 +151,8 @@ export function GalleryPage() {
 // ── 3. Authoritative Pricing Page (/pricing) ───────────────────────────────
 export function PricingPage() {
   usePageTitle('Trek Pricing');
+  const location = useLocation();
+  const modalState = experienceModalLinkState(location);
   const { experiences } = useCatalog();
 
   const pricedRows = useMemo(
@@ -188,7 +191,7 @@ export function PricingPage() {
                   {pricedRows.map(({ exp, pricing }) => (
                     <tr key={exp.slug} className="hover:bg-mist-50/70 transition-colors">
                       <td className="p-4">
-                        <Link to={`/experiences/${exp.slug}`} className="font-bold text-forest-900 hover:underline">
+                        <Link to={`/experiences/${exp.slug}`} state={modalState} className="font-bold text-forest-900 hover:underline">
                           {exp.title}
                         </Link>
                         {exp.location && <div className="text-[12px] text-muted">{exp.location}</div>}
@@ -308,7 +311,7 @@ export function PackagesPage() {
               action={{ to: '/experiences', label: 'All experiences' }}
             />
             <ul className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {multiDayAndCustom.slice(0, 8).map((exp, i) => (
+              {multiDayAndCustom.map((exp, i) => (
                 <li key={exp.slug}><ExperienceCard exp={exp} index={i} /></li>
               ))}
             </ul>
@@ -322,7 +325,7 @@ export function PackagesPage() {
               action={{ to: '/experiences?filter=weekend', label: 'Filter weekend treks' }}
             />
             <ul className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {weekendPackages.slice(0, 8).map((exp, i) => (
+              {weekendPackages.map((exp, i) => (
                 <li key={exp.slug}><ExperienceCard exp={exp} index={i} /></li>
               ))}
             </ul>

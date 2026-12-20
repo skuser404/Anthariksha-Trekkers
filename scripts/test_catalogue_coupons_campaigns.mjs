@@ -562,10 +562,10 @@ await test('4.5 no secrets in the new browser files', () => {
 
 // ── 6. Trip lifecycle (steps 52–54) ──────────────────────────────────────────
 const S52 = read('ANTHARIKSHA_STAGING_SQL/52_TRIP_LIFECYCLE_AND_BOOKING_GUARD_MIGRATION.sql');
-const S53 = read('ANTHARIKSHA_STAGING_SQL/53_TRIP_LIFECYCLE_AND_BOOKING_GUARD_VERIFICATION.sql');
+const S53 = read('ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/53_TRIP_LIFECYCLE_AND_BOOKING_GUARD_VERIFICATION.sql');
 const S52R = read('ANTHARIKSHA_STAGING_SQL/52R_TRIP_LIFECYCLE_AND_BOOKING_GUARD_ROLLBACK.sql');
-const S54 = read('ANTHARIKSHA_STAGING_SQL/54_PRIORITY_CATALOGUE_STATUS_UPDATE.sql');
-const S54R = read('ANTHARIKSHA_STAGING_SQL/54R_PRIORITY_CATALOGUE_STATUS_ROLLBACK.sql');
+const S54 = read('ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/54_PRIORITY_CATALOGUE_STATUS_UPDATE.sql');
+const S54R = read('ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/ROLLBACKS/54R_PRIORITY_CATALOGUE_STATUS_ROLLBACK.sql');
 const noComments = (sql) => sql.replace(/--[^\n]*/g, '');
 
 await test('6.1 steps 52/54 and rollbacks: transactional, re-runnable, nothing dropped or deleted, no secrets', () => {

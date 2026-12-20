@@ -1,11 +1,12 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { experienceModalLinkState } from '../../../app/experienceNav.js';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
   Clock,
+  Compass,
   MapPin,
   Mountain,
-  Sparkles,
   Tag,
   CalendarDays,
   Palmtree
@@ -37,7 +38,14 @@ function fmtExpiry(iso) {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export default function TrendingSeasonalTreks({ experiences = [], loading = false, compactMobile = false }) {
+export default function TrendingSeasonalTreks({
+  experiences = [],
+  loading = false,
+  compactMobile = false,
+  excludeGokarnaCampaign = false
+}) {
+  const location = useLocation();
+  const modalState = experienceModalLinkState(location);
   const { promotionalBanners } = useCms();
   // Staging step 50: the admin's "trending-treks" campaign decides which trips appear and in what
   // order. Without the feed (step 50 not installed) the built-in list is used as before.
@@ -45,7 +53,7 @@ export default function TrendingSeasonalTreks({ experiences = [], loading = fals
   const gokarnaLive = useLiveCampaign(GOKARNA_NY27_CAMPAIGN.id, GOKARNA_NY27_CAMPAIGN.id);
   const nyCouponCode = gokarnaLive.available ? gokarnaLive.campaign?.coupon?.code || null : GOKARNA_NY27_CAMPAIGN.couponCode;
   const nySavingsInr = gokarnaLive.available ? paiseToRupees(gokarnaLive.trip?.coupon_savings_paise) : GOKARNA_NY27_CAMPAIGN.savingsInr;
-  const configList = trending.available
+  const configList = (trending.available
     ? (trending.campaign?.treks || []).map((t) => TRENDING_EXPERIENCE_CONFIG.find((c) => c.id === t.trek_id) || {
       id: t.trek_id,
       displayTitle: t.name || t.trek_id,
@@ -53,15 +61,19 @@ export default function TrendingSeasonalTreks({ experiences = [], loading = fals
       eyebrow: 'Trending',
       route: `/experiences/${t.slug || t.trek_id}`
     })
-    : TRENDING_EXPERIENCE_CONFIG;
+    : TRENDING_EXPERIENCE_CONFIG
+  ).filter((cfg) => !(excludeGokarnaCampaign && cfg.id === GOKARNA_NY27_CAMPAIGN.id));
 
+  const seenExp = new Set();
   const items = configList.map((cfg) => {
     const exp = experiences.find((x) => x.slug === cfg.id || x.id === cfg.id);
-    if (!exp) return null;
+    if (!exp || seenExp.has(exp.slug)) return null;
+    seenExp.add(exp.slug);
     const isAdminEditedTitle = exp.raw?.hasDbTitle || (exp.title && !['Kudremukh Trek', 'Valikunja Trek'].includes(exp.title));
     const displayTitle = isAdminEditedTitle ? exp.title : cfg.displayTitle;
     return { cfg, exp, displayTitle };
   }).filter(Boolean);
+  const hasGokarnaCampaignCard = items.some((x) => x.cfg.id === GOKARNA_NY27_CAMPAIGN.id);
 
   const seasonalBanners = (promotionalBanners || []).filter(
     (b) => b && b.is_active !== false && b.publication_status === 'published'
@@ -92,8 +104,10 @@ export default function TrendingSeasonalTreks({ experiences = [], loading = fals
         <SectionHeader
           id="trending-seasonal-title"
           eyebrow="Trending & Seasonal Experiences"
-          title="Seven Trails & Coastal Celebrations This Season"
-          intro="Western Ghats classics and our curated Gokarna Beachside New Year 2027 edition — every tariff, itinerary, and availability status synced live from our catalogue."
+          title={hasGokarnaCampaignCard ? 'Seven Trails & Coastal Celebrations This Season' : 'Seasonal Western Ghats Trails'}
+          intro={hasGokarnaCampaignCard
+            ? 'Western Ghats classics and our curated Gokarna Beachside New Year 2027 edition — every tariff, itinerary, and availability status synced live from our catalogue.'
+            : 'Curated Western Ghats ridge trails — every tariff, itinerary, and availability status synced live from our catalogue.'}
           action={{ to: '/experiences', label: 'Full catalogue' }}
         />
 
@@ -164,10 +178,10 @@ export default function TrendingSeasonalTreks({ experiences = [], loading = fals
             return (
               <motion.article
                 key={cfg.id}
-                initial={{ opacity: 0, y: 18 }}
+                initial={{ opacity: 1, y: 12 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: '-40px' }}
-                transition={{ duration: 0.45, delay: (index % 4) * 0.05 }}
+                viewport={{ once: true, amount: 0.01 }}
+                transition={{ duration: 0.35, delay: (index % 4) * 0.04 }}
                 data-testid={`trending-card-${cfg.id}`}
                 className={`group relative flex h-full flex-col overflow-hidden rounded-card transition-[transform,box-shadow] duration-base hover:-translate-y-1 ${
                   isNyCampaign
@@ -199,7 +213,7 @@ export default function TrendingSeasonalTreks({ experiences = [], loading = fals
                           : 'bg-white/95 text-forest-900'
                       }`}
                     >
-                      {isNyCampaign ? <Sparkles size={11} aria-hidden /> : <Mountain size={11} aria-hidden />}
+                      {isNyCampaign ? <Compass size={11} aria-hidden /> : <Mountain size={11} aria-hidden />}
                       {cfg.eyebrow}
                     </span>
 
@@ -247,7 +261,7 @@ export default function TrendingSeasonalTreks({ experiences = [], loading = fals
                   </div>
 
                   <h3 className={`serif mt-1.5 text-[20px] font-semibold leading-snug ${isNyCampaign ? 'text-white sm:text-[23px]' : 'text-forest-900'}`}>
-                    <Link to={cfg.route} className="hover:underline outline-none focus-visible:underline">
+                    <Link to={cfg.route} state={cfg.route.startsWith('/experiences/') ? modalState : undefined} className="hover:underline outline-none focus-visible:underline">
                       {displayTitle}
                     </Link>
                   </h3>
@@ -306,6 +320,7 @@ export default function TrendingSeasonalTreks({ experiences = [], loading = fals
                     <div className="flex items-center gap-2">
                       <Link
                         to={cfg.route}
+                        state={cfg.route.startsWith('/experiences/') ? modalState : undefined}
                         className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12px] font-bold transition-colors ${
                           isNyCampaign
                             ? 'bg-white/15 text-white hover:bg-white/25 border border-white/25'

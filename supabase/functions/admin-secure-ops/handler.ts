@@ -19,11 +19,12 @@ import {
 } from './operationsOps.ts';
 
 export const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type'
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  Vary: 'Origin'
 };
 
-export const JSON_HEADERS = { ...CORS, 'Content-Type': 'application/json' };
+export const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const IPV4_LITERAL_RE = /^\d{1,3}(\.\d{1,3}){3}$/;
 const HEADER_INJECTION_RE = /[\r\n\0]/;
@@ -195,34 +196,63 @@ async function encryptAes256Gcm(plaintext, rawSecret) {
   };
 }
 
+function normalizeOrigin(value) {
+  const raw = String(value || '').trim().replace(/\/+$/, '');
+  if (!raw || raw === '*') return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password || parsed.search || parsed.hash) return null;
+    if (parsed.pathname && parsed.pathname !== '/') return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function parseAllowedOrigins(allowedRaw) {
+  const entries = String(allowedRaw || '')
+    .split(',')
+    .map((s) => normalizeOrigin(s))
+    .filter(Boolean);
+  return new Set(entries);
+}
+
 /**
- * CORS: when ALLOWED_ORIGINS (comma-separated) is set, only those browser
- * origins are accepted; otherwise the legacy wildcard applies. Authentication is
- * bearer-token based (no cookies), but the allowlist limits cross-site use.
+ * Fail-closed CORS allowlist validation:
+ * - Wildcard '*' is never emitted (even when ALLOWED_ORIGINS is unset or contains '*').
+ * - Browser requests carrying an Origin header are accepted only when the normalized
+ *   Origin exactly matches an entry in ALLOWED_ORIGINS.
+ * - Unapproved origins (or browser requests when ALLOWED_ORIGINS is unset) omit
+ *   Access-Control-Allow-Origin and are rejected with HTTP 403 by the handler.
+ * - Missing Origin (non-browser / server-to-server requests) proceeds to bearer-token
+ *   authentication without emitting Access-Control-Allow-Origin.
+ * - Authentication is bearer-token based (no cookies), so Access-Control-Allow-Credentials
+ *   is intentionally omitted.
  */
 export function corsHeadersFor(origin, allowedRaw) {
-  const trimSlash = (v) => String(v).replace(/\/+$/, '');
-  const allowed = String(allowedRaw || '').split(',').map((s) => trimSlash(s.trim())).filter(Boolean);
-  if (!allowed.length) return { ...CORS };
-  const ok = origin && allowed.includes(trimSlash(origin));
-  return {
-    'Access-Control-Allow-Origin': ok ? origin : allowed[0],
-    'Access-Control-Allow-Headers': CORS['Access-Control-Allow-Headers'],
-    Vary: 'Origin'
-  };
+  const base = { ...CORS };
+  if (!origin) return base;
+  const normalizedOrigin = normalizeOrigin(origin);
+  if (!normalizedOrigin) return base;
+  const allowed = parseAllowedOrigins(allowedRaw);
+  if (allowed.has(normalizedOrigin)) {
+    return { ...base, 'Access-Control-Allow-Origin': normalizedOrigin };
+  }
+  return base;
 }
 
 export async function handleAdminSecureOpsRequest(req, deps) {
   const allowedRaw = deps.getEnv('ALLOWED_ORIGINS');
   const origin = req.headers.get('Origin');
   const cors = corsHeadersFor(origin, allowedRaw);
-  if (allowedRaw && origin && cors['Access-Control-Allow-Origin'] !== origin) {
+  if (origin && !cors['Access-Control-Allow-Origin']) {
     return new Response(JSON.stringify({ error: 'Origin not allowed.' }), {
       status: 403,
       headers: { ...cors, 'Content-Type': 'application/json' }
     });
   }
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const corrId = req.headers.get('X-Correlation-ID') || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `corr-${Date.now()}`);
   const contentLen = Number(req.headers.get('Content-Length') || 0);
   if (Number.isFinite(contentLen) && contentLen > 4_000_000) {
@@ -233,6 +263,7 @@ export async function handleAdminSecureOpsRequest(req, deps) {
   }
   const res = await handleCore(req, deps, corrId);
   const headers = new Headers(res.headers);
+  headers.delete('Access-Control-Allow-Origin');
   for (const [k, v] of Object.entries(cors)) headers.set(k, v);
   headers.set('X-Correlation-ID', corrId);
   return new Response(res.body, { status: res.status, headers });

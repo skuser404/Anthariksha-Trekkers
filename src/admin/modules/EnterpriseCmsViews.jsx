@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { platformClient } from '../../services/platform/platformClient.js';
 import { DEFAULT_SITE_SETTINGS } from '../../lib/cms.js';
+import { COMPANY_STATS_SECTION_KEY, DEFAULT_COMPANY_STATS, normalizeCompanyStatsItems } from '../../lib/companyStats.js';
 import { useAdminControl } from '../adminSessionContext.jsx';
 import { EditorShell, Field, TextInput, TextArea, Button, toast, useTable } from '../editors/_shared.jsx';
 import { findMediaReferences } from '../../lib/mediaReferences.js';
@@ -312,8 +313,11 @@ export function UnifiedCmsManagerView() {
   const destinations = useTable('destinations', { order: 'display_order' });
   const banners = useTable('promotional_banners', { order: 'display_order' });
   const treksList = useTable('treks', { select: 'id, name', order: 'name' });
+  const sections = useTable('homepage_sections', { order: 'display_order' });
 
   const [settingsForm, setSettingsForm] = useState(DEFAULT_SITE_SETTINGS);
+  const [companyStats, setCompanyStats] = useState(DEFAULT_COMPANY_STATS);
+  const [statsVisible, setStatsVisible] = useState(true);
   const [editingFaqId, setEditingFaqId] = useState(null);
   const [newFaq, setNewFaq] = useState({ category: 'Logistics & Pickups', trek_id: '', destination_id: '', question: '', answer: '', publication_status: 'published' });
   const [faqSearch, setFaqSearch] = useState('');
@@ -329,6 +333,48 @@ export function UnifiedCmsManagerView() {
   useEffect(() => {
     if (site.rows[0]) setSettingsForm({ ...DEFAULT_SITE_SETTINGS, ...site.rows[0] });
   }, [site.rows]);
+
+  useEffect(() => {
+    const row = sections.rows.find((s) => s.section_key === COMPANY_STATS_SECTION_KEY);
+    if (row) {
+      setCompanyStats(normalizeCompanyStatsItems(row.items));
+      setStatsVisible(row.is_visible !== false);
+    }
+  }, [sections.rows]);
+
+  async function saveCompanyStats() {
+    if (!canMutate()) return toast('Read-only auditor cannot modify statistics.', 'error');
+    try {
+      const normalized = normalizeCompanyStatsItems(companyStats);
+      await platformClient.repository.upsert(
+        'homepage_sections',
+        {
+          section_key: COMPANY_STATS_SECTION_KEY,
+          eyebrow: 'Company Milestones',
+          title: 'Company Statistics',
+          intro: 'CMS-configurable milestone figures displayed alongside live catalogue route counts.',
+          items: normalized,
+          is_visible: statsVisible,
+          publication_status: 'published',
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: 'section_key' }
+      );
+      await platformClient.repository.insert('content_revisions', {
+        entity_type: 'homepage_sections',
+        entity_id: COMPANY_STATS_SECTION_KEY,
+        status: 'published',
+        payload: { items: normalized, is_visible: statsVisible },
+        change_summary: 'Updated CMS-managed company statistics',
+        editor_id: user?.id || null,
+        editor_email: user?.email || null
+      });
+      toast('Company statistics saved & published.');
+      sections.reload();
+    } catch (err) {
+      toast(err?.message || 'Could not save company statistics.', 'error');
+    }
+  }
 
   async function saveSettings() {
     if (!canMutate()) return toast('Read-only auditor cannot mutate settings.', 'error');
@@ -489,6 +535,7 @@ export function UnifiedCmsManagerView() {
       <div className="flex flex-wrap gap-2 mb-6">
         {[
           ['settings', 'Site & SEO Settings'],
+          ['stats', 'Company Stats'],
           ['destinations', 'Destinations'],
           ['reviews', 'Reviews Moderation'],
           ['faqs', 'FAQs'],
@@ -518,6 +565,67 @@ export function UnifiedCmsManagerView() {
             <Field label="About Story" className="sm:col-span-2"><TextArea rows={3} value={settingsForm.about_story} onChange={(v) => setSettingsForm({ ...settingsForm, about_story: v })} /></Field>
           </div>
           <Button onClick={saveSettings}><Save size={14} /> Save Global Site Settings</Button>
+        </div>
+      )}
+
+      {tab === 'stats' && (
+        <div className="rounded-2xl border border-cream/10 bg-cream/[0.03] p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-cream">CMS-Editable Company Milestones</h3>
+              <p className="text-xs text-cream/65 mt-0.5">
+                Stored in <code>homepage_sections</code> (<code>company_stats</code>) and rendered separately from live derived catalogue route counts.
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs text-cream/85 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={statsVisible}
+                onChange={(e) => setStatsVisible(e.target.checked)}
+                className="h-4 w-4 accent-moss"
+              />
+              Show milestone strip on About page
+            </label>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
+            {companyStats.map((stat, idx) => (
+              <div key={stat.key} className="rounded-xl border border-cream/10 bg-base/40 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-ember">{stat.key}</span>
+                  <label className="inline-flex items-center gap-1.5 text-xs text-cream/80 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={stat.enabled !== false}
+                      onChange={(e) => setCompanyStats((prev) => prev.map((s, i) => (i === idx ? { ...s, enabled: e.target.checked } : s)))}
+                      className="h-3.5 w-3.5 accent-moss"
+                    />
+                    Enabled
+                  </label>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Field label="Value (e.g. 2024, 10K+, 900+)">
+                    <TextInput
+                      value={stat.value}
+                      onChange={(v) => setCompanyStats((prev) => prev.map((s, i) => (i === idx ? { ...s, value: v } : s)))}
+                    />
+                  </Field>
+                  <Field label="Label">
+                    <TextInput
+                      value={stat.label}
+                      onChange={(v) => setCompanyStats((prev) => prev.map((s, i) => (i === idx ? { ...s, label: v } : s)))}
+                    />
+                  </Field>
+                </div>
+                <Field label="Subtitle / Source Note">
+                  <TextInput
+                    value={stat.detail || ''}
+                    onChange={(v) => setCompanyStats((prev) => prev.map((s, i) => (i === idx ? { ...s, detail: v } : s)))}
+                  />
+                </Field>
+              </div>
+            ))}
+          </div>
+          <Button onClick={saveCompanyStats}><Save size={14} /> Save Company Statistics</Button>
         </div>
       )}
 

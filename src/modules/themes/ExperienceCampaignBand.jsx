@@ -1,6 +1,7 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight, Sparkles, Compass, Snowflake, Mountain } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { experienceModalLinkState } from '../../app/experienceNav.js';
+import { ArrowRight, Compass, Snowflake, Mountain } from 'lucide-react';
 import { Container, Reveal } from '../../design/primitives.jsx';
 import { useSiteTheme } from '../../lib/theme.js';
 
@@ -59,6 +60,8 @@ const CAMPAIGN_PHOTOS = {
  * keeps festival campaign branding completely distinct from the company logo.
  */
 export default function ExperienceCampaignBand({ id }) {
+  const location = useLocation();
+  const modalState = experienceModalLinkState(location);
   const { currentTheme } = useSiteTheme();
   const exp = currentTheme?.experience || {};
   if (!currentTheme || currentTheme.slug === 'forest-standard' || !exp.campaignTitle) {
@@ -85,7 +88,7 @@ export default function ExperienceCampaignBand({ id }) {
           <div className="grid lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-6">
               <div className="glass-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-amber-200">
-                {isWinter ? <Snowflake size={13} aria-hidden /> : <Sparkles size={13} aria-hidden />}
+                {isWinter ? <Snowflake size={13} aria-hidden /> : <Mountain size={13} aria-hidden />}
                 <span>{exp.campaignEyebrow || currentTheme.name}</span>
               </div>
               <h2 id="festival-campaign-title" className="serif mt-4 text-[28px] sm:text-[38px] lg:text-[42px] font-semibold leading-[1.08] tracking-[-0.02em]">
@@ -150,6 +153,7 @@ export default function ExperienceCampaignBand({ id }) {
                     {photo.to ? (
                       <Link
                         to={photo.to}
+                        state={photo.to.startsWith('/experiences/') ? modalState : undefined}
                         className="block h-full w-full outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
                       >
                         {cardInner}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Menu, X, Heart, LogIn, Phone, MessageCircle, Instagram, UserRound, CalendarCheck, Mail, ArrowRight, ChevronDown, Search as SearchIcon } from 'lucide-react';
+import { Menu, X, Heart, LogIn, Phone, MessageCircle, Instagram, Linkedin, UserRound, CalendarCheck, Mail, ArrowRight, ChevronDown, Search as SearchIcon } from 'lucide-react';
 import BrandLogo from './BrandLogo.jsx';
 import ProfileMenu from './ProfileMenu.jsx';
 import { PRIMARY_NAV, BOOK_A_TREK, CONTACT } from './navConfig.js';
@@ -14,7 +14,6 @@ import { findSocialLink } from '../../../lib/socialLinks.js';
 import { socialIcon } from '../../../lib/socialIcons.js';
 import { useContactChannels } from '../../../lib/cms.js';
 import { festivalDesignById } from '../../../lib/festivalDesigns.js';
-import { FestivalGarland } from '../../themes/festival/ornaments.jsx';
 import { acquireScrollLock, registerOverlayLayer, restoreFocusSafely } from '../../../design/scrollLock.js';
 
 // Routes that belong to a dropdown parent for the "current section" highlight.
@@ -62,6 +61,8 @@ export default function MainHeader() {
   const { pathname, search } = useLocation();
   const { count } = useWishlist();
   const { user } = useSession();
+  const socialLinks = useSocialLinks();
+  const linkedinHref = findSocialLink(socialLinks, 'linkedin')?.url || null;
   const { currentTheme } = useSiteTheme();
   const headerVariant = currentTheme?.experience?.headerVariant || 'standard';
   const exp = currentTheme?.experience || {};
@@ -156,6 +157,19 @@ export default function MainHeader() {
           </nav>
 
           <div className="ml-auto xl:ml-0 flex items-center gap-1 sm:gap-1.5 shrink-0">
+            {linkedinHref && (
+              <a
+                href={linkedinHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Anthariksha Trekkers on LinkedIn"
+                title="LinkedIn"
+                className={`hidden sm:grid ${iconBtn}`}
+                data-testid="header-linkedin-link"
+              >
+                <Linkedin size={17} aria-hidden />
+              </a>
+            )}
             <Link to="/search" aria-label="Search treks and destinations" className={iconBtn}>
               <SearchIcon size={18} aria-hidden />
             </Link>
@@ -226,15 +240,6 @@ export default function MainHeader() {
             </button>
           </div>
         </div>
-        {festive && design.headerGarland && design.headerGarland !== 'none' && (
-          <div
-            className={`pointer-events-none absolute inset-x-0 top-full transition-opacity duration-base ${scrolled ? 'opacity-0' : 'opacity-100'}`}
-            aria-hidden="true"
-            data-header-garland={design.headerGarland}
-          >
-            <FestivalGarland kind={design.headerGarland} pal={palette} className="block" />
-          </div>
-        )}
       </header>
 
       <AnimatePresence>{drawer && <MobileNavDrawer onClose={closeDrawer} user={user} count={count} />}</AnimatePresence>
@@ -393,8 +398,10 @@ function FestiveContactBar() {
 }
 
 function MobileNavDrawer({ onClose, user, count }) {
-  // Instagram tile follows the admin Social Media editor (hidden when disabled there).
+  // Social tiles follow the admin Social Media editor (hidden when disabled there).
+  const socialLinks = useSocialLinks();
   const instagramHref = findSocialLink(useSocialLinks(), 'instagram')?.url || null;
+  const linkedinHref = findSocialLink(socialLinks, 'linkedin')?.url || null;
   const closeRef = useRef(null);
   const panelRef = useRef(null);
   const { pathname, search } = useLocation();
@@ -539,10 +546,11 @@ function MobileNavDrawer({ onClose, user, count }) {
           <Link to={BOOK_A_TREK.to} onClick={onClose} className="btn btn-primary btn-lg w-full">
             {BOOK_A_TREK.label} <ArrowRight size={16} aria-hidden />
           </Link>
-          <div className="grid grid-cols-3 gap-2">
+          <div className={`grid ${instagramHref && linkedinHref ? 'grid-cols-4' : 'grid-cols-3'} gap-2`}>
             <a href={CONTACT.phoneHref} className={tile}><Phone size={17} aria-hidden /> Call</a>
             <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" className={tile}><MessageCircle size={17} aria-hidden /> WhatsApp</a>
             {instagramHref && <a href={instagramHref} target="_blank" rel="noopener noreferrer" className={tile}><Instagram size={17} aria-hidden /> Instagram</a>}
+            {linkedinHref && <a href={linkedinHref} target="_blank" rel="noopener noreferrer" className={tile}><Linkedin size={17} aria-hidden /> LinkedIn</a>}
           </div>
         </div>
       </motion.div>

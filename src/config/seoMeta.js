@@ -1,0 +1,257 @@
+/**
+ * One source for page titles, descriptions and breadcrumbs, shared by:
+ *   - scripts/prerender.mjs (static HTML written at build time),
+ *   - src/lib/seo.js, src/app/usePageTitle.js and src/app/SeoManager.jsx (the running app).
+ * Keeping both on the same text stops the app from replacing a good prerendered
+ * title with a weaker one after it loads.
+ *
+ * Pure functions and plain data only: Node imports this file at build time.
+ */
+import { SITE_ORIGIN, STATE_GUIDES } from './seoRoutes.js';
+import { TREKS } from '../data/trekCatalog.js';
+import { getPathSync } from '../lib/geography.js';
+
+export const BRAND = 'Anthariksha Trekkers';
+const TITLE_MAX = 60;
+const DESCRIPTION_MAX = 158;
+
+/** `hero` is the first large picture on the page; the build preloads it. */
+export const STATIC_PAGE_META = {
+  '/': {
+    title: 'Anthariksha Trekkers: Western Ghats Treks from Bangalore',
+    h1: 'Curated Treks Across the Western Ghats & Beyond',
+    description: 'Guided weekend treks from Bangalore across Karnataka\'s Western Ghats: Kudremukh, Netravati, Bandaje, Kumara Parvatha and more, with day-wise itineraries.',
+    intro: 'Guided mountain treks, waterfalls, sunrise ridges and custom trips from Bangalore across Karnataka and beyond.',
+    hero: '/images/web/hero-sunrise-1600.webp'
+  },
+  '/experiences': {
+    title: 'All Treks & Trips from Bangalore | Anthariksha Trekkers',
+    h1: 'Every Trek & Outdoor Experience We Run',
+    description: 'Compare our guided treks and trips by difficulty, length and style, from one-night sunrise climbs near Bangalore to multi-day Western Ghats routes.',
+    intro: 'Filter by style or difficulty and open any trip for its day-wise itinerary.',
+    hero: '/images/web/ridge-peak-1600.webp'
+  },
+  '/destinations': {
+    title: 'Trekking Destinations in India | Anthariksha Trekkers',
+    h1: 'Explore India by State, District & Trailhead',
+    description: 'Find treks and travel guides by state and district, including Chikkamagaluru, Kodagu, Shivamogga, Tamil Nadu, Kerala, Maharashtra and Andhra Pradesh.',
+    intro: 'Browse regional guides, Western Ghats trailheads and trekking districts.'
+  },
+  '/explore': {
+    title: 'Explore Trips by Category | Anthariksha Trekkers',
+    h1: 'Explore Adventures by Category & Terrain',
+    description: 'Browse treks, camping, waterfalls, sightseeing and homestay trips by category to find the right kind of outing for your group.',
+    intro: 'Find the right outdoor format for solo trekkers, friends, families and corporate teams.',
+    hero: '/images/web/forest-stream-1600.webp'
+  },
+  '/homestays': {
+    title: 'Malnad & Coorg Homestays | Anthariksha Trekkers',
+    h1: 'Malnad, Chikmagalur & Coorg Mountain Homestays',
+    description: 'Hill-country homestays around Chikmagalur, Coorg and Kalasa that can be paired with a guided trek and home-cooked meals.',
+    intro: 'Pair a Malnad or Kodagu homestay with a nearby guided trek.',
+    hero: '/images/web/misty-trees-1600.webp'
+  },
+  '/packages': {
+    title: 'Trek Packages & Private Group Trips | Anthariksha Trekkers',
+    h1: 'Group Trek Packages & Custom Private Departures',
+    description: 'Join a group departure from Bangalore or plan a private trek for your college, family or company, with transport and self-arrival options.',
+    intro: 'Choose a group departure or ask us to plan a private trip around your dates.',
+    hero: '/images/web/kumara-valley-1600.webp'
+  },
+  '/pricing': {
+    title: 'Trek Prices & Inclusions | Anthariksha Trekkers',
+    h1: 'Trek Pricing & Package Inclusions',
+    description: 'See per-person prices for our listed treks and trips, what each one includes and which transport options are available.',
+    intro: 'Per-person prices with inclusions and transport options for each listed trip.',
+    hero: '/images/web/cliff-summit-1600.webp'
+  },
+  '/offers': {
+    title: 'Trek Offers & Seasonal Deals | Anthariksha Trekkers',
+    h1: 'Current Seasonal Offers & Festival Trek Specials',
+    description: 'See current seasonal offers and coupon terms on our treks and trips. Every coupon is checked by our booking system before it is applied.',
+    intro: 'Current campaign offers and their terms.',
+    hero: '/images/web/cliff-summit-1600.webp'
+  },
+  '/new-year-gokarna-2027': {
+    title: 'Gokarna Beach New Year 2027 Trip | Anthariksha Trekkers',
+    h1: 'Gokarna Beachside New Year 2027',
+    description: 'Two-day Gokarna New Year 2027 trip from Bangalore with a beachside celebration, bonfire and a Murudeshwara stop. See the plan and terms.',
+    intro: 'A beachside New Year celebration at Gokarna with a Murudeshwara stop on the way home.'
+  },
+  '/gallery': {
+    title: 'Trek Photo Gallery | Anthariksha Trekkers',
+    h1: 'Moments from the Western Ghats',
+    description: 'Photographs of Western Ghats ridges, waterfalls, forest trails and group treks with Anthariksha Trekkers.',
+    intro: 'Photographs from the ridges, forests and waterfalls where we trek.',
+    hero: '/images/web/waterfall-1600.webp'
+  },
+  '/faq': {
+    title: 'Trekking FAQs: Fitness, Pickup, Refunds | Anthariksha',
+    h1: 'Frequently Asked Questions',
+    description: 'Answers about Bangalore pickup points, trek difficulty, what to carry, booking requests, cancellations and refunds.',
+    intro: 'Practical answers to read before you book.',
+    hero: '/images/web/ridge-peak-1600.webp'
+  },
+  '/about': {
+    title: 'About Anthariksha Trekkers, Bangalore',
+    h1: 'About Anthariksha Trekkers',
+    description: 'Meet Anthariksha Trekkers, a Bangalore trekking community started in 2024 that runs guided treks in the Western Ghats.',
+    intro: 'Founded in Bangalore in 2024, Anthariksha Trekkers organises guided treks across the Western Ghats.',
+    hero: '/images/web/misty-trees-1600.webp'
+  },
+  '/contact': {
+    title: 'Contact & Plan a Custom Trek | Anthariksha Trekkers',
+    h1: 'Contact & Plan Your Next Trek',
+    description: 'Call, WhatsApp or write to Anthariksha Trekkers in Bangalore about dates, group bookings, corporate outings or a custom trek.',
+    intro: 'Reach us by phone, WhatsApp or the trip planning form.',
+    hero: '/images/web/waterfall-1600.webp'
+  },
+  '/privacy-policy': {
+    title: 'Privacy Policy | Anthariksha Trekkers',
+    h1: 'Privacy Policy',
+    description: 'How Anthariksha Trekkers collects, uses, stores and protects customer, booking and consent information.'
+  },
+  '/terms-and-conditions': {
+    title: 'Terms & Conditions | Anthariksha Trekkers',
+    h1: 'Terms & Conditions',
+    description: 'Participant eligibility, safety responsibilities, permit rules and booking terms for Anthariksha Trekkers trips.'
+  },
+  '/cancellation-refund-policy': {
+    title: 'Cancellation & Refund Policy | Anthariksha Trekkers',
+    h1: 'Cancellation & Refund Policy',
+    description: 'Cancellation timelines, rescheduling terms, permit charges and how refunds are processed for Anthariksha Trekkers trips.'
+  },
+  '/booking-policy': {
+    title: 'Booking Policy | Anthariksha Trekkers',
+    h1: 'Booking & Seat Confirmation Policy',
+    description: 'How a trek enquiry is reviewed, when a seat is confirmed and when you receive your ticket.'
+  },
+  '/cookie-policy': {
+    title: 'Cookie Policy | Anthariksha Trekkers',
+    h1: 'Cookie & Preference Policy',
+    description: 'Which essential and optional cookies this site uses, and how to change your choices at any time.'
+  },
+  '/data-protection': {
+    title: 'Data Protection & Retention | Anthariksha Trekkers',
+    h1: 'Data Protection & Retention Practices',
+    description: 'How long Anthariksha Trekkers keeps personal data, how it is protected and the rights you have over it.'
+  },
+  '/subprocessors': {
+    title: 'Subprocessors | Anthariksha Trekkers',
+    h1: 'Subprocessor Register',
+    description: 'The hosting, database and other service providers that process data for Anthariksha Trekkers.'
+  }
+};
+
+/** Adds the brand when it fits; a long descriptive title stands on its own. */
+export function brandTitle(title) {
+  const t = String(title || '').replace(/\s+/g, ' ').trim();
+  if (!t) return BRAND;
+  if (t.includes('Anthariksha')) return t;
+  const full = `${t} | ${BRAND}`;
+  return full.length <= TITLE_MAX ? full : t;
+}
+
+/** Cuts at a word boundary so a search result never ends mid-word. */
+export function clampDescription(text, max = DESCRIPTION_MAX) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > 90 ? cut.slice(0, space) : cut).replace(/[\s,;:.\-–—]+$/, '')}…`;
+}
+
+const hasNumber = (v) => /\d/.test(String(v || ''));
+
+/**
+ * Title and description for a trek page. Uses only fields the listing has, and
+ * leaves out the price because it can change without a new build.
+ */
+export function trekMeta(trek) {
+  const road = /km$/.test(String(trek.fromBangalore || '').trim());
+  const name = trek.name;
+  const title = [
+    road ? `${name} from Bangalore: Itinerary & Price` : null,
+    `${name}: Itinerary & Price`
+  ].find((t) => t && t.length <= TITLE_MAX) || name;
+  const region = trek.region || trek.location || '';
+  const where = region ? ` in ${String(region).replace(/\s*·\s*/g, ', ')}` : '';
+  const facts = [
+    trek.duration,
+    trek.difficulty ? `${String(trek.difficulty).toLowerCase()} grade` : null,
+    hasNumber(trek.distance) ? trek.distance : null,
+    road ? `about ${trek.fromBangalore} from Bangalore` : null
+  ].filter(Boolean).join(', ');
+  const season = trek.bestSeason ? `, best season (${trek.bestSeason})` : '';
+  return {
+    title: brandTitle(title),
+    description: clampDescription(`${name}${where}${facts ? `: ${facts}` : ''}. See the day-wise plan${season} and booking options.`)
+  };
+}
+
+/** Title and description for an explorer place. `guide` is its entry in destinationGuides.js. */
+export function placeMeta(place, typeLabel, guide = null) {
+  if (guide) return { title: brandTitle(guide.title), description: clampDescription(guide.description) };
+  return {
+    title: brandTitle(`${place.name}: Treks & Trips`),
+    description: clampDescription(`${place.name} (${String(typeLabel || 'destination').toLowerCase()}): listed treks, nearby stops and custom trip planning with ${BRAND}.`)
+  };
+}
+
+const humanize = (seg) => decodeURIComponent(seg).replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+const STATIC_NAMES = {
+  '/experiences': 'Treks & Trips',
+  '/destinations': 'Destinations',
+  '/new-year-gokarna-2027': 'Gokarna New Year 2027',
+  '/faq': 'FAQ'
+};
+
+/**
+ * Breadcrumb trail with real names and only addresses that exist. `leafName` overrides the
+ * last label when the caller knows it (state guide pages). The homepage has no trail.
+ */
+export function breadcrumbTrail(pathname, leafName = '') {
+  const parts = String(pathname || '/').split('/').filter(Boolean);
+  if (!parts.length) return [];
+  const trail = [{ name: 'Home', path: '/' }];
+  const [section, second, third] = parts;
+  const self = `/${parts.join('/')}`;
+
+  if (section === 'destinations' && second) {
+    trail.push({ name: STATIC_NAMES['/destinations'], path: '/destinations' });
+    const chain = getPathSync(second).filter((p) => p.type !== 'country');
+    if (chain.length) chain.forEach((p) => trail.push({ name: p.name, path: `/destinations/${p.id}` }));
+    else trail.push({ name: leafName || humanize(second), path: self });
+    return trail;
+  }
+  if (section === 'experiences' && second) {
+    const trek = TREKS.find((t) => (t.slug || t.id) === second || t.id === second);
+    trail.push({ name: STATIC_NAMES['/experiences'], path: '/experiences' });
+    trail.push({ name: leafName || trek?.name || humanize(second), path: self });
+    return trail;
+  }
+  if (STATE_GUIDES.some((g) => g.prefix === `/${section}`)) {
+    trail.push({ name: humanize(section), path: `/${section}` });
+    // "/<state>/destinations" is not a page, so it never appears in the trail.
+    if (second === 'itineraries') trail.push({ name: 'Itineraries', path: `/${section}/itineraries` });
+    if (third) trail.push({ name: leafName || humanize(third), path: self });
+    return trail;
+  }
+  trail.push({ name: STATIC_NAMES[self] || STATIC_PAGE_META[self]?.h1 || humanize(parts[parts.length - 1]), path: self });
+  return trail;
+}
+
+export function breadcrumbLd(pathname, leafName = '') {
+  const trail = breadcrumbTrail(pathname, leafName);
+  if (trail.length < 2) return null;
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: trail.map((c, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: c.name,
+      item: c.path === '/' ? `${SITE_ORIGIN}/` : `${SITE_ORIGIN}${c.path}`
+    }))
+  };
+}

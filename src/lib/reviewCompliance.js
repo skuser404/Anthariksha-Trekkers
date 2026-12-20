@@ -224,3 +224,180 @@ export function buildCertificateExcelCsv(rows = []) {
   }
   return `\uFEFF${lines.join('\r\n')}`;
 }
+
+const NON_TREK_CERT_CATEGORIES = new Set(['state_tourism', 'homestays', 'sightseeing', 'other']);
+const NON_TREK_CERT_IDS = new Set(['chikmagalur-backpacking']);
+
+/**
+ * Completion certificates are restricted strictly to completed trekking departures.
+ * Sightseeing tours, homestay-only stays, and non-trek custom bookings are excluded.
+ */
+export const REVIEW_PRIVACY_NOTICE =
+  'Your information is collected only for review management, service improvement and the purposes explained in our privacy policy. Your personal information will not be sold or shared for marketing purposes. We protect your information using appropriate security controls.';
+
+export const REVIEW_STATUS_LABELS = Object.freeze({
+  pending: 'Pending',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  needs_clarification: 'Needs clarification',
+  changes_requested: 'Needs clarification',
+  archived: 'Archived'
+});
+
+/** Derives explicit verification tiers without ever claiming unverified rows are verified. */
+export function describeReviewVerificationTiers(row = {}) {
+  const tiers = ['Customer-submitted'];
+  if (row.identity_verified === true) tiers.push('Identity-verified');
+  if (row.participation_verified === true || (row.source === 'customer' && row.is_verified === true && row.participation_verified !== false)) {
+    tiers.push('Participation-verified');
+  }
+  if (row.moderation_status === 'approved') tiers.push('Admin-approved');
+  return tiers;
+}
+
+/** Validates the open 16-field review submission (with optional login/guest support). */
+export function validateOpenReviewPayload(payload = {}) {
+  const customerName = sanitizeReviewText(payload.customer_name || payload.display_name, 120);
+  if (customerName.length < 2) return 'Enter your full name (at least 2 characters).';
+
+  const trekId = sanitizeReviewText(payload.trek_id, 120);
+  const trekName = sanitizeReviewText(payload.trek_name, 160);
+  if (!trekId && !trekName) return 'Choose a trek or destination from the list.';
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(payload.participation_date || '').trim())) {
+    return 'Select your trek participation date.';
+  }
+
+  const overall = normalizeStarOrNull(payload.rating);
+  if (!overall) return 'Select an Overall rating from 1 to 5 stars.';
+
+  const email = String(payload.email ?? '').trim();
+  if (email && !isValidEmailFormat(email)) {
+    return 'Enter a valid email address.';
+  }
+
+  const certName = normalizeCertificateName(payload.certificate_full_name);
+  const certEmail = String(payload.certificate_email ?? email).trim();
+  if (certName && certName.length < 2) {
+    return 'Certificate display name must be at least 2 characters.';
+  }
+  if (certName && !isValidEmailFormat(certEmail)) {
+    return 'Enter a valid email address to receive your participation certificate.';
+  }
+  if (payload.is_guest && !email) {
+    return 'Enter your email address so our team can verify participation or follow up if needed.';
+  }
+  return null;
+}
+
+/** Builds structured workbook matrix `{ headers, rows, sheetName }` for full review `.xlsx` export. */
+export function buildFullReviewsWorkbook(rows = [], { trekNames = {}, includeEmail = false } = {}) {
+  const headers = [
+    'Review ID',
+    'Customer Name',
+    ...(includeEmail ? ['Email'] : []),
+    'Trek',
+    'Participation Date',
+    'Overall Rating',
+    'Trek Experience Rating',
+    'Trek Lead',
+    'Trek Lead Rating',
+    'Transportation Rating',
+    'Coordination Rating',
+    'Safety Rating',
+    'What Did You Enjoy Most',
+    'What Could Be Improved',
+    'Review Text',
+    'Submission Date',
+    'Moderation Status',
+    'Verification Status',
+    'Certificate Display Name',
+    'Certificate Approval Status'
+  ];
+
+  const matrixRows = (Array.isArray(rows) ? rows : []).map((r) => {
+    const verificationText = describeReviewVerificationTiers(r).join(' · ');
+    const statusLabel = REVIEW_STATUS_LABELS[r.moderation_status] || r.moderation_status || 'Pending';
+    const trekTitle = r.trek_name || (r.trek_id ? trekNames[r.trek_id] || r.trek_id : 'General');
+    const score = (v) => {
+      const n = normalizeStarOrNull(v);
+      return n !== null ? n : 'N/A';
+    };
+    return [
+      r.id || r.review_id || '',
+      r.private_traveller_name || r.reviewer_name || '',
+      ...(includeEmail ? [r.submitter_email || r.certificate_email || ''] : []),
+      trekTitle,
+      r.participation_date || r.review_date || r.trek_date || '',
+      score(r.rating),
+      score(r.trek_experience_rating ?? r.rating),
+      r.trek_leader_name || 'N/A',
+      score(r.trek_leader_rating),
+      score(r.transportation_rating ?? r.bus_rating ?? r.jeep_rating),
+      score(r.coordination_rating),
+      score(r.safety_rating),
+      r.enjoyed_most || '',
+      r.could_improve || r.general_suggestion || '',
+      r.overall_review || r.body || '',
+      r.submitted_at || r.created_at ? String(r.submitted_at || r.created_at).slice(0, 19).replace('T', ' ') : '',
+      statusLabel,
+      verificationText,
+      r.certificate_full_name || '',
+      r.certificate_approval_status || (r.certificate_full_name ? 'pending' : 'not_requested')
+    ];
+  });
+
+  return { headers, rows: matrixRows, sheetName: 'Trek Reviews' };
+}
+
+/** Builds structured workbook matrix for approved/requested certificates `.xlsx` export. */
+export function buildCertificatesWorkbook(rows = [], { includeEmail = true } = {}) {
+  const headers = [
+    'Review / Record ID',
+    'Booking Reference',
+    'Trek Name',
+    'Batch / Date',
+    'Certificate Display Name',
+    ...(includeEmail ? ['Certificate Email'] : []),
+    'Moderation Status',
+    'Verification Status',
+    'Certificate Approval Status',
+    'Submitted At'
+  ];
+  const seen = new Set();
+  const matrixRows = [];
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const key = r?.review_id || r?.id || (r?.booking_ref ? `ref:${r.booking_ref}` : null);
+    if (key) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    matrixRows.push([
+      r.review_id || r.id || '',
+      r.booking_ref || 'Direct / Offline',
+      r.trek_name || r.trek_id || '',
+      r.batch_label || r.participation_date || r.trek_date || '',
+      r.certificate_full_name || '',
+      ...(includeEmail ? [r.certificate_email || ''] : []),
+      REVIEW_STATUS_LABELS[r.moderation_status] || r.moderation_status || '',
+      describeReviewVerificationTiers(r).join(' · '),
+      r.certificate_approval_status || 'pending',
+      r.submitted_at ? String(r.submitted_at).slice(0, 19).replace('T', ' ') : ''
+    ]);
+  }
+  return { headers, rows: matrixRows, sheetName: 'Certificates' };
+}
+
+export function isTrekBookingEligibleForCertificate(booking, trekRow = null) {
+  if (!booking || booking.status !== 'completed') return false;
+  const trekId = String(booking.trek_id || '').trim();
+  if (!trekId) return false;
+  if (NON_TREK_CERT_IDS.has(trekId)) return false;
+  const cat = String(
+    trekRow?.experience_category || trekRow?.experienceCategory || booking.experience_category || ''
+  )
+    .trim()
+    .toLowerCase();
+  if (cat && NON_TREK_CERT_CATEGORIES.has(cat)) return false;
+  return true;
+}

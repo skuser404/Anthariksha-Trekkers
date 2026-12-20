@@ -13,7 +13,13 @@ import { REPORTS, fetchReport, exportReport, explainReportError, isMissingFuncti
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-const SQL = (f) => read(path.join('ANTHARIKSHA_STAGING_SQL', f));
+const resolveSqlRel = (f) => {
+  for (const dir of ['ANTHARIKSHA_STAGING_SQL', 'ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION', 'ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/ROLLBACKS']) {
+    if (fs.existsSync(path.join(ROOT, dir, f))) return path.join(dir, f);
+  }
+  return path.join('ANTHARIKSHA_STAGING_SQL', f);
+};
+const SQL = (f) => read(resolveSqlRel(f)).replace(/\r\n/g, '\n');
 const strip = (s) => s.replace(/--[^\n]*/g, '');
 const STAGING_REF = 'uygidabjpzbcmmgwnrku';
 const PRODUCTION_REF = 'nyeuhreixmpajemmhhwb';

@@ -10,7 +10,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Lock, LogIn, Mail, MailCheck, User, UserPlus } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Lock, LogIn, Mail, MailCheck, ShieldCheck, User, UserPlus } from 'lucide-react';
 import LoginMascot from './LoginMascot.jsx';
 import { getAuthProviders, resetPassword, signIn, signInWithGoogle, signUp, useAuthProviders } from '../../lib/auth.js';
 import { useContactChannels } from '../../lib/cms.js';
@@ -94,6 +94,7 @@ const inputClass = (bad, withIcon = true, extra = '') =>
  * @param {'signin'|'signup'|'forgot'} [props.initialMode]
  * @param {string} props.returnPath   same-site path to come back to after Google / e-mail links
  * @param {'modal'|'page'} [props.context]
+ * @param {'account'|'booking'|'review'} [props.intent] clear goal cue shown to customer
  * @param {(info: { via: string }) => void} [props.onAuthenticated] called once Supabase returned a session
  * @param {(mode: string) => void} [props.onModeChange]
  * @param {string} [props.continueLabel] wording for the sign-in button
@@ -102,6 +103,7 @@ export default function CustomerAuthPanel({
   initialMode = 'signin',
   returnPath = '/',
   context = 'page',
+  intent = 'account',
   onAuthenticated,
   onModeChange,
   continueLabel
@@ -296,12 +298,13 @@ export default function CustomerAuthPanel({
   const locked = Boolean(busy) || done;
   const googleUnavailable = providers.status === 'ready' && !providers.googleEnabled;
   const signupClosed = providers.status === 'ready' && providers.signupEnabled === false;
-  const tabs = [['signin', 'Sign in', LogIn], ['signup', 'Register', UserPlus]];
+  const tabs = [['signin', 'Sign in', LogIn], ['signup', 'Create account', UserPlus]];
   const submitLabel = mode === 'forgot'
     ? 'Send reset link'
     : mode === 'signin'
       ? (continueLabel || 'Sign in')
       : 'Create account';
+  const effectiveIntent = returnPath.startsWith('/review') ? 'review' : intent;
 
   if (!providers.enabled) {
     return (
@@ -324,8 +327,20 @@ export default function CustomerAuthPanel({
         emailLength={form.email.length}
       />
 
+      {effectiveIntent === 'review' && !done && !notice && (
+        <div
+          data-testid="auth-intent-banner"
+          className="flex items-start gap-2.5 rounded-xl border border-sky-300/70 bg-sky-50/90 px-3.5 py-2.5 text-[12.5px] text-forest-900"
+        >
+          <ShieldCheck size={16} className="mt-0.5 shrink-0 text-sky-700" aria-hidden />
+          <div>
+            <span className="font-bold">Submitting a trek review:</span> Sign in or create an account below — you will return straight to your review form with your details intact.
+          </div>
+        </div>
+      )}
+
       {!done && !notice && mode !== 'forgot' && (
-        <div role="tablist" aria-label="Sign in or register" className="relative grid grid-cols-2 rounded-full bg-mist-50 border border-line p-1">
+        <div role="tablist" aria-label="Sign in or create account" className="relative grid grid-cols-2 rounded-full bg-mist-50 border border-line p-1">
           {/* Sliding highlight: a plain transform, not a shared-layout layoutId (a
               layoutId element that unmounts inside a closing modal keeps the modal's
               exit from completing). */}
@@ -344,7 +359,7 @@ export default function CustomerAuthPanel({
               aria-selected={mode === k}
               disabled={locked}
               onClick={() => setMode(k)}
-              className={`relative h-9 rounded-full text-[13.5px] font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:cursor-not-allowed ${mode === k ? 'text-forest-900' : 'text-muted hover:text-charcoal'}`}
+              className={`relative h-10 rounded-full text-[13.5px] font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:cursor-not-allowed ${mode === k ? 'text-forest-900' : 'text-muted hover:text-charcoal'}`}
             >
               <span className="relative inline-flex items-center gap-2"><Icon size={15} aria-hidden /> {label}</span>
             </button>
@@ -365,7 +380,13 @@ export default function CustomerAuthPanel({
               <CheckCircle2 size={26} aria-hidden />
             </motion.span>
             <p className="text-[15px] font-bold text-forest-900">You're signed in</p>
-            <p className="text-[13px] text-muted">{context === 'modal' ? 'Opening your enquiry form…' : 'Taking you back…'}</p>
+            <p className="text-[13px] text-muted">
+              {effectiveIntent === 'review'
+                ? 'Opening your review form…'
+                : context === 'modal'
+                  ? 'Opening your enquiry form…'
+                  : 'Taking you back…'}
+            </p>
           </motion.div>
         ) : notice ? (
           <motion.div key="notice" initial={fade.initial} animate={fade.animate} role="status" className="space-y-4">
@@ -374,11 +395,19 @@ export default function CustomerAuthPanel({
               <div>
                 <p className="font-bold">{notice.title}</p>
                 <p className="mt-1 leading-relaxed">{notice.body}</p>
+                <p className="mt-2 text-[12px] text-muted">
+                  Didn&apos;t see it? Check Spam or Promotions folders before requesting a new message.
+                </p>
               </div>
             </div>
-            <button type="button" onClick={() => setMode('signin')} className="text-[13.5px] font-bold text-sky-700 hover:underline">
-              Back to sign in
-            </button>
+            <div className="flex flex-wrap items-center gap-4">
+              <button type="button" onClick={() => setMode('signin')} className="text-[13.5px] font-bold text-sky-700 hover:underline">
+                Back to sign in
+              </button>
+              <button type="button" onClick={() => setNotice(null)} className="text-[13px] font-semibold text-muted hover:text-charcoal hover:underline">
+                Try a different e-mail
+              </button>
+            </div>
           </motion.div>
         ) : (
           <motion.div key={`form-${mode}`} initial={fade.initial} animate={fade.animate} className="space-y-4">
@@ -389,11 +418,17 @@ export default function CustomerAuthPanel({
                 onClick={handleGoogle}
                 disabled={locked || googleUnavailable}
                 aria-describedby={googleUnavailable ? `${uid}-google-note` : undefined}
-                className="w-full h-11 rounded-full border border-line-field bg-white text-forest-900 font-bold text-[14px] inline-flex items-center justify-center gap-2.5 hover:bg-mist-50 disabled:opacity-60 disabled:cursor-not-allowed transition-colors outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30"
+                data-testid="auth-google-btn"
+                className="w-full h-11 rounded-full border border-line-field bg-white text-forest-900 font-bold text-[14px] shadow-sm inline-flex items-center justify-center gap-2.5 hover:bg-mist-50 hover:border-forest-700/40 disabled:opacity-60 disabled:cursor-not-allowed transition-colors outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30"
               >
                 {busy === 'google' ? <Spinner /> : <GoogleMark />}
                 <span>{busy === 'google' ? BUSY_TEXT.google : mode === 'signup' ? 'Sign up with Google' : 'Continue with Google'}</span>
               </button>
+              {!googleUnavailable && (
+                <p className="text-[11.5px] text-muted text-center">
+                  Quick one-tap sign-in using your Google account
+                </p>
+              )}
               {googleUnavailable && (
                 <p id={`${uid}-google-note`} className="text-[12px] text-muted text-center">
                   Google sign-in is not available right now. Please use your e-mail address.
@@ -480,6 +515,12 @@ export default function CustomerAuthPanel({
                 </Field>
               )}
 
+              {mode === 'signup' && (
+                <p className="-mt-2 text-[11.5px] text-muted">
+                  Use at least 8 characters with at least 1 letter and 1 number.
+                </p>
+              )}
+
               {mode === 'signin' && (
                 <div className="flex justify-end -mt-1">
                   <button type="button" onClick={() => setMode('forgot')} disabled={locked} className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-sky-700 hover:underline disabled:opacity-60">
@@ -544,6 +585,15 @@ export default function CustomerAuthPanel({
                   {busy && busy !== 'google' ? (<><Spinner /> {BUSY_TEXT[busy]}</>) : (<>{submitLabel} <ArrowRight className="w-4 h-4" aria-hidden /></>)}
                 </motion.span>
               </button>
+
+              {mode !== 'signup' && (
+                <p className="flex items-start gap-2 rounded-xl border border-line bg-mist-50 px-3 py-2 text-[11.5px] leading-snug text-muted">
+                  <ShieldCheck size={14} className="mt-0.5 shrink-0 text-mountain-600" aria-hidden />
+                  <span>
+                    We protect your credentials server-side and use your account details only for bookings, invoices, reviews, and certificates.
+                  </span>
+                </p>
+              )}
 
               {mode === 'forgot' && (
                 <div className="text-center">

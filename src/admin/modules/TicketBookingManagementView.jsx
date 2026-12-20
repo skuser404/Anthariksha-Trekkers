@@ -24,6 +24,7 @@ import { useAdminControl } from '../adminSessionContext.jsx';
 import { EditorShell, LiveBadge, toast } from '../editors/_shared.jsx';
 import CertificateParticipantsPanel from '../editors/CertificateParticipantsPanel.jsx';
 import TicketCreationForm from './TicketCreationForm.jsx';
+import { isTrekBookingEligibleForCertificate } from '../../lib/reviewCompliance.js';
 import {
   generateBookingPdfDocument,
   generateCompletionCertificatePdf,
@@ -142,7 +143,7 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
         supabase.from('booking_status_history').select('*').order('created_at', { ascending: false }).limit(250),
         supabase.from('spreadsheet_sync_jobs').select('*').order('created_at', { ascending: false }).limit(100),
         supabase.from('profiles').select('id, full_name, email, phone').order('created_at', { ascending: false }).limit(200),
-        supabase.from('treks').select('id, name, price_inr').order('name', { ascending: true }),
+        supabase.from('treks').select('id, name, price_inr, experience_category').order('name', { ascending: true }),
         supabase.from('departure_passenger_assignments').select('*').limit(500),
         supabase.from('departure_pickup_points').select('*').limit(500),
         supabase.from('bus_assignments').select('*').limit(300),
@@ -264,6 +265,11 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
     if (!canMutate) return;
     if (booking.status !== 'completed') {
       toast('Certificates can ONLY be issued after the trek is marked Completed.', 'error');
+      return;
+    }
+    const trekRow = treks.find((t) => t.id === booking.trek_id) || null;
+    if (!isTrekBookingEligibleForCertificate(booking, trekRow)) {
+      toast('Completion certificates apply strictly to completed trek departures (sightseeing & custom non-trek bookings are excluded).', 'error');
       return;
     }
     setCertBusy(true);
@@ -999,13 +1005,19 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
                           </>
                         ) : (
                           canMutate && (
-                            <button
-                              type="button"
-                              onClick={() => { setCertTargetBooking(b); setCertBatchCode(''); }}
-                              className="px-2.5 py-1 rounded bg-ember text-base font-bold text-[11px]"
-                            >
-                              Issue Certificate
-                            </button>
+                            isTrekBookingEligibleForCertificate(b, treks.find((t) => t.id === b.trek_id) || null) ? (
+                              <button
+                                type="button"
+                                onClick={() => { setCertTargetBooking(b); setCertBatchCode(''); }}
+                                className="px-2.5 py-1 rounded bg-ember text-base font-bold text-[11px]"
+                              >
+                                Issue Certificate
+                              </button>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded bg-cream/10 text-cream/55 text-[10.5px]">
+                                Non-trek (no cert)
+                              </span>
+                            )
                           )
                         )}
                       </div>

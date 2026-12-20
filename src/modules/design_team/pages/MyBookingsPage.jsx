@@ -30,6 +30,7 @@ import {
   submitCustomerCancellationRequest,
 } from '../../../lib/bookingService.js';
 import { buildWhatsAppEnquiryUrl, PAYMENT_GATEWAY_STATUS } from '../../../lib/integrations.js';
+import { resolveInvoiceDocumentLabel } from '../../../lib/googleIntegrations.js';
 import { CONTACT } from '../header/navConfig.js';
 import { usePageTitle } from '../../../app/usePageTitle.js';
 
@@ -405,7 +406,7 @@ export default function MyBookingsPage() {
                             <div className="flex gap-4 p-4 sm:p-5 border-b border-line">
                               <div className="relative h-24 w-28 shrink-0 overflow-hidden rounded-field bg-forest-900">
                                 <DriveImage
-                                  src={trek?.image || '/images/ridge-peak.jpg'}
+                                  src={trek?.image || '/images/web/ridge-peak-1600.webp'}
                                   alt={b.trek_name || trek?.title || b.trek_id}
                                   className="h-full w-full object-cover"
                                   sizes="120px"
@@ -480,7 +481,7 @@ export default function MyBookingsPage() {
                                     onClick={() => downloadBookingPdf(b)}
                                     className="btn btn-primary btn-sm inline-flex items-center gap-1"
                                   >
-                                    <FileDown size={14} aria-hidden /> PDF Invoice
+                                    <FileDown size={14} aria-hidden /> {resolveInvoiceDocumentLabel({ booking: b, business })}
                                   </button>
                                   {certRows.map((certRow) => (
                                     <span key={certRow.id || certRow.certificate_ref} className="inline-flex flex-wrap items-center gap-2">

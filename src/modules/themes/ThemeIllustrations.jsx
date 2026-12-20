@@ -36,11 +36,28 @@ export function ThemeArtworkMotif({ motif = 'none', className = 'w-44 h-44' }) {
     case 'himalayan_peaks':
       return (
         <svg viewBox="0 0 220 220" className={className} fill="none" aria-hidden="true">
-          <circle cx="110" cy="110" r="95" fill="currentColor" fillOpacity="0.08" stroke="currentColor" strokeOpacity="0.3" strokeWidth="1.5" />
-          {/* Twin snow peaks */}
-          <path d="M32 166L86 78L122 126L148 92L190 166H32Z" fill="#234864" stroke="#E0F1FB" strokeWidth="1.5" />
-          <path d="M86 78L70 104L82 100L92 108L102 100L86 78Z" fill="#F5FBFF" />
-          <path d="M148 92L134 114L145 110L153 116L162 110L148 92Z" fill="#F5FBFF" />
+          <defs>
+            <linearGradient id="him-ridge-bg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#94C5E8" stopOpacity="0.22" />
+              <stop offset="1" stopColor="#1B3952" stopOpacity="0.1" />
+            </linearGradient>
+            <linearGradient id="him-haze" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#FFFFFF" stopOpacity="0" />
+              <stop offset="1" stopColor="#DCEEF8" stopOpacity="0.32" />
+            </linearGradient>
+          </defs>
+          <circle cx="110" cy="110" r="95" fill="url(#him-ridge-bg)" stroke="currentColor" strokeOpacity="0.32" strokeWidth="1.5" />
+          {/* Distant background range */}
+          <path d="M24 162 L58 118 L82 134 L118 88 L148 126 L174 108 L196 162 Z" fill="#18344B" fillOpacity="0.55" />
+          {/* Main asymmetric alpine massif + rocky shadow face */}
+          <path d="M28 168 L64 114 L84 82 L106 112 L124 128 L148 90 L170 118 L192 168 Z" fill="#234864" stroke="#E0F1FB" strokeOpacity="0.85" strokeWidth="1.4" />
+          <path d="M84 82 L88 126 L124 128 L106 112 Z" fill="#163044" opacity="0.5" />
+          <path d="M148 90 L150 132 L176 142 L170 118 Z" fill="#163044" opacity="0.5" />
+          {/* Feathered snow cornices & ridges */}
+          <path d="M84 82 L68 106 L79 102 L87 110 L96 101 L84 82 Z" fill="#F5FBFF" />
+          <path d="M148 90 L134 114 L144 109 L152 117 L161 110 L148 90 Z" fill="#F5FBFF" />
+          {/* Soft atmospheric valley haze */}
+          <rect x="26" y="138" width="168" height="30" rx="12" fill="url(#him-haze)" />
           {/* Geometric snowflake */}
           <g stroke="#E6F4FD" strokeWidth="2" strokeLinecap="round">
             <line x1="158" y1="44" x2="158" y2="72" />

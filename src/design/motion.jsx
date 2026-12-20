@@ -181,32 +181,10 @@ export function DriftingLeaves({ tone = 'light', className = '' }) {
 }
 
 /**
- * Subtle layered Western Ghats ridgeline transition band between contrasting sections.
+ * Subtle multi-tier Western Ghats ridgeline transition band between contrasting sections,
+ * combining asymmetric mountain crests, valley saddles and atmospheric depth mist.
  */
-export function RidgeHorizon({ topTone = 'mist', bottomTone = 'white' }) {
-  const fillMap = {
-    mist: '#F3F6F4',
-    white: '#FFFFFF',
-    green: '#EAF1EC',
-    sand: '#F5EFE4',
-    forest: '#14251E'
-  };
-  const top = fillMap[topTone] || '#F3F6F4';
-  const bottom = fillMap[bottomTone] || '#FFFFFF';
-
-  return (
-    <div aria-hidden="true" className="relative h-8 sm:h-11 w-full overflow-hidden -mb-px" style={{ backgroundColor: top }}>
-      <svg viewBox="0 0 1440 56" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
-        <path
-          d="M0 34 Q 240 8 480 28 T 980 22 T 1440 30 L 1440 56 L 0 56 Z"
-          fill={bottom}
-          opacity="0.45"
-        />
-        <path
-          d="M0 42 Q 320 18 680 38 T 1180 28 T 1440 40 L 1440 56 L 0 56 Z"
-          fill={bottom}
-        />
-      </svg>
-    </div>
-  );
+export function RidgeHorizon() {
+  // Architectural section transition — illustrated mountain silhouette strip removed.
+  return null;
 }

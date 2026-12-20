@@ -24,16 +24,26 @@ import {
   MODERATION_DECISIONS,
   NOT_PUBLIC_REASONS,
   adminDeleteReview,
+  adminSetReviewLoginRequirement,
+  adminUpdateReviewCertificateDetails,
+  adminVerifyReviewStatus,
   attachAdminReviewPhotoUrls,
   describeModerationResult,
   fetchAdminReviewOverview,
   fetchPublicTrekLeaders,
+  fetchReviewSubmissionPolicy,
   moderateReview,
   moderateReviewPhotos,
   setReviewTrek,
   validateReviewInput
 } from '../../lib/reviews.js';
-import { computeCategoryAverage } from '../../lib/reviewCompliance.js';
+import {
+  REVIEW_STATUS_LABELS,
+  buildFullReviewsWorkbook,
+  computeCategoryAverage,
+  describeReviewVerificationTiers
+} from '../../lib/reviewCompliance.js';
+import { triggerXlsxDownload } from '../../lib/xlsxExport.js';
 import AdminDialog from './AdminDialog.jsx';
 import ReviewQrAndExportPanel from './ReviewQrAndExportPanel.jsx';
 import {
@@ -66,36 +76,43 @@ const CATEGORY_TABS = [
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All statuses' },
   { value: 'pending', label: 'Pending' },
-  { value: 'changes_requested', label: 'Changes requested' },
+  { value: 'needs_clarification', label: 'Needs clarification' },
+  { value: 'changes_requested', label: 'Changes requested (legacy)' },
   { value: 'approved', label: 'Approved' },
-  { value: 'rejected', label: 'Rejected' }
+  { value: 'rejected', label: 'Rejected' },
+  { value: 'archived', label: 'Archived' }
 ];
 
 const SOURCE_OPTIONS = [
   { value: 'all', label: 'All sources' },
-  { value: 'customer', label: 'Customer (booking-verified)' },
+  { value: 'customer', label: 'Customer (authenticated)' },
+  { value: 'guest', label: 'Customer / Guest (open link)' },
   { value: 'editorial', label: 'Editorial / legacy' }
 ];
 
 const STATUS_STYLE = {
   pending: 'bg-amber-500/15 text-amber-200 border-amber-400/30',
+  needs_clarification: 'bg-sky-500/15 text-sky-200 border-sky-400/30',
   changes_requested: 'bg-sky-500/15 text-sky-200 border-sky-400/30',
   approved: 'bg-emerald-500/15 text-emerald-200 border-emerald-400/30',
-  rejected: 'bg-red-500/15 text-red-200 border-red-400/30'
+  rejected: 'bg-red-500/15 text-red-200 border-red-400/30',
+  archived: 'bg-slate-500/15 text-slate-300 border-slate-400/30'
 };
 
 function availableDecisions(r) {
   const isCustomer = r.source === 'customer';
+  const isTraveller = isCustomer || r.source === 'guest';
   const list = [];
   if (r.moderation_status !== 'approved') list.push('approve');
   // Editorial testimonial with written permission on file: record it and approve in one step.
-  if (!isCustomer && !r.permission_granted && r.moderation_status !== 'approved') list.push('approve_with_offline_permission');
+  if (!isTraveller && !r.permission_granted && r.moderation_status !== 'approved') list.push('approve_with_offline_permission');
   if (r.moderation_status === 'approved' && r.permission_granted && !r.is_published) list.push('publish');
   if (r.is_published) list.push('unpublish');
-  if (isCustomer && r.moderation_status !== 'rejected' && r.moderation_status !== 'changes_requested') list.push('request_changes');
+  if (isTraveller && r.moderation_status !== 'rejected' && r.moderation_status !== 'needs_clarification') list.push('needs_clarification');
   if (r.moderation_status !== 'rejected') list.push('reject');
+  if (r.moderation_status !== 'archived') list.push('archive');
   if (r.permission_granted) list.push('revoke_permission');
-  if (!isCustomer && !r.permission_granted) list.push('record_offline_permission');
+  if (!isTraveller && !r.permission_granted) list.push('record_offline_permission');
   return list;
 }
 
@@ -143,6 +160,33 @@ export default function ReviewModerationView({ embedded = false }) {
   const [trekDialog, setTrekDialog] = useState(null);
   const [detailDialog, setDetailDialog] = useState(null);
   const [detailPhotos, setDetailPhotos] = useState([]);
+  const [reviewPolicy, setReviewPolicy] = useState({ require_customer_login_for_reviews: false, server_configured: false, updated_at: null });
+  const [policyBusy, setPolicyBusy] = useState(false);
+  const [verifyDraft, setVerifyDraft] = useState({ identity_verified: false, participation_verified: false, internal_moderation_notes: '' });
+  const [certDraft, setCertDraft] = useState({ certificate_full_name: '', certificate_approval_status: 'pending', reason: '' });
+  const [detailSaveBusy, setDetailSaveBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    fetchReviewSubmissionPolicy().then((p) => {
+      if (alive && p) setReviewPolicy(p);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!detailDialog) return;
+    setVerifyDraft({
+      identity_verified: Boolean(detailDialog.identity_verified),
+      participation_verified: Boolean(detailDialog.participation_verified || detailDialog.is_verified),
+      internal_moderation_notes: detailDialog.internal_moderation_notes || ''
+    });
+    setCertDraft({
+      certificate_full_name: detailDialog.certificate_full_name || '',
+      certificate_approval_status: detailDialog.certificate_approval_status || 'pending',
+      reason: ''
+    });
+  }, [detailDialog]);
 
   useEffect(() => {
     fetchPublicTrekLeaders().then((list) => {
@@ -360,6 +404,79 @@ export default function ReviewModerationView({ embedded = false }) {
     }
   }
 
+  async function handleToggleLoginRequirement() {
+    if (!canModerate) return;
+    setPolicyBusy(true);
+    try {
+      const next = !reviewPolicy.require_customer_login_for_reviews;
+      await adminSetReviewLoginRequirement(
+        next,
+        next
+          ? 'Admin enabled customer sign-in requirement for reviews'
+          : 'Admin opened reviews for direct customer submission without mandatory sign-in'
+      );
+      setReviewPolicy((p) => ({ ...p, require_customer_login_for_reviews: next, server_configured: true, updated_at: new Date().toISOString() }));
+      toast(next ? 'Reviews now require customer sign-in before submitting.' : 'Reviews are now open for direct submission on /review.');
+    } catch (err) {
+      toast(err?.message || 'Could not update review login policy.', 'error');
+    } finally {
+      setPolicyBusy(false);
+    }
+  }
+
+  function handleExportFullXlsx() {
+    const targetRows = filtered.length ? filtered : (rows || []);
+    if (!targetRows.length) return toast('No reviews match the current filters to export.', 'warning');
+    const wb = buildFullReviewsWorkbook(targetRows, { trekNames: trekName, includeEmail: true });
+    triggerXlsxDownload(wb, `anthariksha-reviews-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    toast(`Exported ${targetRows.length} review record${targetRows.length === 1 ? '' : 's'} as Excel (.xlsx).`);
+  }
+
+  async function saveDetailVerification() {
+    if (!detailDialog || !canModerate) return;
+    setDetailSaveBusy(true);
+    try {
+      await adminVerifyReviewStatus({
+        reviewId: detailDialog.id,
+        identityVerified: verifyDraft.identity_verified,
+        participationVerified: verifyDraft.participation_verified,
+        internalNotes: verifyDraft.internal_moderation_notes
+      });
+      toast('Verification status & internal notes saved.');
+      setDetailDialog((d) => (d ? { ...d, ...verifyDraft, is_verified: verifyDraft.participation_verified } : null));
+      refreshAll();
+    } catch (err) {
+      toast(err?.message || 'Could not update verification tier.', 'error');
+    } finally {
+      setDetailSaveBusy(false);
+    }
+  }
+
+  async function saveDetailCertificate() {
+    if (!detailDialog || !canModerate) return;
+    setDetailSaveBusy(true);
+    try {
+      const res = await adminUpdateReviewCertificateDetails({
+        reviewId: detailDialog.id,
+        certificateName: certDraft.certificate_full_name,
+        approvalStatus: certDraft.certificate_approval_status,
+        reason: certDraft.reason || 'Admin reviewed certificate eligibility and spelling'
+      });
+      toast('Certificate display name & approval status audited and saved.');
+      setDetailDialog((d) => (d ? {
+        ...d,
+        certificate_full_name: res.certificate_full_name ?? certDraft.certificate_full_name,
+        certificate_approval_status: res.certificate_approval_status ?? certDraft.certificate_approval_status
+      } : null));
+      setCertDraft((c) => ({ ...c, reason: '' }));
+      refreshAll();
+    } catch (err) {
+      toast(err?.message || 'Could not update certificate details.', 'error');
+    } finally {
+      setDetailSaveBusy(false);
+    }
+  }
+
   function onDecision(review, decision) {
     if (decision === 'delete' || MODERATION_DECISIONS[decision].needsReason) {
       setReasonDialog({ review, decision });
@@ -376,6 +493,39 @@ export default function ReviewModerationView({ embedded = false }) {
           Your role ({roleKey.replace(/_/g, ' ')}) can view reviews but only authorized moderators can approve, delete, or issue QR tokens.
         </div>
       )}
+
+      {/* Server-Enforced Review Access Policy & Structured .XLSX Export */}
+      <div className="mb-5 rounded-2xl border border-cream/15 bg-cream/[0.03] p-4 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="text-[11px] uppercase tracking-[0.14em] text-[#E6C265] font-semibold">
+            Review Submission Access Policy (Server-Enforced)
+          </div>
+          <p className="text-xs text-cream/75 mt-1 max-w-2xl">
+            {reviewPolicy.require_customer_login_for_reviews
+              ? 'Customer Login Required (ON): /review requires sign-in or registration before submission while preserving draft input.'
+              : 'Open Direct Submission (OFF): Customers can submit /review directly without forced sign-in or mandatory website booking check.'}
+            {!reviewPolicy.server_configured && ' (Default open mode — execute Step 98 SQL to persist server toggle.)'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {canModerate && (
+            <Button
+              variant={reviewPolicy.require_customer_login_for_reviews ? 'primary' : 'ghost'}
+              onClick={handleToggleLoginRequirement}
+              loading={policyBusy}
+              disabled={policyBusy}
+              data-testid="toggle-review-login-policy"
+            >
+              {reviewPolicy.require_customer_login_for_reviews
+                ? 'Require customer login for reviews: ON'
+                : 'Require customer login for reviews: OFF'}
+            </Button>
+          )}
+          <Button variant="ghost" onClick={handleExportFullXlsx} data-testid="export-reviews-xlsx">
+            Export All Reviews (.XLSX)
+          </Button>
+        </div>
+      </div>
 
       {/* A. Overview Dashboard */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-5">
@@ -525,13 +675,25 @@ export default function ReviewModerationView({ embedded = false }) {
                             ))}
                           </span>
                           <span className={`px-2 py-0.5 rounded-full border text-[10px] uppercase tracking-[0.12em] ${STATUS_STYLE[r.moderation_status] || 'border-cream/20 text-cream/60'}`}>
-                            {String(r.moderation_status).replace(/_/g, ' ')}
+                            {REVIEW_STATUS_LABELS[r.moderation_status] || String(r.moderation_status).replace(/_/g, ' ')}
                           </span>
-                          {r.source === 'customer' && r.is_verified && (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-300">
-                              <BadgeCheck size={12} aria-hidden /> Booking-verified
+                          {describeReviewVerificationTiers(r).map((tier) => (
+                            <span
+                              key={tier}
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium border ${
+                                tier === 'Participation-verified'
+                                  ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-200'
+                                  : tier === 'Identity-verified'
+                                    ? 'border-sky-400/30 bg-sky-500/15 text-sky-200'
+                                    : tier === 'Admin-approved'
+                                      ? 'border-[#D4A843]/40 bg-[#D4A843]/15 text-[#F0C75E]'
+                                      : 'border-cream/15 bg-cream/5 text-cream/70'
+                              }`}
+                            >
+                              {tier === 'Participation-verified' && <BadgeCheck size={10} aria-hidden />}
+                              {tier}
                             </span>
-                          )}
+                          ))}
                           {r.certificate_email && (
                             <span className="inline-flex items-center gap-1 text-[11px] text-[#E6C265]">
                               <Award size={12} aria-hidden /> Cert requested
@@ -656,15 +818,22 @@ export default function ReviewModerationView({ embedded = false }) {
             <div className="grid sm:grid-cols-2 gap-3 rounded-xl border border-cream/10 bg-cream/[0.03] p-3">
               <div><strong>Private Traveller:</strong> {detailDialog.private_traveller_name || '—'}</div>
               <div><strong>Public Display Name:</strong> {detailDialog.public_name_consent ? detailDialog.reviewer_name : 'Anonymous (consent not checked)'}</div>
-              <div><strong>Booking Verified:</strong> {detailDialog.is_verified ? 'Yes (server verified)' : 'No / Editorial'}</div>
-              <div><strong>Trek / Batch:</strong> {detailDialog.trek_id ? (trekName[detailDialog.trek_id] || detailDialog.trek_id) : '—'} {detailDialog.batch_label ? `(${detailDialog.batch_label})` : ''}</div>
+              <div><strong>Verification Tiers:</strong> {describeReviewVerificationTiers(detailDialog).join(' · ')}</div>
+              <div><strong>Submitter Email:</strong> {detailDialog.submitter_email || detailDialog.certificate_email || '—'}</div>
+              <div><strong>Trek / Participation Date:</strong> {detailDialog.trek_name || (detailDialog.trek_id ? (trekName[detailDialog.trek_id] || detailDialog.trek_id) : '—')} {detailDialog.participation_date || detailDialog.batch_label ? `(${detailDialog.participation_date || detailDialog.batch_label})` : ''}</div>
               <div><strong>Trek Leader:</strong> {detailDialog.trek_leader_name || '—'} ({scoreLabel(detailDialog.trek_leader_rating)})</div>
-              <div><strong>Homestay:</strong> {detailDialog.homestay_name || '—'} ({scoreLabel(detailDialog.homestay_rating)})</div>
-              <div><strong>Bus / Tempo:</strong> {detailDialog.bus_provider_name || detailDialog.bus_provider || '—'} ({scoreLabel(detailDialog.bus_rating)})</div>
-              <div><strong>Jeep / Local:</strong> {detailDialog.jeep_provider_name || detailDialog.jeep_provider || '—'} ({scoreLabel(detailDialog.jeep_rating)})</div>
-              <div><strong>Food:</strong> {scoreLabel(detailDialog.food_rating)}</div>
+              <div><strong>Trek Exp / Transport:</strong> {scoreLabel(detailDialog.trek_experience_rating ?? detailDialog.rating)} · Transport {scoreLabel(detailDialog.transportation_rating ?? detailDialog.bus_rating)}</div>
+              <div><strong>Coord / Safety:</strong> Coord {scoreLabel(detailDialog.coordination_rating)} · Safety {scoreLabel(detailDialog.safety_rating)}</div>
+              <div><strong>Marketing Opt-In:</strong> {detailDialog.marketing_consent ? 'Yes (separate opt-in)' : 'No (default)'}</div>
               <div><strong>Consent Version / At:</strong> {detailDialog.consent_version || 'legacy'} · {detailDialog.consent_recorded_at ? new Date(detailDialog.consent_recorded_at).toLocaleString('en-IN') : '—'}</div>
             </div>
+
+            {(detailDialog.enjoyed_most || detailDialog.could_improve) && (
+              <div className="rounded-xl border border-cream/10 bg-cream/[0.02] p-3 space-y-1.5">
+                {detailDialog.enjoyed_most && <div><strong>Enjoyed Most:</strong> {detailDialog.enjoyed_most}</div>}
+                {detailDialog.could_improve && <div><strong>Could Improve:</strong> {detailDialog.could_improve}</div>}
+              </div>
+            )}
 
             <div className="space-y-2">
               <div className="font-bold uppercase tracking-wider text-cream/60">Written Feedback</div>
@@ -711,6 +880,85 @@ export default function ReviewModerationView({ embedded = false }) {
                       <img src={p.url} alt="Submitted review attachment" className="h-24 w-full object-cover" />
                     </a>
                   ))}
+                </div>
+              </div>
+            )}
+
+            {canModerate && (
+              <div className="rounded-xl border border-[#D4A843]/25 bg-[#D4A843]/[0.05] p-3 space-y-3">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E6C265]">
+                  Verification Tiers &amp; Internal Notes
+                </div>
+                <div className="flex flex-wrap gap-4">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={verifyDraft.identity_verified}
+                      onChange={(e) => setVerifyDraft((d) => ({ ...d, identity_verified: e.target.checked }))}
+                    />
+                    <span>Identity-verified</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={verifyDraft.participation_verified}
+                      onChange={(e) => setVerifyDraft((d) => ({ ...d, participation_verified: e.target.checked }))}
+                    />
+                    <span>Participation-verified</span>
+                  </label>
+                </div>
+                <Field label="Internal Moderation Notes (never public)">
+                  <TextArea
+                    rows={2}
+                    value={verifyDraft.internal_moderation_notes}
+                    onChange={(v) => setVerifyDraft((d) => ({ ...d, internal_moderation_notes: v }))}
+                    placeholder="Record verification check details or follow-up notes..."
+                  />
+                </Field>
+                <div className="flex justify-end">
+                  <Button variant="ghost" onClick={saveDetailVerification} loading={detailSaveBusy} disabled={detailSaveBusy}>
+                    Save Verification &amp; Notes
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {canModerate && (
+              <div className="rounded-xl border border-emerald-400/20 bg-emerald-500/[0.04] p-3 space-y-3">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-200">
+                  Certificate Display Name &amp; Approval (Audited)
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <Field label="Certificate Display Name (spell-check / edit)">
+                    <TextInput
+                      value={certDraft.certificate_full_name}
+                      onChange={(v) => setCertDraft((c) => ({ ...c, certificate_full_name: v }))}
+                      placeholder="Full name printed on certificate"
+                    />
+                  </Field>
+                  <Field label="Certificate Eligibility Status">
+                    <Select
+                      value={certDraft.certificate_approval_status}
+                      onChange={(v) => setCertDraft((c) => ({ ...c, certificate_approval_status: v }))}
+                      options={[
+                        { value: 'pending', label: 'Pending Review' },
+                        { value: 'approved', label: 'Approved for Certificate' },
+                        { value: 'rejected', label: 'Not Eligible / Rejected' }
+                      ]}
+                    />
+                  </Field>
+                </div>
+                <Field label="Audit Reason (required when editing spelling)">
+                  <TextInput
+                    value={certDraft.reason}
+                    onChange={(v) => setCertDraft((c) => ({ ...c, reason: v }))}
+                    placeholder="e.g. Verified participant attendance; corrected surname spelling"
+                  />
+                </Field>
+                <div className="flex justify-end">
+                  <Button onClick={saveDetailCertificate} loading={detailSaveBusy} disabled={detailSaveBusy}>
+                    Save Certificate Decision
+                  </Button>
                 </div>
               </div>
             )}

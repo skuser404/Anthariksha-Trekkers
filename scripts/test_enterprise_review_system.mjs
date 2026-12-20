@@ -380,9 +380,9 @@ await test('CSV & Compliance: blocks formula injection, preserves Unicode, dedup
 });
 
 await test('Security & SQL 96/96R/97: hashed tokens, expiry, ownership photo guard, consent fix & referrer scrubbing', () => {
-  const m96 = read('ANTHARIKSHA_STAGING_SQL/96_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_MIGRATION.sql');
-  const r96 = read('ANTHARIKSHA_STAGING_SQL/96R_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_ROLLBACK.sql');
-  const v97 = read('ANTHARIKSHA_STAGING_SQL/97_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_VERIFICATION.sql');
+  const m96 = read('ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/96_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_MIGRATION.sql');
+  const r96 = read('ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/ROLLBACKS/96R_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_ROLLBACK.sql');
+  const v97 = read('ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/97_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_VERIFICATION.sql');
 
   // QR token hash-only storage & lookup + expiry
   assert.match(m96, /token_hash text not null unique/);

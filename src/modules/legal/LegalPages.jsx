@@ -76,7 +76,21 @@ function Table({ head, rows }) {
   );
 }
 
+const cleanBusinessField = (val, fallback = null) => {
+  const s = String(val || '').trim();
+  return !s || /\[PENDING/i.test(s) ? fallback : s;
+};
+
 function ContactCard() {
+  const entity = cleanBusinessField(B.legalEntityName);
+  const address = cleanBusinessField(B.registeredAddress, B.operatingCity);
+  const email = cleanBusinessField(B.supportEmail);
+  const officer = cleanBusinessField(B.grievanceOfficerName);
+  const officerContact = String(B.grievanceOfficerContact || '')
+    .split('/')
+    .map((p) => p.trim())
+    .filter((p) => p && !/\[PENDING/i.test(p))
+    .join(' / ');
   return (
     <div className="rounded-xl bg-mist-50 border border-line p-4 text-[13.5px] space-y-1">
       <p><strong>Platform:</strong> {B.brandName} ({B.websiteUrl})</p>
@@ -84,11 +98,11 @@ function ContactCard() {
         <strong>Leadership:</strong>{' '}
         {(B.leadership || []).map((l) => `${l.name} (${l.role})`).join(' · ') || 'G. Sunil Kumar (Founder & CEO) · Anushka (Co-Founder)'}
       </p>
-      <p><strong>Operated by:</strong> {B.legalEntityName}</p>
-      <p><strong>Address:</strong> {B.registeredAddress}</p>
-      <p><strong>Email:</strong> {B.supportEmail}</p>
+      {entity && <p><strong>Operated by:</strong> {entity}</p>}
+      <p><strong>Operating Base:</strong> {address}</p>
+      {email && <p><strong>Email:</strong> {email}</p>}
       <p><strong>Phone / WhatsApp:</strong> <a href={B.supportPhoneHref} className={A}>{B.supportPhone}</a></p>
-      <p><strong>Grievance Officer:</strong> {B.grievanceOfficerName} · {B.grievanceOfficerContact}</p>
+      <p><strong>Grievance Desk:</strong> {officer ? `${officer} · ` : ''}{officerContact || B.supportPhone}</p>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  UserRound, ShieldCheck, KeyRound, Mail, Phone, Calendar, Sparkles,
+  UserRound, ShieldCheck, KeyRound, Mail, Phone, Calendar,
   CheckCircle2, AlertCircle, Loader2, Pencil, Save, X, CalendarCheck, Heart, LogOut
 } from 'lucide-react';
 import { PageHero, Container, LoadingState, ButtonLink } from '../../../design/primitives.jsx';
@@ -190,7 +190,7 @@ export default function ProfilePage() {
               </div>
               <div className="min-w-0">
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-surface-green px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.08em] text-mountain-700">
-                  <Sparkles size={11} aria-hidden /> {profile?.account_status === 'suspended' ? 'Suspended' : 'Active Member'}
+                  <ShieldCheck size={11} aria-hidden /> {profile?.account_status === 'suspended' ? 'Suspended' : 'Active Member'}
                 </div>
                 <h2 className="serif mt-1.5 text-[24px] sm:text-[28px] font-medium text-forest-900 truncate">{fullName}</h2>
                 <p className="text-[14px] text-muted truncate">{user.email}</p>

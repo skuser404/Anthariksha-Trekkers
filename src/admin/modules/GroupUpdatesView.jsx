@@ -15,7 +15,10 @@ import {
   ShieldCheck,
   Loader2,
   Ban,
+  Users,
 } from 'lucide-react';
+import GoogleIntegrationsPanel from './GoogleIntegrationsPanel.jsx';
+import { mergeMultiGroupRecipients } from '../../lib/googleIntegrations.js';
 import { supabase } from '../../lib/supabase.js';
 import { TREKS } from '../../data/trekCatalog.js';
 import { useAdminControl } from '../adminSessionContext.jsx';
@@ -79,6 +82,10 @@ export default function GroupUpdatesView() {
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [activeCampaignId, setActiveCampaignId] = useState(null);
+  const [leads, setLeads] = useState([]);
+  const [planParticipants, setPlanParticipants] = useState([]);
+  const [selectedLeadIds, setSelectedLeadIds] = useState([]);
+  const [selectedTrekIds, setSelectedTrekIds] = useState([]);
 
   const trekOptions = useMemo(() => {
     const map = new Map();
@@ -93,7 +100,7 @@ export default function GroupUpdatesView() {
   );
 
   const loadData = useCallback(async () => {
-    const [tRes, bRes, sRes, tplRes, verRes, campRes] = await Promise.all([
+    const [tRes, bRes, sRes, tplRes, verRes, campRes, lRes, ppRes] = await Promise.all([
       supabase.from('treks').select('id, name').order('name'),
       supabase
         .from('bookings')
@@ -104,9 +111,13 @@ export default function GroupUpdatesView() {
       supabase.from('email_templates').select('*').eq('template_group', 'group_ops').order('template_key'),
       supabase.from('email_template_versions').select('*').order('version_no', { ascending: false }).limit(200),
       supabase.from('group_communication_campaigns').select('*').order('created_at', { ascending: false }).limit(25),
+      supabase.from('trek_lead_profiles').select('id, lead_name, lead_email, lead_phone, is_active').eq('is_active', true).order('lead_name'),
+      supabase.from('trek_lead_plan_participants').select('id, plan_id, booking_ref, participant_name, email, phone').limit(500),
     ]);
     setTreks(tRes.data || []);
     setBookings(bRes.data || []);
+    setLeads(lRes.data || []);
+    setPlanParticipants(ppRes.data || []);
     setSenders(sRes.data || []);
     if (sRes.data?.[0]) setSenderId((prev) => prev || sRes.data[0].id);
     setTemplates(tplRes.data?.length ? tplRes.data : GROUP_OPS_TEMPLATES);
@@ -261,6 +272,61 @@ export default function GroupUpdatesView() {
     setImportRows(asRows);
     setValidationResult(val);
     toast(`Loaded ${asRows.length} booking(s) for ${selectedTrekName} (${departureDate})`);
+  }
+
+  function loadMultiGroupSelection() {
+    const targetTreks = selectedTrekIds.length > 0 ? selectedTrekIds : [selectedTrekId].filter(Boolean);
+    const merged = mergeMultiGroupRecipients({
+      leads,
+      selectedLeadIds,
+      bookings,
+      planParticipants,
+      selectedTrekIds: targetTreks,
+      uploadedRows: importRows,
+    });
+    const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const rows = merged.map((r) => {
+      const okEmail = emailRe.test(r.email);
+      const bk = bookings.find((b) => String(b.customer_email || '').toLowerCase() === r.email && b.status !== 'cancelled');
+      return {
+        ...r,
+        authoritative_name: bk?.full_name || r.customer_name,
+        authoritative_traveller_count: bk?.party_size || r.traveller_count || 1,
+        matched_booking_id: bk?.id || null,
+        booking_id: bk?.booking_code || bk?.booking_ref || r.booking_id || '',
+        validation_status: okEmail && r.customer_name.length >= 2 ? 'valid' : !okEmail ? 'invalid_email' : 'missing_name',
+        validation_error: okEmail && r.customer_name.length >= 2 ? '' : !okEmail ? 'Invalid or missing recipient email' : 'Participant/Lead name missing',
+      };
+    });
+    const validRows = rows.filter((r) => r.validation_status === 'valid');
+    const invalidRows = rows.filter((r) => r.validation_status !== 'valid');
+    setValidationResult({
+      rows,
+      validRows,
+      invalidRows,
+      summary: { total: rows.length, valid: validRows.length, invalid: invalidRows.length },
+    });
+    toast(`Merged multi-group queue: ${validRows.length} valid recipient(s) across ${selectedLeadIds.length} lead(s) & ${targetTreks.length} trek(s).`);
+  }
+
+  async function retryFailedCampaignRecipients() {
+    if (!canMutate || !activeCampaignId) return;
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-secure-ops', {
+        body: { action: 'ops_retry_failed_campaign_emails', campaign_id: activeCampaignId },
+      });
+      if (error || !data?.ok) throw new Error(data?.error || error?.message || 'Retry failed');
+      const { data: batchRes } = await supabase.functions.invoke('admin-secure-ops', {
+        body: { action: 'ops_process_campaign_batch', campaign_id: activeCampaignId, batch_size: 25 },
+      });
+      toast(`Re-queued ${data.requeued_count || 0} recipient(s); batch sent: ${batchRes?.batchSent || 0}`);
+      await loadData();
+    } catch (err) {
+      toast(err?.message || 'Retry failed recipients error', 'error');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleRevokeWhatsAppLink() {
@@ -442,11 +508,11 @@ export default function GroupUpdatesView() {
               />
             </div>
             <div>
-              <label className="block text-cream/65 mb-1">Upload Excel / CSV (.xlsx / .csv)</label>
+              <label className="block text-cream/65 mb-1">Upload Excel / CSV (.xlsx / .xls / .csv)</label>
               <label className="h-9 px-3 rounded-lg border border-cream/25 bg-base flex items-center gap-2 cursor-pointer hover:border-ember">
                 <Upload size={14} className="text-ember" />
-                <span>Choose .xlsx or .csv</span>
-                <input type="file" accept=".xlsx,.csv" onChange={handleFileUpload} className="hidden" />
+                <span>Choose .xlsx, .xls or .csv</span>
+                <input type="file" accept=".xlsx,.xls,.csv" onChange={handleFileUpload} className="hidden" />
               </label>
             </div>
             <div className="flex items-end">
@@ -457,6 +523,55 @@ export default function GroupUpdatesView() {
               >
                 Load Confirmed DB Bookings
               </button>
+            </div>
+          </div>
+
+          {/* Multi-Recipient Operations Selection (Multiple Leads & Multi-Treks) */}
+          <div className="rounded-xl border border-cream/10 bg-base/60 p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-cream/85 flex items-center gap-1.5">
+                <Users size={13} className="text-ember" /> Multi-Recipient Selector (Trek Leads + Multiple Treks + Sheet Merge)
+              </span>
+              <button
+                type="button"
+                onClick={loadMultiGroupSelection}
+                className="px-3 py-1 rounded-lg bg-ember text-base font-bold text-[11px]"
+              >
+                Merge Selected Groups ({selectedLeadIds.length} Leads, {selectedTrekIds.length || 1} Treks)
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <div className="text-[10.5px] text-cream/60 mb-1">Include Assigned Trek Leads ({leads.length})</div>
+                <div className="max-h-24 overflow-y-auto flex flex-wrap gap-1.5">
+                  {leads.map((l) => (
+                    <label key={l.id} className="inline-flex items-center gap-1 rounded border border-cream/15 bg-base px-2 py-1 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={selectedLeadIds.includes(l.id)}
+                        onChange={(e) => setSelectedLeadIds((p) => e.target.checked ? [...p, l.id] : p.filter((x) => x !== l.id))}
+                      />
+                      <span>{l.lead_name}</span>
+                    </label>
+                  ))}
+                  {leads.length === 0 && <span className="text-cream/45">No active leads loaded</span>}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10.5px] text-cream/60 mb-1">Include Additional Treks (Multi-Batch Merge)</div>
+                <div className="max-h-24 overflow-y-auto flex flex-wrap gap-1.5">
+                  {trekOptions.slice(0, 12).map((t) => (
+                    <label key={t.id} className="inline-flex items-center gap-1 rounded border border-cream/15 bg-base px-2 py-1 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={selectedTrekIds.includes(t.id)}
+                        onChange={(e) => setSelectedTrekIds((p) => e.target.checked ? [...p, t.id] : p.filter((x) => x !== t.id))}
+                      />
+                      <span>{t.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -804,6 +919,16 @@ export default function GroupUpdatesView() {
                   <Download size={12} /> Failed Emails Report
                 </button>
               )}
+              {canMutate && activeCampaignId && campaignRecipients.some((r) => ['failed', 'pending_provider_config'].includes(r.delivery_status)) && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={retryFailedCampaignRecipients}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-400/35 text-amber-200 text-[11px]"
+                >
+                  <RefreshCw size={11} /> Retry Failed Recipients
+                </button>
+              )}
               {canMutate && activeCampaignId && campaignRecipients.some((r) => r.delivery_status === 'queued') && (
                 <button
                   type="button"
@@ -876,6 +1001,9 @@ export default function GroupUpdatesView() {
             </div>
           )}
         </div>
+
+        {/* Step 5: Google OAuth 2.0 Integration Settings Adapter */}
+        <GoogleIntegrationsPanel canMutate={canMutate} />
       </div>
     </EditorShell>
   );

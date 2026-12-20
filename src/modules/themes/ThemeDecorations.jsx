@@ -118,7 +118,7 @@ export function ThemeAtmosphereOverlay({ effect = 'none', themeSlug = '' }) {
       data-testid="seasonal-atmosphere-overlay"
       data-preset={active.id}
       data-paused={active.paused ? 'true' : 'false'}
-      className={`anth-fx-layer ${active.paused ? 'anth-fx-paused' : ''} pointer-events-none fixed inset-0 z-[25] overflow-hidden`}
+      className={`anth-fx-layer ${active.paused ? 'anth-fx-paused' : ''} pointer-events-none fixed inset-x-0 top-[72px] bottom-0 z-[25] overflow-hidden`}
       aria-hidden="true"
     >
       {hasSnow &&

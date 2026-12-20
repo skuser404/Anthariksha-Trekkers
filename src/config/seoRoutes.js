@@ -99,7 +99,27 @@ function matchesPrefix(path, prefix) {
   return path === prefix || path.startsWith(`${prefix}/`);
 }
 
+/**
+ * Explorer places with a written guide (src/data/destinationGuides.js). Only these are
+ * indexable. The other place pages only repeat the trek listing in a few lines, so they stay
+ * available to visitors but are marked `noindex, follow` and left out of the sitemap.
+ */
+export const GUIDE_PLACE_IDS = [
+  'in-ka',
+  'ka-chikkamagaluru',
+  'ka-dakshina-kannada',
+  'ka-shivamogga',
+  'ka-kodagu',
+  'ka-uttara-kannada',
+  'dst-kudremukh',
+  'dst-netravati',
+  'dst-mullayanagiri',
+  'dst-kyatanamakki',
+  'dst-gokarna'
+];
+
 const STATIC_SET = new Set(INDEXABLE_STATIC_PATHS);
+const GUIDE_PLACES = new Set(GUIDE_PLACE_IDS);
 
 function isIndexablePath(path) {
   if (STATIC_SET.has(path)) return true;
@@ -125,6 +145,7 @@ export function absoluteUrl(path) {
 /**
  * Search-engine treatment of a route.
  *   kind: 'public'   → indexable; `canonical` is the absolute production URL.
+ *                      Explorer places without a guide are public but noindex, follow.
  *         'private'  → account, admin, lead and utility pages: noindex, nofollow.
  *         'redirect' → legacy URL that redirects in the app: noindex.
  *         'unknown'  → no route matches (the 404 page): noindex.
@@ -142,11 +163,14 @@ export function routeSeo(pathname, search = '') {
   if (!isIndexablePath(path)) {
     return { kind: 'unknown', index: false, canonical: null, robots: 'noindex' };
   }
+  if (path.startsWith('/destinations/') && !GUIDE_PLACES.has(path.slice('/destinations/'.length))) {
+    return { kind: 'public', index: false, canonical: null, robots: 'noindex, follow' };
+  }
   if (path === '/destinations' && search) {
     const place = new URLSearchParams(search).get('place');
     const id = place ? place.toLowerCase() : '';
     if (id && SLUG_PATTERN.test(id)) {
-      return { kind: 'public', index: true, canonical: absoluteUrl(`/destinations/${id}`), robots: null };
+      return routeSeo(`/destinations/${id}`);
     }
   }
   return { kind: 'public', index: true, canonical: absoluteUrl(path), robots: null };

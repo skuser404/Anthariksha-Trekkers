@@ -41,15 +41,24 @@ select
   has_table_privilege('anon', 'public.review_qr_tokens', 'SELECT') as anon_reads_qr_tokens,
   has_column_privilege('authenticated', 'public.review_qr_tokens', 'token_hash', 'SELECT') as auth_reads_qr_hash,
   has_table_privilege('anon', 'public.review_account_cooldowns', 'SELECT') as anon_reads_cooldowns,
-  has_table_privilege('authenticated', 'public.review_account_cooldowns', 'SELECT') as auth_reads_cooldowns;
+  has_table_privilege('authenticated', 'public.review_account_cooldowns', 'SELECT') as auth_reads_cooldowns,
+  exists (
+    select 1 from pg_policies p
+    where p.schemaname = 'public' and p.tablename = 'testimonials'
+      and p.policyname = 'testimonials_public_read'
+      and p.roles = array['anon']::name[]
+  ) as testimonials_public_read_anon_only;
 
--- 4. Security definer functions, pinned search_path & execution privileges
+-- 4. Security definer functions, pinned search_path, MFA export gate & execution privileges
 select
   p.proname,
   p.prosecdef,
   p.proconfig,
   has_function_privilege('anon', p.oid, 'EXECUTE') as anon_exec,
-  has_function_privilege('authenticated', p.oid, 'EXECUTE') as auth_exec
+  has_function_privilege('authenticated', p.oid, 'EXECUTE') as auth_exec,
+  case when p.proname = 'admin_export_certificate_reviews'
+       then (position('admin_mfa_satisfied' in p.prosrc) > 0 and position('review_certificate_export' in p.prosrc) > 0)
+       else true end as export_mfa_audit_ok
 from pg_proc p
 where p.pronamespace = 'public'::regnamespace
   and p.proname in (

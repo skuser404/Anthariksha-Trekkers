@@ -262,29 +262,29 @@ await test(`C1. Scene artwork renders for all ${FESTIVAL_DESIGN_IDS.length} desi
   assert.equal(renders, FESTIVAL_DESIGN_IDS.length * 4);
 });
 
-await test('C2. Festival hero renders for every catalogue theme with a design, in its own and in every composition', () => {
+await test('C2. Festival hero renders real photography across every catalogue theme and layout (no vector landscape strips)', () => {
   let renders = 0;
   for (const t of core.FESTIVAL_THEME_LIBRARY) {
     const exp = core.sanitizeExperienceConfig(t.experience, t.slug);
     if (!exp.festivalDesign) continue;
     for (const layout of ['split', 'centered', 'panorama']) {
-      const theme = { slug: t.slug, name: t.name, experience: { ...exp, heroScene: layout } };
+      const theme = { slug: t.slug, name: t.name, heroImage: t.heroImage, experience: { ...exp, heroScene: layout } };
       const html = render(h(B.FestivalSceneHero, { theme, category: 'trekking', onCategoryChange: () => {} }));
       renders += 1;
       assert.ok(!BAD.test(html), `${t.slug} ${layout}: ${(html.match(BAD) || [])[0]}`);
       assert.match(html, new RegExp(`data-hero-scene="${layout}"`));
+      assert.match(html, /data-hero-archetype="festival_photo_hero"/, `${t.slug}: photographic hero required`);
       assert.match(html, /class="fx-hero /);
-      assert.match(html, /data-festival-scene="background"/, `${t.slug}: desktop art`);
-      assert.match(html, /data-festival-scene="stage"/, `${t.slug}: phone / tablet stage`);
+      assert.ok(!html.includes('data-festival-scene="background"') && !html.includes('data-festival-scene="stage"'), `${t.slug}: no vector scene strip`);
       assert.match(html, /id="hero-title"/);
       // No invented prices, ratings or discounts in the hero.
       assert.ok(!/₹\s?\d|\bRs\.?\s?\d|\d+% off|★|rated \d/i.test(html), `${t.slug}: no prices / ratings`);
     }
   }
-  // Verify Photographic Hero mode (realistic high-res festival artwork) for Christmas & Pongal
+  // Verify Photographic Hero mode uses genuine treks/web/destinations photography (no AI festival composites)
   for (const slug of ['christmas-new-year-grand', 'pongal']) {
     const t = core.presetBySlug(slug);
-    assert.ok(t?.heroImage && t.heroImage.startsWith('/images/festivals/'), `${slug} links photographic asset`);
+    assert.ok(t?.heroImage && /^\/images\/(treks|web|destinations)\//.test(t.heroImage), `${slug} links authentic photographic asset (${t?.heroImage})`);
     const exp = core.sanitizeExperienceConfig(t.experience, t.slug);
     const html = render(h(B.FestivalSceneHero, { theme: { slug: t.slug, name: t.name, heroImage: t.heroImage, experience: exp }, category: 'trekking', onCategoryChange: () => {} }));
     assert.match(html, /data-hero-archetype="festival_photo_hero"/, `${slug}: renders photographic hero backdrop`);
@@ -476,7 +476,7 @@ await test('D7. Theme Studio schema alignment & visual asset integrity: local im
     priority: 95,
     tokens: core.presetBySlug('christmas-new-year-grand').tokens,
     bannerMessage: 'Holiday Banner',
-    heroImage: '/images/festivals/christmas-himalayan-hero.jpg',
+    heroImage: '/images/treks/kuari-pass.jpg',
     experience: core.presetBySlug('christmas-new-year-grand').experience
   }, '');
   assert.equal(samplePayload.ok, true);

@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, MapPin } from 'lucide-react';
 import { Container, SectionHeader } from '../../design/primitives.jsx';
-import { FestivalBandArt, FestivalIcon, bandArtAnchor, bandArtHeight } from './festival/ornaments.jsx';
+import { FestivalIcon } from './festival/ornaments.jsx';
 import { festivalDesignById } from '../../lib/festivalDesigns.js';
 import { useSiteTheme } from '../../lib/theme.js';
 
@@ -133,27 +133,12 @@ export function FestivalCategoryCards() {
   );
 }
 
-const ARTIFICIAL_TRIANGLE_ARTS = new Set(['snowy_ridge', 'pine_row', 'glacier_line', 'himalaya_line']);
-
 export function FestivalStateBand() {
-  const { exp, design, palette } = useFestival();
+  const { exp, design } = useFestival();
   if (!design) return null;
-  const rawArt = design.bandDecor;
-  const art = ARTIFICIAL_TRIANGLE_ARTS.has(rawArt) ? null : rawArt;
-  const anchor = art ? bandArtAnchor(art) : 'bottom';
-  const artH = art ? bandArtHeight(art) : 0;
-  const top = anchor === 'top';
   return (
     <section aria-labelledby="festival-states-title" className="fx-state-band relative overflow-hidden text-white" data-festival-design={exp.festivalDesign}>
-      {art && artH > 0 && (
-        <div className={`pointer-events-none absolute inset-x-0 ${top ? 'top-0' : 'bottom-0'}`} aria-hidden="true">
-          <FestivalBandArt kind={art} pal={palette} className="block" />
-        </div>
-      )}
-      <Container
-        className="relative z-10 py-section-sm lg:py-section"
-        style={art && artH > 0 ? (top ? { paddingTop: `calc(${artH}px + 1.5rem)` } : { paddingBottom: `calc(${artH}px + 1.25rem)` }) : undefined}
-      >
+      <Container className="relative z-10 py-section-sm lg:py-section">
         <SectionHeader
           tone="dark"
           id="festival-states-title"

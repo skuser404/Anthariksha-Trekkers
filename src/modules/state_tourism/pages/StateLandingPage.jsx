@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  ArrowRight, Compass, MapPin, Mountain, Search, SearchX, Route, ShieldAlert, Clock, Sparkles
+  ArrowRight, Compass, MapPin, Mountain, Search, SearchX, Route, ShieldAlert, Clock
 } from 'lucide-react';
 import { Badge, CardSkeleton, Container, EmptyState, PageHero, SectionHeader } from '../../../design/primitives.jsx';
 import { usePageTitle } from '../../../app/usePageTitle.js';
@@ -111,7 +111,7 @@ export default function StateLandingPage({ stateCode = 'TN' }) {
           <a href="#state-custom-enquiry" className="btn btn-secondary">
             Request Custom Quote
           </a>
-          <Badge tone="sand" icon={Sparkles}>Pricing Coming Soon · Enquiry Only</Badge>
+          <Badge tone="sand" icon={Clock}>Pricing Coming Soon · Enquiry Only</Badge>
         </div>
         <div className="mt-5 flex flex-wrap gap-4 text-[13px] font-semibold text-muted-strong">
           <span className="inline-flex items-center gap-1.5"><MapPin size={14} className="text-mountain-600" aria-hidden /> {catalog.destinations.length || cfg.destinations.length} Curated Places</span>

@@ -12,16 +12,19 @@
  * Pure Node ESM imports only — never touches import.meta.env, React, or browser DOM APIs.
  */
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import {
   SITE_ORIGIN,
   STATE_GUIDES,
+  GUIDE_PLACE_IDS,
   routeSeo
 } from '../src/config/seoRoutes.js';
 import { TREKS } from '../src/data/trekCatalog.js';
 import { TREK_LOCATIONS } from '../src/data/trekLocations.js';
-import { TREK_PRICES } from '../src/lib/pricingRules.js';
+import { STATIC_PAGE_META, brandTitle, clampDescription, trekMeta, placeMeta, breadcrumbLd } from '../src/config/seoMeta.js';
+import { DESTINATION_GUIDES, destinationGuide } from '../src/data/destinationGuides.js';
+import { localVariants, HERO_SIZES } from '../src/lib/media.js';
 import { getPathSync, getPlaceSync, isWithin, listChildrenSync, LEVEL_LABEL } from '../src/lib/geography.js';
 import { TAMIL_NADU_DESTINATIONS } from '../src/data/tamilNaduDestinations.js';
 import { TAMIL_NADU_ITINERARIES } from '../src/data/tamilNaduItineraries.js';
@@ -71,122 +74,6 @@ const STATE_BY_PREFIX = {
   }
 };
 
-const STATIC_PAGE_META = {
-  '/': {
-    title: 'Anthariksha Trekkers — Western Ghats Adventures from Bangalore',
-    h1: 'Curated Treks Across the Western Ghats & Beyond',
-    description: 'Curated weekend treks across Karnataka\'s Western Ghats — Kudremukh, Netravati, Bandaje, Kumara Parvatha and more. Small batches, certified leads & real wilderness.',
-    intro: 'Guided mountain treks, monsoon waterfalls, sunrise ridges, and custom expeditions departing from Bangalore across Karnataka, Tamil Nadu, Kerala, Maharashtra, Andhra Pradesh, and the Himalayas.'
-  },
-  '/experiences': {
-    title: 'All Treks, Camps & Experiences · Anthariksha Trekkers',
-    h1: 'Every Trek & Outdoor Experience We Run',
-    description: 'Explore 25+ curated weekend treks, camping trails, waterfall hikes, and mountain expeditions across the Western Ghats and Himalayas from Bangalore.',
-    intro: 'Filter guided treks by terrain, difficulty, duration, or homestay stays and inspect complete day-wise itineraries.'
-  },
-  '/destinations': {
-    title: 'Trekking Destinations Across India · Anthariksha Trekkers',
-    h1: 'Explore India by State, District & Trailhead',
-    description: 'Discover curated mountain peaks, forest sanctuaries, heritage towns, and coastal destinations across Karnataka, Tamil Nadu, Kerala, Maharashtra, Andhra Pradesh & Himalaya.',
-    intro: 'Browse verified regional guides, Western Ghats trailheads, and multi-day trekking districts across India.'
-  },
-  '/explore': {
-    title: 'Explore Categories & Seasonal Adventures · Anthariksha Trekkers',
-    h1: 'Explore Adventures by Category & Terrain',
-    description: 'Compare weekend treks, winter peaks, monsoon waterfalls, sunrise summits, tented camping, and heritage circuits curated by Anthariksha Trekkers.',
-    intro: 'Find the right outdoor format for solo trekkers, friends, families, and corporate teams.'
-  },
-  '/homestays': {
-    title: 'Mountain Homestays & Estate Stays · Anthariksha Trekkers',
-    h1: 'Malnad, Chikmagalur & Coorg Mountain Homestays',
-    description: 'Verified estate homestays and eco-camps across Chikmagalur, Sakleshpur, Coorg, and Kalasa bundled with guided local peaks and home-cooked meals.',
-    intro: 'Pair comfortable Malnad and Kodagu base camps with scenic ridge hikes and plantation mornings.'
-  },
-  '/packages': {
-    title: 'Trek Packages & Custom Group Departures · Anthariksha Trekkers',
-    h1: 'Group Trek Packages & Custom Private Departures',
-    description: 'Book weekend fixed-departure batches from Bangalore or plan bespoke college, family, and corporate trekking itineraries with transport and certified leads.',
-    intro: 'Flexible transport and self-arrival options backed by small-batch trek safety ratios and local coordinators.'
-  },
-  '/pricing': {
-    title: 'Trek Pricing, Inclusions & Departures · Anthariksha Trekkers',
-    h1: 'Transparent Trek Pricing & Package Inclusions',
-    description: 'Review per-person pricing across Kudremukh, Netravati, Kumara Parvatha, Tadiandamol, Kedarkantha, and Gokarna seasonal departures.',
-    intro: 'Clear per-person pricing with permit guidance, meals, transport variants, and GST-transparent invoices.'
-  },
-  '/offers': {
-    title: 'Seasonal Trek Offers & Active Coupons · Anthariksha Trekkers',
-    h1: 'Current Seasonal Offers & Festival Trek Specials',
-    description: 'Unlock verified seasonal campaign rates and coupon benefits for upcoming New Year, winter snow, and weekend Western Ghats departures.',
-    intro: 'Explore server-validated festival specials including Gokarna Beachside New Year 2027, Kudremukh, and Kyatanamakki Hill Trek.'
-  },
-  '/new-year-gokarna-2027': {
-    title: 'Gokarna Beachside New Year 2027 · Anthariksha Trekkers',
-    h1: 'Gokarna Beachside New Year 2027 Coastal Celebration',
-    description: 'Join the 2D/1N Gokarna New Year 2027 beachside camp departing 30 December from Bangalore with beach trails, bonfire night, and Murudeshwara Darshan.',
-    intro: 'Coastal camp stays, sunset beach exploration, bonfire music, Murudeshwara visit, and flexible Bangalore transport.'
-  },
-  '/gallery': {
-    title: 'Trek Photography & Community Gallery · Anthariksha Trekkers',
-    h1: 'Real Trail Moments from Anthariksha Trekkers Batches',
-    description: 'View authentic mountain landscapes, misty ridgelines, waterfall crossings, and community batch photos captured across our completed treks.',
-    intro: 'Visual field notes and group batch albums from the Western Ghats and northern alpine passes.'
-  },
-  '/faq': {
-    title: 'Trekking FAQs — Permits, Fitness & Packing · Anthariksha Trekkers',
-    h1: 'Frequently Asked Questions About Trekking With Us',
-    description: 'Everything you need to know before your first Anthariksha Trek: physical fitness, forest permits, Bangalore pickup points, luggage, rain gear, and cancellations.',
-    intro: 'Clear answers compiled by our senior trek leads to prepare beginners and seasoned hikers safely.'
-  },
-  '/about': {
-    title: 'About Anthariksha Trekkers — Born to Trek, Built to Explore',
-    h1: 'About Anthariksha Trekkers',
-    description: 'Discover the story, certified trek leads, safety standards, and responsible wilderness philosophy behind Anthariksha Trekkers in Bangalore.',
-    intro: 'Founded in Bangalore in 2024, Anthariksha Trekkers organizes small-batch guided treks with trained outdoor leaders and local eco-conscious partners.'
-  },
-  '/contact': {
-    title: 'Contact Anthariksha Trekkers — Bangalore Custom Trek Desk',
-    h1: 'Contact & Plan Your Next Trek',
-    description: 'Connect with our Bangalore coordinators for seat availability, group bookings, corporate offsite planning, and customized multi-day itineraries.',
-    intro: 'Reach out by phone, WhatsApp, or custom trip planning form for personalised departure advice.'
-  },
-  '/privacy-policy': {
-    title: 'Privacy Policy · Anthariksha Trekkers',
-    h1: 'Privacy Policy',
-    description: 'How Anthariksha Trekkers collects, processes, protects, and respects customer booking, consent, and personal data.'
-  },
-  '/terms-and-conditions': {
-    title: 'Terms & Conditions · Anthariksha Trekkers',
-    h1: 'Terms & Conditions',
-    description: 'Participant eligibility, wilderness safety compliance, permit rules, and booking terms for Anthariksha Trekkers departures.'
-  },
-  '/cancellation-refund-policy': {
-    title: 'Cancellation & Refund Policy · Anthariksha Trekkers',
-    h1: 'Cancellation & Refund Policy',
-    description: 'Detailed trek cancellation timelines, rescheduling terms, permit non-refundability, and refund processing rules.'
-  },
-  '/booking-policy': {
-    title: 'Booking Policy · Anthariksha Trekkers',
-    h1: 'Booking & Seat Confirmation Policy',
-    description: 'How trek enquiries transition from coordinator review and seat allocation to confirmed tickets and departure manifests.'
-  },
-  '/cookie-policy': {
-    title: 'Cookie & Consent Policy · Anthariksha Trekkers',
-    h1: 'Cookie & Preference Policy',
-    description: 'Information on strictly necessary session cookies and optional preference controls on Anthariksha Trekkers.'
-  },
-  '/data-protection': {
-    title: 'Data Protection & Retention Policy · Anthariksha Trekkers',
-    h1: 'Data Protection & Retention Practices',
-    description: 'Encryption, retention periods, access controls, and data subject rights maintained by Anthariksha Trekkers.'
-  },
-  '/subprocessors': {
-    title: 'Subprocessor Register · Anthariksha Trekkers',
-    h1: 'Verified Infrastructure Subprocessors',
-    description: 'Public register of infrastructure, cloud database, and hosting subprocessors powering Anthariksha Trekkers.'
-  }
-};
-
 function htmlEscape(value) {
   return String(value || '')
     .replace(/&/g, '&amp;')
@@ -196,29 +83,11 @@ function htmlEscape(value) {
     .replace(/'/g, '&#39;');
 }
 
-function truncateDesc(text, maxLen = 158) {
-  const clean = String(text || '').replace(/\s+/g, ' ').trim();
-  if (clean.length <= maxLen) return clean;
-  const sliced = clean.slice(0, maxLen - 1);
-  const lastSpace = sliced.lastIndexOf(' ');
-  return `${lastSpace > 90 ? sliced.slice(0, lastSpace) : sliced}…`;
-}
+const truncateDesc = clampDescription;
 
 function absImg(imgPath) {
   if (!imgPath) return `${SITE_ORIGIN}/images/logo.png`;
   return String(imgPath).startsWith('http') ? imgPath : `${SITE_ORIGIN}${imgPath.startsWith('/') ? '' : '/'}${imgPath}`;
-}
-
-function breadcrumbLd(pathname) {
-  const segments = pathname.split('/').filter(Boolean);
-  const itemListElement = [{ '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_ORIGIN}/` }];
-  let acc = '';
-  segments.forEach((seg, idx) => {
-    acc += `/${seg}`;
-    const label = decodeURIComponent(seg).replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-    itemListElement.push({ '@type': 'ListItem', position: idx + 2, name: label, item: `${SITE_ORIGIN}${acc}` });
-  });
-  return { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement };
 }
 
 function navLinksHtml() {
@@ -235,6 +104,7 @@ function navLinksHtml() {
     ['/kerala', 'Kerala Guide'],
     ['/maharashtra', 'Maharashtra Guide'],
     ['/andhra-pradesh', 'Andhra Pradesh Guide'],
+    ['/gallery', 'Photo Gallery'],
     ['/faq', 'FAQs'],
     ['/about', 'About Us'],
     ['/contact', 'Contact']
@@ -244,21 +114,78 @@ function navLinksHtml() {
     .join('')}</ul></nav>`;
 }
 
-function resolvePagePayload(pathname) {
+/** Page module for each fixed page, so the browser can fetch it while it reads the HTML. */
+const STATIC_CHUNKS = {
+  '/experiences': 'ExperiencesPage',
+  '/destinations': 'DestinationsRoutePage',
+  '/explore': 'ExplorePage',
+  '/homestays': 'HomestaysPage',
+  '/packages': 'PublicCmsPages',
+  '/pricing': 'PublicCmsPages',
+  '/gallery': 'PublicCmsPages',
+  '/faq': 'PublicCmsPages',
+  '/offers': 'OffersPage',
+  '/new-year-gokarna-2027': 'GokarnaNewYearPage',
+  '/about': 'InfoPages',
+  '/contact': 'InfoPages'
+};
+
+const WEBSITE_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: 'Anthariksha Trekkers',
+  url: `${SITE_ORIGIN}/`,
+  inLanguage: 'en-IN'
+};
+
+const HOME_PRELOAD = /\s*<link rel="preload" as="image" href="\/images\/web\/hero-sunrise-1600\.webp"[^>]*>/;
+
+/** Preload tag for the page's own main picture, matching what the app requests; '' when unknown. */
+function heroPreload(hero) {
+  if (!hero) return '';
+  const v = localVariants(hero);
+  if (v) return `<link rel="preload" as="image" href="${v.src}" imagesrcset="${v.srcSet}" imagesizes="${HERO_SIZES}" fetchpriority="high" />`;
+  return hero.startsWith('/') && !/\s/.test(hero) ? `<link rel="preload" as="image" href="${htmlEscape(hero)}" fetchpriority="high" />` : '';
+}
+
+/**
+ * First view of the static page: heading, then the page's main picture, then the text, with the
+ * site links last. The picture shows as soon as it arrives instead of after the app has loaded.
+ * Its frame matches PageHero, so the page does not jump when React takes over.
+ */
+function arrangeBody(payload) {
+  let body = payload.body;
+  const nav = /<nav aria-label="Primary destinations and guides">[\s\S]*?<\/nav>/.exec(body)?.[0] || '';
+  if (nav) body = body.replace(nav, '').replace(/<\/main>\s*$/, () => `${nav}</main>`);
+  const v = payload.hero ? localVariants(payload.hero) : null;
+  if (v) {
+    const alt = /<h1>([^<]*)<\/h1>/.exec(body)?.[1] || '';
+    body = body.replace('</h1>', () => `</h1><img src="${v.src}" srcset="${v.srcSet}" sizes="${HERO_SIZES}" alt="${alt}" width="800" height="450" fetchpriority="high" class="w-full aspect-[16/9] lg:aspect-[5/4] object-cover rounded-panel" style="max-width:520px" />`);
+  }
+  return body;
+}
+
+export function resolvePagePayload(pathname) {
   // 1. Fixed static pages (excluding '/')
   if (STATIC_PAGE_META[pathname]) {
     const m = STATIC_PAGE_META[pathname];
-    const trekLinks = TREKS.slice(0, 12)
+    // The listing page links every trek; other pages link a selection.
+    const trekLinks = TREKS.slice(0, pathname === '/experiences' ? TREKS.length : 12)
       .map((t) => `<li><a href="/experiences/${htmlEscape(t.slug || t.id)}">${htmlEscape(t.name)} (${htmlEscape(t.region)})</a></li>`)
       .join('');
+    const guideLinks = GUIDE_PLACE_IDS.map(
+      (id) => `<li><a href="/destinations/${id}">${htmlEscape(DESTINATION_GUIDES[id].h1)}</a></li>`
+    ).join('');
     const stateLinks = STATE_GUIDES.map(
       (g) => `<li><a href="${g.prefix}">${htmlEscape(STATE_BY_PREFIX[g.prefix]?.name || g.code)} Tourism Guide</a></li>`
     ).join('');
     return {
       title: m.title,
       description: truncateDesc(m.description),
-      image: `${SITE_ORIGIN}/images/web/hero-sunrise-1600.webp`,
-      schemas: [breadcrumbLd(pathname)],
+      image: `${SITE_ORIGIN}${m.hero || '/images/web/hero-sunrise-1600.webp'}`,
+      hero: m.hero || null,
+      chunk: STATIC_CHUNKS[pathname] || null,
+      schemas: pathname === '/' ? [WEBSITE_LD] : [],
       body: `<main>
         ${navLinksHtml()}
         <section>
@@ -267,11 +194,15 @@ function resolvePagePayload(pathname) {
           ${m.intro ? `<p>${htmlEscape(m.intro)}</p>` : ''}
         </section>
         <section>
-          <h2>Featured Western Ghats & Himalayan Treks</h2>
+          <h2>Karnataka Trekking Guides</h2>
+          <ul>${guideLinks}</ul>
+        </section>
+        <section>
+          <h2>${pathname === '/experiences' ? 'All Listed Treks &amp; Trips' : 'Featured Treks &amp; Trips'}</h2>
           <ul>${trekLinks}</ul>
         </section>
         <section>
-          <h2>State Tourism Editions</h2>
+          <h2>State Travel Guides</h2>
           <ul>${stateLinks}</ul>
         </section>
       </main>`
@@ -283,12 +214,10 @@ function resolvePagePayload(pathname) {
     const slug = pathname.slice('/experiences/'.length);
     const trek = TREKS.find((t) => (t.slug || t.id) === slug || t.id === slug);
     if (trek) {
-      const priceInr = trek.price ?? TREK_PRICES[trek.id] ?? null;
       const highlights = Array.isArray(trek.highlights) ? trek.highlights : [];
       const itinerary = Array.isArray(trek.itinerary) ? trek.itinerary : [];
-      const desc = truncateDesc(
-        `${trek.name} in ${trek.region} (${trek.duration || 'Weekend'}, ${trek.difficulty || 'Guided'})${priceInr ? ` from Rs ${priceInr}` : ''}. ${highlights.slice(0, 2).join(', ')}. Book with Anthariksha Trekkers.`
-      );
+      const meta = trekMeta(trek);
+      const desc = meta.description;
       const tripSchema = {
         '@context': 'https://schema.org',
         '@type': 'TouristTrip',
@@ -298,34 +227,38 @@ function resolvePagePayload(pathname) {
         image: absImg(trek.image),
         provider: { '@type': 'TravelAgency', name: 'Anthariksha Trekkers', url: `${SITE_ORIGIN}/` }
       };
-      if (priceInr) {
-        tripSchema.offers = {
-          '@type': 'Offer',
-          priceCurrency: 'INR',
-          price: String(priceInr),
-          availability: 'https://schema.org/InStock',
-          url: `${SITE_ORIGIN}${pathname}`
-        };
-      }
+      // No Offer block: price and dates come from the database at view time, so a price or an
+      // "in stock" claim frozen at build time could contradict the page.
       const placeId = TREK_LOCATIONS[trek.id]?.place;
+      const story = Array.isArray(trek.story) ? trek.story : [];
+      const guideIds = placeId ? getPathSync(placeId).map((p) => p.id).filter((id) => DESTINATION_GUIDES[id]).reverse() : [];
+      // Treks in the same district come first.
+      const district = placeId ? getPathSync(placeId).find((p) => p.type === 'district')?.id : null;
+      const near = (t) => Boolean(district && TREK_LOCATIONS[t.id]?.place && isWithin(TREK_LOCATIONS[t.id].place, district));
       const relatedLinks = TREKS.filter((o) => o.id !== trek.id)
+        .sort((a, b) => Number(near(b)) - Number(near(a)))
         .slice(0, 6)
         .map((o) => `<li><a href="/experiences/${htmlEscape(o.slug || o.id)}">${htmlEscape(o.name)} — ${htmlEscape(o.region)}</a></li>`)
         .join('');
       return {
-        title: `${trek.name} (${trek.region}) · Anthariksha Trekkers`,
+        title: meta.title,
         description: desc,
         image: absImg(trek.image),
-        schemas: [breadcrumbLd(pathname), tripSchema],
+        hero: trek.image,
+        chunk: 'ExperiencesPage',
+        schemas: [tripSchema],
         body: `<main>
           ${navLinksHtml()}
           <article>
             <h1>${htmlEscape(trek.name)}</h1>
-            <p><strong>Region:</strong> ${htmlEscape(trek.region)} · <strong>Duration:</strong> ${htmlEscape(trek.duration || 'Guided Trip')} · <strong>Difficulty:</strong> ${htmlEscape(trek.difficulty || 'Moderate')}${priceInr ? ` · <strong>Starting Price:</strong> INR ${priceInr} per person` : ''}</p>
-            ${trek.overview ? `<p>${htmlEscape(trek.overview)}</p>` : `<p>${htmlEscape(desc)}</p>`}
+            ${trek.tag ? `<p>${htmlEscape(trek.tag)}</p>` : ''}
+            <dl>${[['Region', trek.region], ['Duration', trek.duration], ['Grade', trek.difficulty], ['Distance', /\d/.test(trek.distance || '') ? trek.distance : ''], ['Highest point', trek.altitude], ['Listed season', trek.bestSeason], ['From Bengaluru', trek.fromBangalore]]
+              .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${htmlEscape(v)}</dd>`).join('')}</dl>
+            ${(story.length ? story : [desc]).map((p) => `<p>${htmlEscape(p)}</p>`).join('')}
             ${highlights.length ? `<h2>Trek Highlights</h2><ul>${highlights.map((h) => `<li>${htmlEscape(h)}</li>`).join('')}</ul>` : ''}
             ${itinerary.length ? `<h2>Itinerary Overview</h2>${itinerary.map((d) => `<section><h3>${htmlEscape(d.title || 'Day Plan')}</h3>${Array.isArray(d.items) ? `<ul>${d.items.map((it) => `<li>${htmlEscape(it)}</li>`).join('')}</ul>` : ''}</section>`).join('')}` : ''}
-            ${placeId ? `<p><a href="/destinations/${htmlEscape(placeId)}">Explore ${htmlEscape(trek.region)} destination guide</a></p>` : ''}
+            ${guideIds.length ? `<h2>Plan Your Trip</h2><ul>${guideIds.map((id) => `<li><a href="/destinations/${id}">${htmlEscape(DESTINATION_GUIDES[id].h1)}</a></li>`).join('')}</ul>` : ''}
+            <p><a href="/contact">Ask about dates or a private group</a></p>
             <h2>More Guided Treks</h2>
             <ul>${relatedLinks}</ul>
           </article>
@@ -340,16 +273,17 @@ function resolvePagePayload(pathname) {
     const place = getPlaceSync(placeId);
     if (place) {
       const pathChain = getPathSync(place.id);
-      const children = listChildrenSync(place.id);
+      // Only link places that have an indexable page.
+      const children = listChildrenSync(place.id).filter((c) => DESTINATION_GUIDES[c.id]);
       const treksHere = TREKS.filter((t) => {
         const p = TREK_LOCATIONS[t.id]?.place;
         return p && isWithin(p, place.id);
       });
       const typeLabel = LEVEL_LABEL[place.type] || 'Destination';
-      const trailNames = treksHere.map((t) => t.name).slice(0, 3).join(', ');
-      const desc = truncateDesc(
-        `Explore ${place.name} (${typeLabel}) with Anthariksha Trekkers${trailNames ? `: featuring ${trailNames}` : ''}. Guided trails, itineraries, and Bangalore departures.`
-      );
+      const guide = destinationGuide(place.id);
+      const meta = placeMeta(place, typeLabel, guide);
+      const desc = meta.description;
+      const placeImage = treksHere[0]?.image || null;
       const destSchema = {
         '@context': 'https://schema.org',
         '@type': 'TouristDestination',
@@ -358,17 +292,26 @@ function resolvePagePayload(pathname) {
         url: `${SITE_ORIGIN}${pathname}`
       };
       return {
-        title: `${place.name} — ${typeLabel} Trekking Guide · Anthariksha Trekkers`,
+        title: meta.title,
         description: desc,
         image: absImg(treksHere[0]?.image || '/images/web/blue-sky-ridge-1600.webp'),
-        schemas: [breadcrumbLd(pathname), destSchema],
+        // These two use a fixed picture in the app (DESTINATION_PHOTO_FALLBACK in destinationAdapter.js).
+        hero: { 'in-ka': '/images/green-ridge.jpg', 'ka-chikkamagaluru': '/images/ridge-peak.jpg' }[place.id] || placeImage,
+        chunk: 'DestinationsRoutePage',
+        schemas: [destSchema],
         body: `<main>
           ${navLinksHtml()}
           <article>
-            <h1>${htmlEscape(place.name)} — ${htmlEscape(typeLabel)}</h1>
+            <h1>${htmlEscape(guide?.h1 || place.name)}</h1>
             <p>${htmlEscape(pathChain.map((n) => n.name).join(' › '))}</p>
-            <p>${htmlEscape(desc)}</p>
-            ${treksHere.length ? `<h2>Treks & Experiences in ${htmlEscape(place.name)}</h2><ul>${treksHere.map((t) => `<li><a href="/experiences/${htmlEscape(t.slug || t.id)}">${htmlEscape(t.name)} (${htmlEscape(t.duration || '')} · ${htmlEscape(t.difficulty || '')})</a></li>`).join('')}</ul>` : ''}
+            ${guide ? `${guide.intro.map((p) => `<p>${htmlEscape(p)}</p>`).join('')}
+            <h2>Getting there</h2><p>${htmlEscape(guide.gettingThere)}</p>
+            <h2>Best season and weather</h2><p>${htmlEscape(guide.season)}</p>
+            <h2>Permits, safety and preparation</h2><p>${htmlEscape(guide.preparation)}</p>` : `<p>${htmlEscape(desc)}</p>`}
+            ${treksHere.length ? `<h2>Treks & Experiences in ${htmlEscape(place.name)}</h2><ul>${treksHere.map((t) => `<li><a href="/experiences/${htmlEscape(t.slug || t.id)}">${htmlEscape(t.name)} </a> — ${htmlEscape([t.duration, t.difficulty, /\d/.test(t.distance || '') ? t.distance : '', t.bestSeason ? `listed season ${t.bestSeason}` : ''].filter(Boolean).join(', '))}</li>`).join('')}</ul>` : ''}
+            ${guide ? `<h2>Common questions</h2>${guide.faqs.map((q) => `<h3>${htmlEscape(q.q)}</h3><p>${htmlEscape(q.a)}</p>`).join('')}
+            <h2>Related guides</h2><ul>${guide.related.map((id) => `<li><a href="/destinations/${id}">${htmlEscape(DESTINATION_GUIDES[id].h1)}</a></li>`).join('')}${place.id === 'dst-gokarna' ? '<li><a href="/new-year-gokarna-2027">Gokarna New Year 2027</a></li>' : ''}</ul>
+            <p><a href="/contact">Plan a trip with us</a></p>` : ''}
             ${children.length ? `<h2>Nearby & Sub-Locations</h2><ul>${children.slice(0, 12).map((c) => `<li><a href="/destinations/${htmlEscape(c.id)}">${htmlEscape(c.name)}</a></li>`).join('')}</ul>` : ''}
           </article>
         </main>`
@@ -390,9 +333,9 @@ function resolvePagePayload(pathname) {
         .map((i) => `<li><a href="${prefix}/itineraries/${htmlEscape(i.slug)}">${htmlEscape(i.title)} (${i.duration_days} Days)</a></li>`)
         .join('');
       return {
-        title: `${state.name} Tourism — Destinations & Curated Itineraries · Anthariksha Trekkers`,
+        title: brandTitle(`${state.name} Travel Guide & Itineraries`),
         description: desc,
-        schemas: [breadcrumbLd(pathname)],
+        schemas: [],
         body: `<main>
           ${navLinksHtml()}
           <article>
@@ -412,9 +355,9 @@ function resolvePagePayload(pathname) {
         `Geographically ordered multi-day ${state.name} circuits spanning hills, heritage temples, coasts, and forest reserves by Anthariksha Trekkers.`
       );
       return {
-        title: `Curated ${state.name} Itineraries · Anthariksha Trekkers`,
+        title: brandTitle(`${state.name} Itineraries`),
         description: desc,
-        schemas: [breadcrumbLd(pathname)],
+        schemas: [],
         body: `<main>
           ${navLinksHtml()}
           <article>
@@ -445,10 +388,13 @@ function resolvePagePayload(pathname) {
         };
         const highlights = Array.isArray(dest.highlights) ? dest.highlights : [];
         return {
-          title: `${dest.name}, ${dest.district} — ${state.name} · Anthariksha Trekkers`,
+          title: brandTitle(`${dest.name}, ${dest.district}`),
+          leafName: dest.name,
+          hero: primaryImg?.image_url || null,
+          chunk: 'StateDestinationDetailPage',
           description: desc,
           image: absImg(primaryImg?.image_url),
-          schemas: [breadcrumbLd(pathname), destSchema],
+          schemas: [destSchema],
           body: `<main>
             ${navLinksHtml()}
             <article>
@@ -482,9 +428,11 @@ function resolvePagePayload(pathname) {
         };
         const days = Array.isArray(itn.days) ? itn.days : [];
         return {
-          title: `${itn.title} — ${state.name} Itinerary · Anthariksha Trekkers`,
+          title: brandTitle(itn.title),
+          leafName: itn.title,
+          chunk: 'StateItineraryDetailPage',
           description: desc,
-          schemas: [breadcrumbLd(pathname), tripSchema],
+          schemas: [tripSchema],
           body: `<main>
             ${navLinksHtml()}
             <article>
@@ -503,8 +451,11 @@ function resolvePagePayload(pathname) {
   return null;
 }
 
-function injectHeadAndRoot(templateHtml, { pathname, payload, includeCanonical = true }) {
+function injectHeadAndRoot(templateHtml, { pathname, payload, chunks = [] }) {
   let out = templateHtml;
+
+  // Only the homepage shows the sunrise picture: other pages preload their own or nothing.
+  if (pathname !== '/') out = out.replace(HOME_PRELOAD, () => (payload.hero ? `\n    ${heroPreload(payload.hero)}` : ''));
 
   // Replace <title>
   out = out.replace(/<title>[\s\S]*?<\/title>/, `<title>${htmlEscape(payload.title)}</title>`);
@@ -544,23 +495,46 @@ function injectHeadAndRoot(templateHtml, { pathname, payload, includeCanonical =
 
   const canonicalUrl = pathname === '/' ? `${SITE_ORIGIN}/` : `${SITE_ORIGIN}${pathname}`;
   const headExtras = [];
-  if (includeCanonical) {
-    headExtras.push(`<link rel="canonical" href="${htmlEscape(canonicalUrl)}" />`);
-    headExtras.push(`<meta property="og:url" content="${htmlEscape(canonicalUrl)}" />`);
-    headExtras.push(`<link rel="alternate" hreflang="en-IN" href="${htmlEscape(canonicalUrl)}" />`);
-  }
-  for (const schema of payload.schemas || []) {
-    headExtras.push(`<script type="application/ld+json">${JSON.stringify(schema)}</script>`);
-  }
+  headExtras.push(`<link rel="canonical" href="${htmlEscape(canonicalUrl)}" />`);
+  headExtras.push(`<meta property="og:url" content="${htmlEscape(canonicalUrl)}" />`);
+  headExtras.push(`<link rel="alternate" hreflang="en-IN" href="${htmlEscape(canonicalUrl)}" />`);
+  const chunk = payload.chunk && chunks.find((c) => new RegExp(`^${payload.chunk}-[\\w-]+\\.js$`).test(c));
+  if (chunk) headExtras.push(`<link rel="modulepreload" crossorigin href="/assets/${chunk}" />`);
+  // data-seo-path lets src/app/SeoManager.jsx drop these blocks after in-site navigation.
+  const ld = (schema, id = '') => `<script type="application/ld+json"${id ? ` id="${id}"` : ''} data-seo-path="${htmlEscape(pathname)}">${JSON.stringify(schema).replace(/</g, '\\u003c')}</script>`;
+  const crumbs = breadcrumbLd(pathname, payload.leafName);
+  if (crumbs) headExtras.push(ld(crumbs, 'anth-breadcrumb-ld'));
+  for (const schema of payload.schemas || []) headExtras.push(ld(schema));
   if (headExtras.length) {
     out = out.replace('</head>', `    ${headExtras.join('\n    ')}\n  </head>`);
   }
 
   // Put semantic HTML inside <div id="root"> (visually lightweight container replaced on React createRoot mount)
-  const semanticWrapper = `<div id="root"><div class="anth-prerender" data-prerender="true" style="max-width:72rem;margin:0 auto;padding:6rem 1.5rem 3rem;color:#14251e;background:#f8faf9;font-family:Manrope,system-ui,sans-serif">${payload.body}</div></div>`;
+  const semanticWrapper = `<div id="root"><div class="anth-prerender" data-prerender="true" style="max-width:72rem;margin:0 auto;padding:6rem 1rem 3rem;color:#14251e;background:#f8faf9;font-family:Manrope,system-ui,sans-serif">${pathname === '/' ? payload.body : arrangeBody(payload)}</div></div>`;
   out = out.replace('<div id="root"></div>', semanticWrapper);
 
   return out;
+}
+
+/**
+ * Writes the two pages that must never be indexed, from the untouched build template:
+ *   404.html        served by Vercel with HTTP 404 for unknown addresses;
+ *   app-shell.html  served by the rewrites in vercel.json for app routes with no HTML file of
+ *                   their own (sign-in, account, staff portals, unlisted trips and places).
+ * Both start the app. They carry no homepage text, canonical or homepage picture preload.
+ */
+export async function writeUtilityShells({ outDir }) {
+  const template = await readFile(resolve(outDir, 'index.html'), 'utf8');
+  const make = (title, robots) => {
+    const html = template
+      .replace(/<title>[\s\S]*?<\/title>/, `<title>${htmlEscape(title)}</title>`)
+      .replace(HOME_PRELOAD, '')
+      .replace('</head>', `  <meta name="robots" content="${robots}" />\n  </head>`);
+    if (!html.includes('name="robots"')) throw new Error('prerender: utility page template has no </head>');
+    return html;
+  };
+  await writeFile(resolve(outDir, '404.html'), make('Page not found | Anthariksha Trekkers', 'noindex'), 'utf8');
+  await writeFile(resolve(outDir, 'app-shell.html'), make('Anthariksha Trekkers', 'noindex, follow'), 'utf8');
 }
 
 /**
@@ -571,14 +545,15 @@ export async function prerenderSitemapRoutes({ outDir, entries = [] }) {
   const indexPath = resolve(outDir, 'index.html');
   const baseTemplate = await readFile(indexPath, 'utf8');
   let count = 0;
+  const chunks = await readdir(join(outDir, 'assets')).catch(() => []);
 
-  // 1. Enhance dist/index.html with semantic homepage body (keeping canonical excluded so copied 404.html stays canonical-free)
+  // 1. Enhance dist/index.html with the homepage body (404.html and app-shell.html are written from the clean template first)
   const homePayload = resolvePagePayload('/');
   if (homePayload) {
     const homeHtml = injectHeadAndRoot(baseTemplate, {
       pathname: '/',
       payload: homePayload,
-      includeCanonical: false
+      chunks
     });
     await writeFile(indexPath, homeHtml, 'utf8');
     count += 1;
@@ -599,7 +574,7 @@ export async function prerenderSitemapRoutes({ outDir, entries = [] }) {
     const html = injectHeadAndRoot(baseTemplate, {
       pathname,
       payload,
-      includeCanonical: true
+      chunks
     });
     const outFile = join(outDir, `${pathname.slice(1)}.html`);
     await mkdir(dirname(outFile), { recursive: true });

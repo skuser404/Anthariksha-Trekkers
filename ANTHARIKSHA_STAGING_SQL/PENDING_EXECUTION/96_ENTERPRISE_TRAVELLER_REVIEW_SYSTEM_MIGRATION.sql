@@ -33,6 +33,7 @@ begin
   end if;
   if to_regprocedure('public.has_admin_permission(text,text)') is null
      or to_regprocedure('public.admin_mfa_satisfied()') is null
+     or to_regprocedure('public.fn_testimonials_guard()') is null
      or to_regprocedure('public.moderate_trek_review(uuid,text,text)') is null then
     raise exception 'ABORTED (step 96, zero changes): IAM/MFA/review RPC prerequisites missing.';
   end if;
@@ -203,8 +204,15 @@ create index if not exists testimonials_trek_leader_idx
   on public.testimonials (trek_leader_id, created_at desc)
   where trek_leader_id is not null;
 
--- Lock down direct anon SELECT columns: NEVER expose private_traveller_name, certificate_full_name,
--- certificate_email, user_id, booking_id, moderation_reason, moderated_by, idempotency_key, general_suggestion.
+-- Lock down direct anon SELECT columns AND scope testimonials_public_read strictly to anon.
+-- Signed-in authenticated customers use get_public_trek_reviews() for public testimonials,
+-- testimonials_self_read (user_id = auth.uid()) for their own rows, and testimonials_admin_all for admins,
+-- preventing any authenticated user from reading another customer's certificate_email or private_traveller_name directly.
+drop policy if exists testimonials_public_read on public.testimonials;
+create policy testimonials_public_read on public.testimonials
+  for select to anon
+  using (is_published = true and moderation_status = 'approved' and permission_granted = true);
+
 revoke select on table public.testimonials from anon;
 grant select (
   id, reviewer_name, trek_id, rating, body, review_date, display_order, created_at,
@@ -1159,18 +1167,21 @@ $$;
 create or replace function public.admin_export_certificate_reviews(p_trek_id text default null)
 returns jsonb
 language plpgsql
-stable
 security definer
 set search_path = pg_catalog, pg_temp
 as $$
 declare
   v_uid uuid := auth.uid();
+  v_rows jsonb;
 begin
   if v_uid is null or not (public.has_admin_permission('reviews', 'view') and public.has_admin_permission('bookings', 'view')) then
     raise exception 'Permission denied: requires reviews.view and bookings.view to export certificate delivery details.' using errcode = '42501';
   end if;
+  if not public.admin_mfa_satisfied() then
+    raise exception 'MFA verification (aal2) is required to export certificate delivery details.' using errcode = '42501';
+  end if;
 
-  return coalesce((
+  v_rows := coalesce((
     select jsonb_agg(jsonb_build_object(
       'review_id', t.id,
       'booking_ref', coalesce(b.booking_code, b.booking_ref),
@@ -1189,6 +1200,12 @@ begin
     where t.certificate_full_name is not null
       and (p_trek_id is null or t.trek_id = p_trek_id)
   ), '[]'::jsonb);
+
+  insert into public.audit_log (actor, action, entity, entity_id, meta)
+  values (v_uid, 'review_certificate_export', 'testimonials', coalesce(p_trek_id, 'all'),
+          jsonb_build_object('row_count', jsonb_array_length(v_rows)));
+
+  return v_rows;
 end;
 $$;
 

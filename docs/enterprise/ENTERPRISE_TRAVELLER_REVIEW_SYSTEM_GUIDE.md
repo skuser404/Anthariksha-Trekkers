@@ -12,9 +12,9 @@ The upgrade extends the existing review stack (`testimonials`, `bookings`, `trek
 
 | Layer | File Path | Role |
 |---|---|---|
-| Database Migration | `ANTHARIKSHA_STAGING_SQL/96_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_MIGRATION.sql` | Additive schema, RPCs, RLS, cooldown, QR tokens, storage bucket, Realtime |
-| Rollback SQL | `ANTHARIKSHA_STAGING_SQL/96R_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_ROLLBACK.sql` | Reverts step 96 additions without dropping prior review data |
-| Verification SQL | `ANTHARIKSHA_STAGING_SQL/97_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_VERIFICATION.sql` | Non-destructive schema, grant, RLS, RPC, and Realtime checks |
+| Database Migration | `ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/96_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_MIGRATION.sql` | Additive schema, RPCs, RLS, cooldown, QR tokens, storage bucket, Realtime |
+| Rollback SQL | `ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/ROLLBACKS/96R_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_ROLLBACK.sql` | Reverts step 96 additions without dropping prior review data |
+| Verification SQL | `ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/97_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_VERIFICATION.sql` | Non-destructive schema, grant, RLS, RPC, and Realtime checks |
 | Pure Validation & Export | `src/lib/reviewCompliance.js` | Input sanitization, N/A-safe category averaging, CSV formula-safe Excel export |
 | QR Code Matrix Encoder | `src/lib/qrCode.js` | ISO/IEC 18004 Byte-mode QR Versions 1–8 ECC Level M + self-verification |
 | ID Card PNG / Vector PDF | `src/lib/idCardExport.js` | Verified PNG/PDF CR80 ID-card back artwork (Dark Navy `#091529` + Gold `#D4A843`) |
@@ -32,9 +32,9 @@ The upgrade extends the existing review stack (`testimonials`, `bookings`, `trek
 
 ### Execution Order (Owner Manual Review Required)
 1. Take a database snapshot before executing any migration.
-2. Execute `ANTHARIKSHA_STAGING_SQL/96_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_MIGRATION.sql` in Staging Supabase SQL Editor.
-3. Execute `ANTHARIKSHA_STAGING_SQL/97_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_VERIFICATION.sql` and confirm all `OK` assertions pass.
-4. Keep `ANTHARIKSHA_STAGING_SQL/96R_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_ROLLBACK.sql` ready if rollback is needed (note: rollback preserves base `testimonials` rows while dropping new helper tables/columns).
+2. Execute `ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/96_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_MIGRATION.sql` in Staging Supabase SQL Editor.
+3. Execute `ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/97_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_VERIFICATION.sql` and confirm all `OK` assertions pass.
+4. Keep `ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/ROLLBACKS/96R_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_ROLLBACK.sql` ready if rollback is needed (note: rollback preserves base `testimonials` rows while dropping new helper tables/columns).
 
 ### Schema Additions (`96_ENTERPRISE_TRAVELLER_REVIEW_SYSTEM_MIGRATION.sql`)
 - **`public.trek_leaders`**: Preloads `Manoj`, `Harsh`, `Hari Krishna`, `Sunil`, and `Devaraju`; centrally manageable via `admin_upsert_trek_leader(...)`.

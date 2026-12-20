@@ -93,7 +93,7 @@ await test('Vercel: SPA fallback for routes, but missing /assets files are real 
   const toRe = (src) => new RegExp('^' + src
     .replace(/:[A-Za-z_]+\(([^)]*)\)/g, '($1)')
     .replace(/:[A-Za-z_]+/g, '([^/]+)') + '$');
-  const rewritten = (p) => v.rewrites.some((r) => r.destination === '/index.html' && toRe(r.source).test(p));
+  const rewritten = (p) => v.rewrites.some((r) => r.destination === '/app-shell' && toRe(r.source).test(p));
   for (const p of ['/about', '/contact', '/experiences/kudremukh', '/destinations/ka-chikkamagaluru', '/kerala/itineraries', '/control-room', '/control-room/bookings']) {
     assert.ok(rewritten(p), `route ${p} falls back to the app`);
   }

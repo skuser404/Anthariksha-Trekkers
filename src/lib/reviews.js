@@ -11,9 +11,11 @@ import { platformClient } from '../services/platform/platformClient.js';
 import { NOT_PUBLIC_REASONS, describeModerationResult } from './reviewModeration.js';
 import {
   DEFAULT_TREK_LEADERS,
+  normalizeCertificateName,
   normalizeStarOrNull,
   sanitizeReviewText,
-  validateDetailedReviewPayload
+  validateDetailedReviewPayload,
+  validateOpenReviewPayload
 } from './reviewCompliance.js';
 import { validateImageFile, safePathSegment } from './imageValidation.js';
 
@@ -24,10 +26,12 @@ export const REVIEW_MIN_CHARS = 10;
 export const REVIEW_MAX_CHARS = 1200;
 
 export const MODERATION_LABELS = {
-  pending: { label: 'Awaiting moderation', tone: 'warning' },
+  pending: { label: 'Pending', tone: 'warning' },
   approved: { label: 'Approved', tone: 'success' },
   rejected: { label: 'Rejected', tone: 'error' },
-  changes_requested: { label: 'Changes requested', tone: 'sky' }
+  needs_clarification: { label: 'Needs clarification', tone: 'sky' },
+  changes_requested: { label: 'Needs clarification', tone: 'sky' },
+  archived: { label: 'Archived', tone: 'neutral' }
 };
 
 /** Client-side mirror of the server checks, for instant feedback only. */
@@ -239,11 +243,97 @@ export const MODERATION_DECISIONS = {
   approve_with_offline_permission: { label: 'Approve & record written permission', needsReason: true },
   publish: { label: 'Publish', needsReason: false },
   unpublish: { label: 'Unpublish', needsReason: false },
+  needs_clarification: { label: 'Needs clarification', needsReason: true },
   request_changes: { label: 'Request changes', needsReason: true },
+  archive: { label: 'Archive', needsReason: false },
   reject: { label: 'Reject', needsReason: true },
   revoke_permission: { label: 'Revoke publication permission', needsReason: true },
   record_offline_permission: { label: 'Record written permission', needsReason: true }
 };
+
+export async function fetchReviewSubmissionPolicy() {
+  if (!platformClient.isConfigured()) {
+    return { require_customer_login_for_reviews: false, server_configured: false };
+  }
+  try {
+    const res = await rpc('get_review_submission_policy', {}, 'Could not load review policy.');
+    return {
+      require_customer_login_for_reviews: Boolean(res?.require_customer_login_for_reviews),
+      updated_at: res?.updated_at || null,
+      server_configured: true
+    };
+  } catch {
+    return { require_customer_login_for_reviews: false, server_configured: false };
+  }
+}
+
+export async function adminSetReviewLoginRequirement(required, reason) {
+  const res = await rpc('admin_set_review_login_requirement', {
+    p_required: Boolean(required),
+    p_reason: String(reason || '').trim() || 'Admin updated review login requirement'
+  }, 'Could not update review login policy (Step 98 SQL required).');
+  if (!res?.ok) throw new Error('The server did not confirm the policy change.');
+  return res;
+}
+
+export async function adminVerifyReviewStatus({ reviewId, identityVerified, participationVerified, internalNotes = '' }) {
+  const res = await rpc('admin_verify_review_status', {
+    p_review_id: reviewId,
+    p_identity_verified: identityVerified,
+    p_participation_verified: participationVerified,
+    p_internal_notes: sanitizeReviewText(internalNotes, 500) || null
+  }, 'Could not update verification status.');
+  if (!res?.ok) throw new Error('The server did not confirm the verification update.');
+  return res;
+}
+
+export async function adminUpdateReviewCertificateDetails({ reviewId, certificateName, approvalStatus, reason }) {
+  const res = await rpc('admin_update_review_certificate_details', {
+    p_review_id: reviewId,
+    p_certificate_name: normalizeCertificateName(certificateName) || null,
+    p_approval_status: approvalStatus || 'pending',
+    p_reason: sanitizeReviewText(reason, 300) || null
+  }, 'Could not update certificate details.');
+  if (!res?.ok) throw new Error('The server did not confirm certificate update.');
+  return res;
+}
+
+export async function submitOpenReview(payload) {
+  const problem = validateOpenReviewPayload(payload);
+  if (problem) throw new Error(problem);
+  const idempotencyKey = payload.idempotency_key || (
+    typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `rev-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  );
+  const cleanPayload = {
+    ...payload,
+    idempotency_key: idempotencyKey,
+    customer_name: sanitizeReviewText(payload.customer_name, 120),
+    email: String(payload.email ?? '').trim().toLowerCase(),
+    trek_id: payload.trek_id || null,
+    trek_name: sanitizeReviewText(payload.trek_name, 160),
+    rating: Number(payload.rating),
+    trek_experience_rating: normalizeStarOrNull(payload.trek_experience_rating),
+    trek_leader_rating: normalizeStarOrNull(payload.trek_leader_rating),
+    transportation_rating: normalizeStarOrNull(payload.transportation_rating),
+    coordination_rating: normalizeStarOrNull(payload.coordination_rating),
+    safety_rating: normalizeStarOrNull(payload.safety_rating),
+    enjoyed_most: sanitizeReviewText(payload.enjoyed_most, 600),
+    could_improve: sanitizeReviewText(payload.could_improve, 600),
+    body: sanitizeReviewText(payload.body, REVIEW_MAX_CHARS),
+    overall_review: sanitizeReviewText(payload.body, REVIEW_MAX_CHARS),
+    certificate_full_name: normalizeCertificateName(payload.certificate_full_name) || null,
+    certificate_email: String(payload.certificate_email ?? payload.email ?? '').trim().toLowerCase() || null,
+    permission_granted: Boolean(payload.permission_granted),
+    public_name_consent: Boolean(payload.public_name_consent),
+    marketing_consent: Boolean(payload.marketing_consent),
+    website_url: String(payload.website_url || '')
+  };
+  const res = await rpc('submit_open_trek_review', { p_payload: cleanPayload }, 'Your review could not be submitted.');
+  if (!res?.ok || !res?.review_id) throw new Error('The server did not confirm your review.');
+  return res;
+}
 
 export async function moderateReview(reviewId, decision, reason) {
   const res = await rpc('moderate_trek_review', {

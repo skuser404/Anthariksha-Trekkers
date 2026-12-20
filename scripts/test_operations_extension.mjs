@@ -160,7 +160,7 @@ await test('A2/I1: Spreadsheet parser handles CSV + genuine binary XLSX, blocks 
   assert.equal(xlsxRows[0].booking_id, 'AT-BK-900');
 
   // Malformed workbook & unsupported extension rejection
-  await assert.rejects(() => parseSpreadsheetBuffer(Buffer.from('bad', 'utf8'), 'macro.xlsm'), /Only \.xlsx and \.csv/);
+  await assert.rejects(() => parseSpreadsheetBuffer(Buffer.from('bad', 'utf8'), 'macro.xlsm'), /Only \.xlsx, \.xls, and \.csv spreadsheets are permitted/);
   await assert.rejects(() => parseSpreadsheetBuffer(Buffer.from('NOTZIP', 'utf8'), 'bad.xlsx'), /Invalid \.xlsx binary/);
 
   // Formula-injection neutralizer

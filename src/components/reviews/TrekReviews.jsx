@@ -103,7 +103,7 @@ export default function TrekReviews({ trekId, trekName }) {
             <MessageSquareText size={16} className="text-mountain-600" aria-hidden />
             No published reviews for {trekName || 'this trek'} yet.
           </span>
-          <Link to="/my-bookings" className="text-sm font-semibold text-sky-700 hover:underline">Completed this trek? Write a review</Link>
+          <Link to={`/review?trek=${encodeURIComponent(trekId || '')}`} className="text-sm font-semibold text-sky-700 hover:underline">Write a review</Link>
         </div>
       ) : (
         <>
@@ -163,7 +163,7 @@ export default function TrekReviews({ trekId, trekName }) {
                 {loadingMore ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null} Show more reviews
               </button>
             ) : <span />}
-            <Link to="/my-bookings" className="text-sm font-semibold text-sky-700 hover:underline">Completed this trek? Write a review</Link>
+            <Link to={`/review?trek=${encodeURIComponent(trekId || '')}`} className="text-sm font-semibold text-sky-700 hover:underline">Write a review</Link>
           </div>
         </>
       )}

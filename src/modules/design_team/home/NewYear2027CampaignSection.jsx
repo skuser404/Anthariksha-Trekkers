@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { experienceModalLinkState } from '../../../app/experienceNav.js';
 import {
   ArrowRight,
   Bus,
@@ -7,7 +8,6 @@ import {
   Compass,
   Flame,
   MapPin,
-  Sparkles,
   Tag,
   Users
 } from 'lucide-react';
@@ -24,6 +24,8 @@ function formatRs(inr) {
 }
 
 export default function NewYear2027CampaignSection({ experiences = [], compact = false }) {
+  const location = useLocation();
+  const modalState = experienceModalLinkState(location);
   const live = useLiveCampaign(NEW_YEAR_2027_CAMPAIGN.slug);
   const [selectedVariantByTrek, setSelectedVariantByTrek] = useState({
     'kudremukh-new-year-2027': 'with_transport',
@@ -337,7 +339,7 @@ export default function NewYear2027CampaignSection({ experiences = [], compact =
                         onClick={() => handleBookCard(card)}
                         className="btn btn-primary h-10 px-4 flex-1 text-[13px] font-bold inline-flex items-center justify-center gap-1.5"
                       >
-                        <Sparkles size={14} aria-hidden />
+                        <ArrowRight size={14} aria-hidden />
                         <span>Book {activeVariant.label}</span>
                       </button>
                     ) : (
@@ -347,6 +349,7 @@ export default function NewYear2027CampaignSection({ experiences = [], compact =
                     )}
                     <Link
                       to={card.route}
+                      state={card.route?.startsWith('/experiences/') ? modalState : undefined}
                       className="btn btn-secondary h-10 px-4 text-[13px] inline-flex items-center gap-1.5"
                     >
                       <span>Itinerary</span>

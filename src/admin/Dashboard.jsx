@@ -6,7 +6,7 @@ import {
   Layers, Sparkles, Mail, ShieldCheck, LayoutDashboard, Palette,
   GitPullRequest, Cloud, Database, HardDrive, Users, Ticket,
   TrendingUp, Lock, KeyRound, Search, Menu, X, Globe, Star, UsersRound, Compass,
-  MapPin, Flag, BedDouble, PackagePlus, ListChecks, BarChart3, MessageCircle
+  MapPin, Flag, BedDouble, PackagePlus, ListChecks, BarChart3, MessageCircle, Award
 } from 'lucide-react';
 import { supabase } from '../lib/supabase.js';
 import { ToastHost } from './editors/_shared.jsx';
@@ -53,6 +53,7 @@ import TripStatusView from './modules/TripStatusView.jsx';
 import CatalogueImportView from './modules/CatalogueImportView.jsx';
 import WhatsAppCommunicationView from './modules/WhatsAppCommunicationView.jsx';
 import OperationsReportsView from './modules/OperationsReportsView.jsx';
+import CertificateManagementView from './modules/CertificateManagementView.jsx';
 
 let adminStatsSeq = 0;
 
@@ -65,17 +66,35 @@ const NAV_GROUPS = [
     ]
   },
   {
-    group: 'Public Website & Design',
+    group: 'Operations, Trek Leads & Comms',
     items: [
-      { id: 'page_builder',  cap: 'page_builder', icon: Layers,          title: 'Visual Page Builder',    desc: 'Select page sections, reorder layouts & preview.',    accent: 'from-sky-400/30 to-sky-400/5' },
-      { id: 'website_cms',   cap: 'cms',          icon: Globe,           title: 'Website CMS & Settings', desc: 'Site settings, destinations, reviews, FAQs & offers.',accent: 'from-emerald-400/30 to-emerald-400/5' },
-      { id: 'tamil_nadu',    cap: 'cms',          icon: Globe,           title: 'State Tourism (TN, KL, MH & AP)',desc: 'TN, KL, MH & Andhra Pradesh hubs & itineraries.',   accent: 'from-emerald-400/30 to-emerald-400/5' },
-      { id: 'themes',        cap: 'themes',       icon: Palette,         title: 'Theme Studio',           desc: 'Festival & seasonal themes with CSS sanitization.',   accent: 'from-fuchsia-400/30 to-fuchsia-400/5' },
-      { id: 'media_library', cap: 'media',        icon: ImageIcon,       title: 'Media Library',          desc: 'Cloud storage uploads, validation & bucket URLs.',    accent: 'from-amber-400/30 to-amber-400/5' },
+      { id: 'ticketing',     cap: 'bookings',     icon: Ticket,          title: 'Ticket & Booking Management', desc: 'Enquiries, manual tickets, payments, PDFs, completions & refunds.', accent: 'from-ember/30 to-ember/5' },
+      { id: 'bookings',      cap: 'bookings',     icon: ClipboardList,   title: 'Bookings & Enquiries',        desc: 'Track customer bookings & statuses.',                 accent: 'from-violet-400/30 to-violet-400/5' },
+      { id: 'planning',      cap: 'planning',     icon: Sparkles,        title: 'Planning Requests',           desc: 'Custom trip requests from search & planners.',        accent: 'from-ember/30 to-ember/5' },
+      { id: 'trek_leads',    cap: 'bookings',     icon: UsersRound,      title: 'Trek Leads, Pickups & Buses', desc: 'Multi-lead access, pickup points, sheets, plans & reports.', accent: 'from-sky-400/30 to-sky-400/5' },
+      { id: 'whatsapp_comms',cap: 'bookings',     icon: MessageCircle,   title: 'WhatsApp & Comms Hub',        desc: 'Central WhatsApp config, 32 safe templates & channel log.', accent: 'from-emerald-400/30 to-emerald-400/5' },
+      { id: 'group_updates', cap: 'bookings',     icon: Mail,            title: 'Group Updates & Comms',       desc: 'Excel/CSV import, templates, multi-lead mail & retries.', accent: 'from-emerald-400/30 to-emerald-400/5' },
+      { id: 'messages',      cap: 'messages',     icon: Mail,            title: 'Contact Messages',            desc: 'Website contact inbox & newsletter signups.',         accent: 'from-cyan-400/30 to-cyan-400/5' }
+    ]
+  },
+  {
+    group: 'Reviews, Certificates & Media',
+    items: [
       { id: 'reviews',       cap: 'reviews',      icon: Star,            title: 'Reviews & Ratings',      desc: 'Moderate booking-verified reviews & consent.',       accent: 'from-amber-400/30 to-amber-400/5' },
+      { id: 'certificates',  cap: 'reviews',      icon: Award,           title: 'Certificate Automation', desc: 'Approve batches, verify spelling & export Colab.',   accent: 'from-emerald-400/30 to-emerald-400/5' },
       { id: 'group_pictures',cap: 'group_pictures',icon: UsersRound,     title: 'Group Pictures',         desc: 'Private trek group photos with consent workflow.',   accent: 'from-sky-400/30 to-sky-400/5' },
       { id: 'gallery',       cap: 'cms',          icon: Camera,          title: 'Gallery Manager',        desc: 'Reorder, add, or hide gallery frames & videos.',      accent: 'from-rose-400/30 to-rose-400/5' },
-      { id: 'announcements', cap: 'cms',          icon: Megaphone,       title: 'Announcements',          desc: 'Banner messages + monsoon notices + campaigns.',      accent: 'from-rose-400/30 to-rose-400/5' }
+      { id: 'media_library', cap: 'media',        icon: ImageIcon,       title: 'Media Library',          desc: 'Cloud storage uploads, validation & bucket URLs.',    accent: 'from-amber-400/30 to-amber-400/5' }
+    ]
+  },
+  {
+    group: 'Customers, Finance & Coupons',
+    items: [
+      { id: 'customers',     cap: 'customers',    icon: Users,           title: 'Customers',                desc: 'Registered accounts & profile statuses.',             accent: 'from-sky-400/30 to-sky-400/5' },
+      { id: 'collections',   cap: 'finance',      icon: TrendingUp,      title: 'Collection Monitoring',    desc: 'Verify Cash/UPI lead collections, reconciliation & exports.', accent: 'from-amber-400/30 to-amber-400/5' },
+      { id: 'ops_reports',   cap: 'finance',      icon: BarChart3,       title: 'Operations Reports & CSV', desc: 'Revenue, outstanding, departures, coupons, refunds & CSV export.', accent: 'from-sky-400/30 to-sky-400/5' },
+      { id: 'finance',       cap: 'finance',      icon: TrendingUp,      title: 'Finance & Audit',          desc: 'Revenue snapshots & coupon redemptions (read-only).', accent: 'from-amber-400/30 to-amber-400/5' },
+      { id: 'coupons',       cap: 'coupons',      icon: Ticket,          title: 'Coupons',                  desc: 'Server-validated coupon rules & limits.',             accent: 'from-emerald-400/30 to-emerald-400/5' }
     ]
   },
   {
@@ -92,25 +111,18 @@ const NAV_GROUPS = [
       { id: 'homestays',     cap: 'homestays',    icon: BedDouble,       title: 'Homestays',              desc: 'Homestay listings, prices, photos & availability.',   accent: 'from-moss/30 to-moss/5' },
       { id: 'images',        cap: 'media',        icon: ImageIcon,       title: 'Trek Image Manager',     desc: 'Swap card / hero photos via Drive or URLs.',          accent: 'from-amber-400/30 to-amber-400/5' },
       { id: 'categories',    cap: 'cms',          icon: Layers,          title: 'Search Categories',      desc: 'Tabs in the homepage search widget.',                 accent: 'from-teal-400/30 to-teal-400/5' },
-      { id: 'guidelines',    cap: 'cms',          icon: ShieldAlert,     title: 'Trek Guidelines',        desc: "General + per-trek Do's & Don'ts, lunchbox rule.",    accent: 'from-emerald-400/30 to-emerald-400/5' },
-      { id: 'social',        cap: 'settings',     icon: Share2,          title: 'Social Media Links',     desc: 'Instagram · WhatsApp · phone · Google Business.',     accent: 'from-sky-400/30 to-sky-400/5' }
+      { id: 'guidelines',    cap: 'cms',          icon: ShieldAlert,     title: 'Trek Guidelines',        desc: "General + per-trek Do's & Don'ts, lunchbox rule.",    accent: 'from-emerald-400/30 to-emerald-400/5' }
     ]
   },
   {
-    group: 'Business & Finance',
+    group: 'Website Design & Content',
     items: [
-      { id: 'ticketing',     cap: 'bookings',     icon: Ticket,          title: 'Ticket & Booking Management', desc: 'Enquiries, manual tickets, payments, PDFs, completions & refunds.', accent: 'from-ember/30 to-ember/5' },
-      { id: 'whatsapp_comms',cap: 'bookings',     icon: MessageCircle,   title: 'WhatsApp & Comms Hub',        desc: 'Central WhatsApp config, 32 safe templates & channel log.', accent: 'from-emerald-400/30 to-emerald-400/5' },
-      { id: 'group_updates', cap: 'bookings',     icon: Mail,            title: 'Group Updates & Comms',       desc: 'Excel/CSV import, 12 templates, WhatsApp group invites & batch mail.', accent: 'from-emerald-400/30 to-emerald-400/5' },
-      { id: 'trek_leads',    cap: 'bookings',     icon: UsersRound,      title: 'Trek Leads, Pickups & Buses', desc: 'Multi-lead access, pickup points, bus capacity & passenger rosters.', accent: 'from-sky-400/30 to-sky-400/5' },
-      { id: 'collections',   cap: 'finance',      icon: TrendingUp,      title: 'Collection Monitoring',       desc: 'Verify Cash/UPI lead collections, reconciliation & exports.', accent: 'from-amber-400/30 to-amber-400/5' },
-      { id: 'ops_reports',   cap: 'finance',      icon: BarChart3,       title: 'Operations Reports & CSV',    desc: 'Revenue, outstanding, departures, coupons, refunds & CSV export.', accent: 'from-sky-400/30 to-sky-400/5' },
-      { id: 'bookings',      cap: 'bookings',     icon: ClipboardList,   title: 'Bookings & Enquiries',   desc: 'Track customer bookings & statuses.',                 accent: 'from-violet-400/30 to-violet-400/5' },
-      { id: 'planning',      cap: 'planning',     icon: Sparkles,        title: 'Planning Requests',      desc: 'Custom trip requests from search & planners.',        accent: 'from-ember/30 to-ember/5' },
-      { id: 'customers',     cap: 'customers',    icon: Users,           title: 'Customers',              desc: 'Registered accounts & profile statuses.',             accent: 'from-sky-400/30 to-sky-400/5' },
-      { id: 'coupons',       cap: 'coupons',      icon: Ticket,          title: 'Coupons',                desc: 'Server-validated coupon rules & limits.',             accent: 'from-emerald-400/30 to-emerald-400/5' },
-      { id: 'finance',       cap: 'finance',      icon: TrendingUp,      title: 'Finance & Audit',        desc: 'Revenue snapshots & coupon redemptions (read-only).', accent: 'from-amber-400/30 to-amber-400/5' },
-      { id: 'messages',      cap: 'messages',     icon: Mail,            title: 'Contact Messages',       desc: 'Website contact inbox & newsletter signups.',         accent: 'from-cyan-400/30 to-cyan-400/5' }
+      { id: 'page_builder',  cap: 'page_builder', icon: Layers,          title: 'Visual Page Builder',    desc: 'Select page sections, reorder layouts & preview.',    accent: 'from-sky-400/30 to-sky-400/5' },
+      { id: 'website_cms',   cap: 'cms',          icon: Globe,           title: 'Website CMS & Settings', desc: 'Site settings, destinations, reviews, FAQs & offers.',accent: 'from-emerald-400/30 to-emerald-400/5' },
+      { id: 'tamil_nadu',    cap: 'cms',          icon: Globe,           title: 'State Tourism (TN, KL, MH & AP)',desc: 'TN, KL, MH & Andhra Pradesh hubs & itineraries.',   accent: 'from-emerald-400/30 to-emerald-400/5' },
+      { id: 'themes',        cap: 'themes',       icon: Palette,         title: 'Theme Studio',           desc: 'Festival & seasonal themes with CSS sanitization.',   accent: 'from-fuchsia-400/30 to-fuchsia-400/5' },
+      { id: 'announcements', cap: 'cms',          icon: Megaphone,       title: 'Announcements',          desc: 'Banner messages + monsoon notices + campaigns.',      accent: 'from-rose-400/30 to-rose-400/5' },
+      { id: 'social',        cap: 'settings',     icon: Share2,          title: 'Social Media Links',     desc: 'Instagram · WhatsApp · phone · Google Business.',     accent: 'from-sky-400/30 to-sky-400/5' }
     ]
   },
   {
@@ -124,7 +136,7 @@ const NAV_GROUPS = [
     ]
   },
   {
-    group: 'Infrastructure, SMTP & Backups',
+    group: 'Infrastructure, Email & Backups',
     items: [
       { id: 'email',         cap: 'email',        icon: Mail,            title: 'Email & SMTP',           desc: 'Secret-masked SMTP, templates & Edge test.',          accent: 'from-sky-400/30 to-sky-400/5' },
       { id: 'email_config',  cap: 'email',        icon: ShieldCheck,     title: 'Email Configuration',    desc: 'Owner-only verified sender identities & OAuth guidance.', accent: 'from-emerald-400/30 to-emerald-400/5' },
@@ -153,6 +165,7 @@ const VIEWS = {
   terms:         TermsEditor,
   gallery:       GalleryManager,
   reviews:       ReviewModerationView,
+  certificates:  CertificateManagementView,
   group_pictures: GroupPicturesManager,
   guidelines:    TrekGuidelinesEditor,
   bookings:      BookingsView,

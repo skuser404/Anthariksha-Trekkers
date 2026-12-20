@@ -23,7 +23,13 @@ export function describeModerationResult(res, decisionLabel = 'Done') {
   const where = res?.trek_name ? ` on ${res.trek_name}` : res?.trek_id ? ` on ${res.trek_id}` : '';
   const prefix = res?.unchanged ? `${decisionLabel}: already in effect` : `${decisionLabel}: done`;
   if (isPublic) return { kind: 'success', message: `${prefix} · public${where}` };
-  if (res?.moderation_status === 'rejected' || res?.decision === 'unpublish' || res?.decision === 'revoke_permission') {
+  if (
+    res?.moderation_status === 'rejected' ||
+    res?.moderation_status === 'archived' ||
+    res?.moderation_status === 'needs_clarification' ||
+    res?.decision === 'unpublish' ||
+    res?.decision === 'revoke_permission'
+  ) {
     return { kind: 'success', message: `${prefix} · not public` };
   }
   const reasons = Array.isArray(res?.not_public_reasons) ? res.not_public_reasons : [];

@@ -1,4 +1,5 @@
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { useModalAwareSearchParams } from '../../../app/experienceNav.js';
 import DestinationDiscoveryPage from './DestinationDiscoveryPage.jsx';
 import DestinationDetailPage from './DestinationDetailPage.jsx';
 import DestinationExplorerPage from './DestinationExplorerPage.jsx';
@@ -17,7 +18,7 @@ const DIRECTORY_PARAMS = ['q', 'category', 'country', 'region', 'district', 'cit
  */
 export default function DestinationsRoutePage() {
   const { placeId } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams] = useModalAwareSearchParams();
   const activePlace = placeId || searchParams.get('place') || '';
 
   if (activePlace) {

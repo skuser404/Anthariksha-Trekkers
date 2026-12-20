@@ -1,6 +1,6 @@
 # Anthariksha Trekkers — Manual Staging SQL Execution Guide
 
-**Package Location:** `ANTHARIKSHA_STAGING_SQL/` (all files sit directly inside this single folder — no subfolders)  
+**Package Location:** `ANTHARIKSHA_STAGING_SQL/` (executed/historical files in root; genuinely pending forward migrations & verifications organized in `ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/`; rollbacks in `ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/ROLLBACKS/`; see `docs/implementation/FINAL_PENDING_WORK/04_SQL_EXECUTION_ORDER.md`)
 **Target Environment:** **STAGING ONLY** — `Anthariksha Trekkers Staging` (`uygidabjpzbcmmgwnrku`)  
 **Strictly Prohibited:** `nyeuhreixmpajemmhhwb` (**Production** — NEVER paste or run any file from this folder there)
 

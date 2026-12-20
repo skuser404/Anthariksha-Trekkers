@@ -363,7 +363,8 @@ await test('wiring: plugin in vite.config.js, SeoManager mounted, portals marked
   assert.ok(rules.every((r) => !/sitemap|robots/.test(JSON.stringify(r))), 'no rule rewrites sitemap.xml or robots.txt');
   // Only real routes are rewritten to the app; anything else falls through to 404.html (HTTP 404).
   const rewrites = vercel.rewrites.map((r) => ({ ...r, re: vercelSourceToRegExp(r.source) }));
-  assert.ok(rewrites.every((r) => r.destination === '/index.html'));
+  // /index.html is not served while cleanUrls is on (it redirects to "/"): live rewrites to it answered 404.
+  assert.ok(rewrites.every((r) => r.destination === '/app-shell'));
   const routed = (u) => rewrites.some((r) => r.re.test(u));
   for (const p of routePaths) {
     if (p === '*') continue;
@@ -381,7 +382,7 @@ await test('wiring: plugin in vite.config.js, SeoManager mounted, portals marked
   }
   const hostRedirect = vercel.redirects.find((r) => r.has?.some((h) => h.type === 'host' && h.value === 'anthariksha-trekkers.vercel.app'));
   assert.ok(hostRedirect && hostRedirect.permanent === true && hostRedirect.destination.startsWith(`${SITE_ORIGIN}/`), 'vercel.app host redirects to the production domain');
-  assert.match(read('scripts/sitemapPlugin.mjs'), /copyFileSync\(indexHtml, resolve\(config\.root, config\.build\.outDir, '404\.html'\)\)/, 'build writes 404.html');
+  assert.match(read('scripts/sitemapPlugin.mjs'), /await writeUtilityShells\(\{ outDir \}\);[\s\S]*await prerenderSitemapRoutes/, 'build writes 404.html and app-shell.html before the homepage text');
   const plugin = read('scripts/sitemapPlugin.mjs') + read('scripts/sitemap.mjs');
   assert.ok(!/console\.(log|warn|error)\([^)]*(anonKey|supabaseUrl|VITE_SUPABASE|env\.)/.test(plugin), 'never logs settings');
 });
@@ -416,7 +417,12 @@ if (process.env.SEO_CHECK_DIST === '1') {
     assert.equal(new Set(locs).size, locs.length);
     for (const loc of locs) assert.equal(routeSeo(loc.slice(SITE_ORIGIN.length)).canonical, loc);
     assert.equal(read('dist/robots.txt'), read('public/robots.txt'));
-    assert.equal(read('dist/404.html'), read('dist/index.html'), 'dist/404.html is the app shell');
+    for (const f of ['dist/404.html', 'dist/app-shell.html']) {
+      const html = read(f);
+      assert.match(html, /<meta name="robots" content="noindex/, `${f} is noindex`);
+      assert.ok(html.includes('<div id="root"></div>') && /<script type="module"/.test(html), `${f} starts the app`);
+      assert.ok(!/rel="canonical"|data-prerender/.test(html), `${f} carries no page content or canonical`);
+    }
     console.log(`  dist/sitemap.xml: ${locs.length} URLs`);
   });
 
@@ -439,9 +445,7 @@ if (process.env.SEO_CHECK_DIST === '1') {
       assert.ok(title.length >= 12 && desc.length >= 50, `thin meta tags in ${fileRel}`);
       seenTitles.add(title);
       seenDescs.add(desc);
-      if (p !== '/') {
-        assert.ok(html.includes(`<link rel="canonical" href="${loc}" />`), `missing canonical in ${fileRel}`);
-      }
+      assert.equal(html.split(`<link rel="canonical" href="${loc}" />`).length, 2, `one canonical in ${fileRel}`);
       checked += 1;
     }
     assert.equal(seenTitles.size, checked, 'every sitemap route must have a unique <title>');

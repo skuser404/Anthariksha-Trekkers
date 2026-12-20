@@ -453,14 +453,18 @@ await test('use_recovery_code: inactive / invited admins and rate-limited caller
   assert.equal(r.status, 429);
 });
 
-await test('CORS allowlist: disallowed origin gets 403; allowed origin echoed; unset keeps legacy behaviour', async () => {
+await test('CORS allowlist: disallowed origin and unset ALLOWED_ORIGINS fail closed (403, no wildcard); allowed origin echoed', async () => {
   const env = { ALLOWED_ORIGINS: 'https://staging.example, https://admin.staging.example/' };
   let r = await run(iamMock(), { action: 'use_recovery_code', code: 'X' }, { origin: 'https://evil.example' }, env);
   assert.equal(r.status, 403);
   const h = corsHeadersFor('https://admin.staging.example', env.ALLOWED_ORIGINS);
   assert.equal(h['Access-Control-Allow-Origin'], 'https://admin.staging.example');
-  assert.equal(corsHeadersFor('https://evil.example', env.ALLOWED_ORIGINS)['Access-Control-Allow-Origin'], 'https://staging.example');
-  assert.equal(corsHeadersFor('https://any.example', '')['Access-Control-Allow-Origin'], '*');
+  assert.equal(h.Vary, 'Origin');
+  assert.equal(corsHeadersFor('https://evil.example', env.ALLOWED_ORIGINS)['Access-Control-Allow-Origin'], undefined);
+  assert.equal(corsHeadersFor('https://any.example', '')['Access-Control-Allow-Origin'], undefined);
+  assert.equal(corsHeadersFor('https://any.example', '*')['Access-Control-Allow-Origin'], undefined);
+  let unsetRes = await run(iamMock(), { action: 'use_recovery_code', code: 'X' }, { origin: 'https://any.example' }, { ALLOWED_ORIGINS: '' });
+  assert.equal(unsetRes.status, 403);
 });
 
 await test('rpcFailure hides internal errors; setupRedirectUrl rejects unsafe URLs', () => {

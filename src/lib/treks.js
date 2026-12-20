@@ -12,6 +12,14 @@ export const formatINR = (n) => {
 
 let channelSeq = 0;
 
+const DB_EXTRA_DEFAULT_IMAGES = {
+  dudhsagar: '/images/treks/dudhsagar.jpg',
+  meghalaya: '/images/destinations/meghalaya.jpg',
+  'himalayan-basecamp': '/images/treks/har-ki-dun.jpg',
+  'merthi-gudda': '/images/web/green-ridge-1600.webp',
+  manali: '/images/treks/manali.jpg'
+};
+
 /** True when a database trip row hides the built-in copy of the trip (switched off or not published). */
 export function isTrekRowHidden(row) {
   return row.is_active === false || Boolean(row.publication_status && row.publication_status !== 'published');
@@ -34,7 +42,7 @@ export function trekOverrideFromRow(row) {
     tag: row.tag,
     badge: row.badge,
     rating: row.rating,
-    image: row.image || '/images/web/ridge-peak-1600.webp',
+    image: row.image || DB_EXTRA_DEFAULT_IMAGES[row.id] || null,
     gallery: Array.isArray(row.gallery) ? row.gallery.filter(Boolean) : null,
     highlights: Array.isArray(row.highlights) && row.highlights.length ? row.highlights : [],
     itinerary: Array.isArray(row.itinerary) && row.itinerary.length ? row.itinerary : [],
@@ -92,7 +100,12 @@ export function mergeTrekWithOverride(t, o) {
       next[k] = o[k];
     }
   }
-  return next;
+  return {
+    ...next,
+    highlights: Array.isArray(next.highlights) ? next.highlights : [],
+    itinerary: Array.isArray(next.itinerary) ? next.itinerary : [],
+    gallery: Array.isArray(next.gallery) ? next.gallery.filter(Boolean) : next.gallery || null,
+  };
 }
 
 /**
@@ -116,7 +129,11 @@ export function useLiveTreks(defaults) {
 
     async function fetchAll() {
       try {
-        const { data, error: queryErr } = await platformClient.repository.list('treks', { limit: 200 });
+        const { data, error: queryErr } = await platformClient.repository.list('treks', {
+          orderBy: 'display_order',
+          ascending: true,
+          limit: 1000
+        });
         if (cancelled) return;
         if (queryErr) {
           setError(queryErr);
@@ -195,18 +212,28 @@ export function useLiveTreks(defaults) {
     .map((s) => {
       if (extraIds.has(s.id)) {
         const dbExtra = extraRows.find((r) => r.id === s.id);
-        return mergeWithOverride({ ...s, ...(dbExtra || {}) });
+        return mergeTrekWithOverride(s, dbExtra);
       }
       return mergeWithOverride(s);
     });
 
-  const nonSeasonalExtras = extraRows.filter((r) => !SEASONAL_EXPERIENCES.some((s) => s.id === r.id));
+  const nonSeasonalExtras = extraRows
+    .filter((r) => !SEASONAL_EXPERIENCES.some((s) => s.id === r.id))
+    .map((r) => (r.image ? r : { ...r, image: '/images/web/ridge-peak-1600.webp' }));
 
-  const treks = [
+  const combined = [
     ...mergedDefaults,
     ...mergedSeasonal,
     ...nonSeasonalExtras.sort((a, b) => (a.displayOrder ?? 500) - (b.displayOrder ?? 500))
   ];
+  const seenKeys = new Set();
+  const treks = [];
+  for (const item of combined) {
+    const key = String(item?.slug || item?.id || '').toLowerCase();
+    if (!key || seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    treks.push(item);
+  }
 
   return { treks, isLive: platformClient.isConfigured() && (Object.keys(overrideMap).length > 0 || hiddenIds.size > 0), error };
 }

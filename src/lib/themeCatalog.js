@@ -279,7 +279,7 @@ export const FESTIVAL_THEME_LIBRARY = [
     description: 'Evergreen pine & berry wonderland with gentle snowfall, holly garland framing and festive winter departures upfront.',
     bannerMessage: 'Christmas Wonderland — Misty Pine Trails & Year-End Cabin Treks Open',
     tokens: { primary: '#163529', accent: '#A82633', surface: '#FBF8F3', sand: '#EFE4D1' },
-    heroImage: '/images/festivals/christmas-himalayan-hero.jpg',
+    heroImage: '/images/treks/dayara-bugyal.jpg',
     recurrence: { mode: 'annual_fixed', month: 12, day: 18, durationDays: 9, notes: 'Fixed solar Dec 18 – Dec 26 IST' },
     experience: {
       layoutArchetype: 'split_festive_stage',
@@ -387,7 +387,7 @@ export const FESTIVAL_THEME_LIBRARY = [
     description: 'Deep midnight sky with amber fireworks celebrating New Year treks, summit sunrises and first-day journeys.',
     bannerMessage: 'Happy New Year — Greet First Dawn From a Summit Ridge',
     tokens: { primary: '#131C35', accent: '#9A5410', surface: '#F9F8FC', sand: '#ECEAF6' },
-    heroImage: '/images/festivals/new-year-dawn-hero.jpg',
+    heroImage: '/images/web/hero-sunrise-1600.webp',
     recurrence: { mode: 'annual_fixed', month: 1, day: 1, durationDays: 4, notes: 'Fixed solar Jan 1 – Jan 4 IST' },
     experience: {
       layoutArchetype: 'centered_celebration_countdown',
@@ -423,7 +423,7 @@ export const FESTIVAL_THEME_LIBRARY = [
     description: 'High-urgency celebratory countdown stage ticking toward New Year midnight IST with fireworks burst and instant booking CTAs.',
     bannerMessage: 'New Year Countdown Live (IST) — Final Seats on Midnight Summit & Camp Trips',
     tokens: { primary: '#1A173B', accent: '#A8421B', surface: '#FAF9FE', sand: '#EFEBF8' },
-    heroImage: '/images/festivals/new-year-dawn-hero.jpg',
+    heroImage: '/images/web/activity-night-stars-1600.webp',
     recurrence: { mode: 'annual_fixed', month: 12, day: 28, durationDays: 4, notes: 'Fixed solar Dec 28 – Dec 31 IST countdown' },
     experience: {
       layoutArchetype: 'centered_celebration_countdown',
@@ -460,7 +460,7 @@ export const FESTIVAL_THEME_LIBRARY = [
     description: 'Flagship Christmas & New Year website: navy winter-night header with string lights, snowy mountain village hero, holiday category shortcuts and a dark state band.',
     bannerMessage: 'Christmas & New Year Special — Winter Treks, Camps & Holiday Departures',
     tokens: { primary: '#0B1A33', accent: '#B71C1C', surface: '#F7F9FC', sand: '#EEF2F8' },
-    heroImage: '/images/festivals/christmas-himalayan-hero.jpg',
+    heroImage: '/images/treks/kuari-pass.jpg',
     recurrence: { mode: 'annual_fixed', month: 12, day: 20, durationDays: 14, notes: 'Combined holiday block Dec 20 – Jan 2 IST' },
     experience: {
       layoutArchetype: 'centered_celebration_countdown',
@@ -541,7 +541,7 @@ export const FESTIVAL_THEME_LIBRARY = [
     description: 'Harvest website: deep-green header with marigold torans, sunrise village hero with pongal pot, sugarcane, kolam and decorated cow, and a green state band.',
     bannerMessage: 'Pongal Nalvazhthukkal — Explore Tamil Nadu Hill Trails & Heritage Routes',
     tokens: { primary: '#1D4A1F', accent: '#B5520C', surface: '#FDF8EE', sand: '#F7E9CC' },
-    heroImage: '/images/festivals/pongal-harvest-hero.jpg',
+    heroImage: '/images/destinations/tamil-nadu.jpg',
     recurrence: { mode: 'annual_fixed', month: 1, day: 14, durationDays: 4, notes: 'Solar harvest Jan 14 – Jan 17 IST (verify Makar Sankranti shift if applicable)' },
     experience: {
       layoutArchetype: 'cultural_panoramic_arch',
@@ -584,7 +584,7 @@ export const FESTIVAL_THEME_LIBRARY = [
     description: 'Kite-filled noon sky over golden fields, sugarcane and ellu-bella plates — the pan-Indian harvest sun festival with Karnataka Sankranti accents.',
     bannerMessage: 'Happy Makar Sankranti — Kite Skies, Sunny Ridges & Harvest Trails',
     tokens: { primary: '#173F5F', accent: '#A3460A', surface: '#F6FAFD', sand: '#FCEFD9' },
-    heroImage: '/images/festivals/makar-sankranti-hero.jpg',
+    heroImage: '/images/web/blue-sky-ridge-1600.webp',
     recurrence: {
       mode: 'lunar_confirm',
       dateRequiresConfirmation: true,
@@ -631,7 +631,7 @@ export const FESTIVAL_THEME_LIBRARY = [
     description: 'Saffron, evergreen and Ashoka chakra blue ceremonial theme celebrating India’s forts, heritage monuments and iconic peaks.',
     bannerMessage: 'Happy Republic Day — Discover India’s Iconic Forts, Heritage & Peaks',
     tokens: { primary: '#133C26', accent: '#1B5598', surface: '#F9FBF9', sand: '#F6ECE0' },
-    heroImage: '/images/festivals/republic-day-hero.jpg',
+    heroImage: '/images/destinations/himachal.jpg',
     recurrence: { mode: 'annual_fixed', month: 1, day: 25, durationDays: 3, notes: 'Fixed solar Jan 25 – Jan 27 IST' },
     experience: {
       layoutArchetype: 'patriotic_tricolour_frame',
@@ -703,7 +703,7 @@ export const FESTIVAL_THEME_LIBRARY = [
     description: 'Playful botanical magenta, saffron & emerald colour splashes framing upbeat spring adventures & group treks.',
     bannerMessage: 'Happy Holi — Wildflower Springs, Group Treks & Colourful Weekend Getaways',
     tokens: { primary: '#441645', accent: '#A6235E', surface: '#FCF7FA', sand: '#F7E7F1' },
-    heroImage: '/images/festivals/holi-festival-hero.jpg',
+    heroImage: '/images/destinations/rajasthan.jpg',
     recurrence: { mode: 'lunar_confirm', dateRequiresConfirmation: true, notes: 'Lunar festival (Phalguna Purnima) — confirm IST dates annually.' },
     experience: {
       layoutArchetype: 'split_festive_stage',
@@ -874,7 +874,7 @@ export const FESTIVAL_THEME_LIBRARY = [
     description: 'Emerald dome arch & crescent-star twilight gold honouring Eid hospitality, starlit camps and long-weekend retreats.',
     bannerMessage: 'Eid Mubarak — Starlit Mountain Camps & Family Homestay Escapes',
     tokens: { primary: '#133A2E', accent: '#8E6215', surface: '#F7FAF8', sand: '#E8EFEA' },
-    heroImage: '/images/festivals/eid-lanterns-hero.jpg',
+    heroImage: '/images/destinations/kashmir.jpg',
     recurrence: { mode: 'lunar_confirm', dateRequiresConfirmation: true, notes: 'Lunar crescent sighting — confirm IST dates annually.' },
     experience: {
       layoutArchetype: 'cultural_panoramic_arch',
@@ -932,7 +932,7 @@ export const FESTIVAL_THEME_LIBRARY = [
     description: 'Flagship India Independence Day ceremonial layout uniting Western Ghats, Himalayas & state tourism into a Tricolour showcase.',
     bannerMessage: 'Happy Independence Day (Aug 15) — Trek Free Across India’s Wild Horizons',
     tokens: { primary: '#133C26', accent: '#B04D12', surface: '#FAFBF9', sand: '#F4ECE2' },
-    heroImage: '/images/festivals/republic-day-hero.jpg',
+    heroImage: '/images/destinations/ladakh.jpg',
     recurrence: { mode: 'annual_fixed', month: 8, day: 13, durationDays: 5, notes: 'Fixed solar Aug 13 – Aug 17 IST' },
     experience: {
       layoutArchetype: 'patriotic_tricolour_frame',
@@ -968,7 +968,7 @@ export const FESTIVAL_THEME_LIBRARY = [
     description: 'Ivory kasavu, gold border & botanical pookalam floral wheel framing Kerala backwaters, mist hills & Western Ghats treks.',
     bannerMessage: 'Happy Onam — Kasavu Hills, Kerala Mist Escapes & Western Ghats Trails',
     tokens: { primary: '#193C28', accent: '#9B6310', surface: '#FDFBF4', sand: '#F5EED8' },
-    heroImage: '/images/festivals/onam-backwaters-hero.jpg',
+    heroImage: '/images/destinations/kerala.jpg',
     recurrence: { mode: 'lunar_confirm', dateRequiresConfirmation: true, notes: 'Malayalam Chingam / Thiruvonam — confirm IST dates annually.' },
     experience: {
       layoutArchetype: 'cultural_panoramic_arch',
@@ -1092,7 +1092,7 @@ export const FESTIVAL_THEME_LIBRARY = [
     description: 'Vibrant festive vermilion & midnight royal palette highlighting nine-night festive group journeys and post-monsoon ridges.',
     bannerMessage: 'Happy Navratri — Crisp Post-Monsoon Skies & Festive Peak Batches',
     tokens: { primary: '#3E1635', accent: '#A82654', surface: '#FDF7FA', sand: '#F4E6EE' },
-    heroImage: '/images/festivals/navratri-dussehra-hero.jpg',
+    heroImage: '/images/web/monument-badami-1600.webp',
     recurrence: { mode: 'lunar_confirm', dateRequiresConfirmation: true, notes: 'Lunar Ashwin Navratri — confirm IST dates annually.' },
     experience: {
       layoutArchetype: 'split_festive_stage',
@@ -1121,7 +1121,7 @@ export const FESTIVAL_THEME_LIBRARY = [
     description: 'Royal Mysuru gold & heritage palace-illuminated theme placing Karnataka forts, Mysuru sightseeing & holiday tours first.',
     bannerMessage: 'Happy Dussehra — Royal Mysuru Heritage & Autumn Ridge Adventures',
     tokens: { primary: '#2F2113', accent: '#9B5E10', surface: '#FCF9F2', sand: '#F3E8D1' },
-    heroImage: '/images/festivals/navratri-dussehra-hero.jpg',
+    heroImage: '/images/web/monument-mysore-1600.webp',
     recurrence: { mode: 'lunar_confirm', dateRequiresConfirmation: true, notes: 'Lunar Vijayadashami — confirm IST dates annually.' },
     experience: {
       layoutArchetype: 'cultural_panoramic_arch',
@@ -1150,7 +1150,7 @@ export const FESTIVAL_THEME_LIBRARY = [
     description: 'Flagship Festival of Lights transformation with glowing diya animations, festive toran arch hero, rangoli ribbons and holiday offers.',
     bannerMessage: 'Shubh Deepavali — Trade Fireworks for Starlight Summits & Festive Journeys',
     tokens: { primary: '#3C1B0E', accent: '#A84A12', surface: '#FCF8F0', sand: '#F5E5CB' },
-    heroImage: '/images/festivals/diwali-festival-hero.jpg',
+    heroImage: '/images/web/monument-hampi-1600.webp',
     recurrence: { mode: 'lunar_confirm', dateRequiresConfirmation: true, notes: 'Lunar Kartika Amavasya — confirm exact IST dates annually.' },
     experience: {
       layoutArchetype: 'cultural_panoramic_arch',
@@ -1215,7 +1215,7 @@ export const FESTIVAL_THEME_LIBRARY = [
     description: 'Classic Indian & Western Ghats Christmas trail edition preserving Anthariksha Trekkers heritage pine & berry palette.',
     bannerMessage: 'Merry Christmas — Winter Pines, Misty Campfires & Year-End Treks',
     tokens: { primary: '#173A2B', accent: '#A62D3B', surface: '#FAF8F5', sand: '#EFE7DA' },
-    heroImage: '/images/festivals/christmas-himalayan-hero.jpg',
+    heroImage: '/images/treks/manali.jpg',
     recurrence: { mode: 'annual_fixed', month: 12, day: 24, durationDays: 3, notes: 'Fixed solar Dec 24 – Dec 26 IST' },
     experience: {
       layoutArchetype: 'split_festive_stage',

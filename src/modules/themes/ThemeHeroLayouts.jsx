@@ -1,11 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarDays, Compass, Mountain, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, CalendarDays, Compass, Mountain, ShieldCheck } from 'lucide-react';
 import { Container } from '../../design/primitives.jsx';
 import AdventureSearchPanel from '../design_team/search/AdventureSearchPanel.jsx';
 import HomeHero from '../design_team/home/HomeHero.jsx';
 import FestivalSceneHero from './FestivalSceneHero.jsx';
-import { ThemeArtworkMotif } from './ThemeIllustrations.jsx';
 import { CountdownWidget } from './ThemeDecorations.jsx';
 import { useSiteTheme } from '../../lib/theme.js';
 
@@ -69,11 +68,11 @@ export default function ExperienceHero({ category, onCategoryChange }) {
           />
 
           <Container className="relative pt-10 sm:pt-14 lg:pt-16 pb-28 sm:pb-36 lg:pb-44 text-center flex flex-col items-center">
-            <div className="mb-3">
-              <ThemeArtworkMotif motif={exp.motif} className="w-24 h-24 sm:w-28 sm:h-28 text-sand-100 mx-auto" />
+            <div className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-white/25 bg-white/10 text-amber-200 backdrop-blur-sm">
+              <CalendarDays size={26} aria-hidden />
             </div>
             <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 backdrop-blur-sm px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-amber-200">
-              <Sparkles size={13} aria-hidden /> {exp.heroEyebrow}
+              <Mountain size={13} aria-hidden /> {exp.heroEyebrow}
             </div>
             <h1 id="hero-title" className="serif mt-4 max-w-3xl text-[36px] sm:text-[52px] lg:text-[62px] font-semibold leading-[1.03] tracking-[-0.025em]">
               {exp.heroHeadline}
@@ -131,7 +130,7 @@ export default function ExperienceHero({ category, onCategoryChange }) {
             <div className="grid lg:grid-cols-12 gap-8 items-center">
               <div className="lg:col-span-7">
                 <div className="inline-flex items-center gap-2 rounded-full bg-white/12 border border-amber-200/35 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-amber-100">
-                  <Sparkles size={13} aria-hidden /> {exp.heroEyebrow}
+                  <Mountain size={13} aria-hidden /> {exp.heroEyebrow}
                 </div>
                 <h1 id="hero-title" className="serif mt-4 text-[34px] sm:text-[48px] lg:text-[56px] font-semibold leading-[1.04] tracking-[-0.02em]">
                   {exp.heroHeadline}
@@ -150,12 +149,14 @@ export default function ExperienceHero({ category, onCategoryChange }) {
               </div>
 
               <div className="lg:col-span-5 flex justify-center lg:justify-end">
-                <div className="rounded-t-[90px] rounded-b-3xl border border-amber-200/35 bg-black/35 backdrop-blur-md p-6 sm:p-8 text-center max-w-[300px] shadow-panel">
-                  <ThemeArtworkMotif motif={exp.motif} className="w-40 h-40 sm:w-44 sm:h-44 mx-auto text-amber-100" />
-                  <div className="mt-3 text-[12px] font-bold uppercase tracking-[0.16em] text-amber-200">
+                <div className="rounded-t-[90px] rounded-b-3xl border border-amber-200/35 bg-black/40 backdrop-blur-md p-6 sm:p-8 text-center max-w-[300px] shadow-panel">
+                  <div className="w-14 h-14 mx-auto rounded-2xl border border-amber-200/35 bg-white/10 grid place-items-center text-amber-100">
+                    <Compass size={26} aria-hidden />
+                  </div>
+                  <div className="mt-4 text-[12px] font-bold uppercase tracking-[0.16em] text-amber-200">
                     {currentTheme?.name}
                   </div>
-                  <p className="mt-1 text-[12px] text-white/75">
+                  <p className="mt-1.5 text-[12px] text-white/80 leading-relaxed">
                     Curated small-group departures · Verified Trail Leads
                   </p>
                 </div>
@@ -216,11 +217,16 @@ export default function ExperienceHero({ category, onCategoryChange }) {
                 </div>
               </div>
               <div className="lg:col-span-4 flex justify-center">
-                <div className="rounded-3xl bg-white/10 backdrop-blur-md border border-white/25 p-5 text-center shadow-panel">
-                  <ThemeArtworkMotif motif={exp.motif} className="w-40 h-40 mx-auto" />
-                  <div className="mt-2 text-[11px] font-bold uppercase tracking-[0.18em] text-white/90">
+                <div className="rounded-3xl bg-white/10 backdrop-blur-md border border-white/25 p-6 text-center shadow-panel max-w-[260px]">
+                  <div className="w-14 h-14 mx-auto rounded-2xl border border-white/25 bg-white/15 grid place-items-center text-white">
+                    <Mountain size={26} aria-hidden />
+                  </div>
+                  <div className="mt-3.5 text-[11px] font-bold uppercase tracking-[0.18em] text-white/95">
                     Explore Incredible India
                   </div>
+                  <p className="mt-1 text-[12px] text-white/75 leading-relaxed">
+                    Guided trails across Himalayan &amp; Western Ghats passes
+                  </p>
                 </div>
               </div>
             </div>
@@ -271,7 +277,9 @@ export default function ExperienceHero({ category, onCategoryChange }) {
               <div className="lg:col-span-4">
                 <div className="rounded-xl border border-white/25 bg-black/40 backdrop-blur-md p-5 space-y-3">
                   <div className="flex items-center gap-3">
-                    <ThemeArtworkMotif motif={exp.motif} className="w-20 h-20 shrink-0 text-sky-100" />
+                    <div className="w-12 h-12 shrink-0 rounded-xl border border-white/20 bg-white/10 grid place-items-center text-sky-100">
+                      <Mountain size={22} aria-hidden />
+                    </div>
                     <div>
                       <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-sky-200">Season Advisory</div>
                       <div className="font-bold text-[15px]">{currentTheme?.name}</div>
@@ -328,10 +336,12 @@ export default function ExperienceHero({ category, onCategoryChange }) {
             </div>
 
             <div className="lg:col-span-5 flex justify-center lg:justify-end">
-              <div className="rounded-3xl border border-white/25 bg-black/35 backdrop-blur-md p-6 sm:p-8 text-center max-w-[310px] shadow-panel">
-                <ThemeArtworkMotif motif={exp.motif} className="w-40 h-40 sm:w-44 sm:h-44 mx-auto text-sand-100" />
-                <div className="mt-3 text-[13px] font-bold text-white">{currentTheme?.name}</div>
-                <p className="mt-1 text-[12px] text-white/75 leading-relaxed">
+              <div className="rounded-3xl border border-white/25 bg-black/40 backdrop-blur-md p-6 sm:p-8 text-center max-w-[310px] shadow-panel">
+                <div className="w-14 h-14 mx-auto rounded-2xl border border-white/20 bg-white/10 grid place-items-center text-sand-100">
+                  <Compass size={26} aria-hidden />
+                </div>
+                <div className="mt-4 text-[14px] font-bold text-white">{currentTheme?.name}</div>
+                <p className="mt-1.5 text-[12px] text-white/80 leading-relaxed">
                   {currentTheme?.description}
                 </p>
               </div>

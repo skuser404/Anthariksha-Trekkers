@@ -174,7 +174,7 @@ export default function DestinationSelector({
           </ul>
           {GEO_SOURCE.status === 'DEMO' && (
             <div className="border-t border-line bg-mist-50 px-4 py-2 text-[11.5px] text-muted">
-              Location list is demonstration data and is still being verified.
+              Some places have no listed trip yet and are planned on request.
             </div>
           )}
         </div>

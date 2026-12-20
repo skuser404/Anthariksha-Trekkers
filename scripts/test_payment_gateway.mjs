@@ -257,7 +257,7 @@ await test('no payment secret is referenced in frontend code or VITE_ variables'
   assert.ok(!/VITE_[A-Z_]*(SECRET|RAZORPAY)/.test(envEx));
 });
 await test('step 60 SQL: OFF by default, service-only functions, idempotent ledger key, no browser grants', () => {
-  const sql = read('ANTHARIKSHA_STAGING_SQL/60_ONLINE_PAYMENT_GATEWAY_MIGRATION.sql');
+  const sql = read('ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/60_ONLINE_PAYMENT_GATEWAY_MIGRATION.sql');
   assert.match(sql, /online_payments_enabled boolean not null default false/);
   assert.match(sql, /'gw:' \|\| p_order\.provider \|\| ':' \|\| p_provider_payment_id/);
   assert.match(sql, /grant execute on function public\.svc_payment_record_event\([^)]*\) to service_role;/);
@@ -267,10 +267,10 @@ await test('step 60 SQL: OFF by default, service-only functions, idempotent ledg
   assert.match(read('supabase/config.toml'), /\[functions\.payment-gateway\]\s*\nverify_jwt = false/);
 });
 await test('step 60R keeps payment history when any exists; 61 checks P-01..P-11', () => {
-  const rb = read('ANTHARIKSHA_STAGING_SQL/60R_ONLINE_PAYMENT_GATEWAY_ROLLBACK.sql');
+  const rb = read('ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/ROLLBACKS/60R_ONLINE_PAYMENT_GATEWAY_ROLLBACK.sql');
   assert.match(rb, /if v_rows = 0 then/);
   assert.ok(!/delete from|truncate/i.test(rb));
-  const v = read('ANTHARIKSHA_STAGING_SQL/61_ONLINE_PAYMENT_GATEWAY_VERIFICATION.sql');
+  const v = read('ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/61_ONLINE_PAYMENT_GATEWAY_VERIFICATION.sql');
   for (let i = 1; i <= 11; i++) assert.match(v, new RegExp(`'P-${String(i).padStart(2, '0')} `));
   assert.ok(!/\b(insert|update|delete|drop|alter|create)\b\s+(into|table|from|function)/i.test(v));
 });

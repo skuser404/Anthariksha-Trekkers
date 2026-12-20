@@ -166,30 +166,49 @@ export function FarLayer({ kind, skyKey, id = 'fx' }) {
   const b = ridgePath({ seed: `${kind}-b`, ...params[1] });
   return (
     <g>
+      <defs>
+        <linearGradient id={`${id}-haze`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#FFFFFF" stopOpacity="0" />
+          <stop offset="0.55" stopColor="#F5F9FC" stopOpacity={sky.night ? '0.11' : '0.24'} />
+          <stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
+        </linearGradient>
+      </defs>
       <path d={a.d} fill={back} />
-      {snowy && a.peaks.map(([x, y], i) => (y < params[0].baseY - params[0].amp * 0.45
-        ? <path key={i} d={`M${x} ${y} L${x - 26} ${y + 34} L${x - 8} ${y + 26} L${x + 4} ${y + 38} L${x + 24} ${y + 30} Z`} fill="#F4F8FC" opacity="0.92" />
-        : null))}
-      {kind === 'misty_hills' && (
-        // A feathered mist band (no hard edges) drifting across the far ridge.
-        <g>
-          <defs>
-            <linearGradient id={`${id}-mist`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#FFFFFF" stopOpacity="0" />
-              <stop offset="0.5" stopColor="#FFFFFF" stopOpacity="0.24" />
-              <stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <rect x="0" y={params[0].baseY - 50} width={W} height="120" fill={`url(#${id}-mist)`} />
+      {/* Asymmetric rock-face facet & feathered snow cornice on highest alpine peaks */}
+      {snowy && a.peaks.map(([x, y], i) => (y < params[0].baseY - params[0].amp * 0.42 ? (
+        <g key={`sa-${i}`}>
+          <path
+            d={`M${x} ${y} L${x - 32} ${y + 42} L${x - 14} ${y + 34} L${x - 2} ${y + 46} L${x + 12} ${y + 36} L${x + 28} ${y + 38} Z`}
+            fill="#F4F8FC"
+            opacity="0.92"
+          />
+          <path
+            d={`M${x} ${y} L${x + 2} ${y + 44} L${x + 34} ${y + 52} Z`}
+            fill="#93ACC4"
+            opacity="0.34"
+          />
         </g>
-      )}
+      ) : null))}
+      {/* Subtle atmospheric depth veil separating distant massif from closer ridge */}
+      <rect x="0" y={params[0].baseY - 45} width={W} height="135" fill={`url(#${id}-haze)`} />
       {kind === 'sahyadri_forts' && a.peaks.filter((_, i) => i % 3 === 1).map(([x, y], i) => (
         <path key={i} d={`M${x - 10} ${Math.min(y, params[0].baseY)} l0 -14 l8 0 l0 6 l8 0 l0 -6 l8 0 l0 6 l8 0 l0 -6 l8 0 l0 14 Z`} fill={front} opacity="0.85" />
       ))}
       <path d={b.d} fill={front} />
-      {snowy && b.peaks.map(([x, y], i) => (y < params[1].baseY - params[1].amp * 0.6
-        ? <path key={i} d={`M${x} ${y} L${x - 18} ${y + 24} L${x} ${y + 18} L${x + 16} ${y + 22} Z`} fill="#F4F8FC" opacity="0.85" />
-        : null))}
+      {snowy && b.peaks.map(([x, y], i) => (y < params[1].baseY - params[1].amp * 0.56 ? (
+        <g key={`sb-${i}`}>
+          <path
+            d={`M${x} ${y} L${x - 22} ${y + 28} L${x - 8} ${y + 22} L${x + 4} ${y + 30} L${x + 18} ${y + 24} Z`}
+            fill="#F4F8FC"
+            opacity="0.86"
+          />
+          <path
+            d={`M${x} ${y} L${x + 2} ${y + 28} L${x + 22} ${y + 34} Z`}
+            fill="#84A0BA"
+            opacity="0.3"
+          />
+        </g>
+      ) : null))}
     </g>
   );
 }

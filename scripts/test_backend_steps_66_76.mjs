@@ -10,7 +10,13 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-const SQL = (f) => read(path.join('ANTHARIKSHA_STAGING_SQL', f));
+const resolveSqlRel = (f) => {
+  for (const dir of ['ANTHARIKSHA_STAGING_SQL', 'ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION', 'ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/ROLLBACKS']) {
+    if (fs.existsSync(path.join(ROOT, dir, f))) return path.join(dir, f);
+  }
+  return path.join('ANTHARIKSHA_STAGING_SQL', f);
+};
+const SQL = (f) => read(resolveSqlRel(f));
 const strip = (s) => s.replace(/--[^\n]*/g, '');
 const STAGING_REF = 'uygidabjpzbcmmgwnrku';
 const PRODUCTION_REF = 'nyeuhreixmpajemmhhwb';
@@ -44,7 +50,7 @@ const SECRET_PATTERNS = [
 ];
 
 await test('every step 66–76 has a migration, a rollback and a read-only verification file', () => {
-  for (const f of ALL) assert.ok(fs.existsSync(path.join(ROOT, 'ANTHARIKSHA_STAGING_SQL', f)), `${f} exists`);
+  for (const f of ALL) assert.ok(fs.existsSync(path.join(ROOT, resolveSqlRel(f))), `${f} exists`);
 });
 
 await test('staging files name only the staging project, never production', () => {
@@ -59,7 +65,7 @@ await test('staging files name only the staging project, never production', () =
 });
 
 await test('no secrets or keys in any step 66–76 file, R00 or the Edge Function', () => {
-  const files = [...ALL.map((f) => path.join('ANTHARIKSHA_STAGING_SQL', f)),
+  const files = [...ALL.map((f) => resolveSqlRel(f)),
     'ANTHARIKSHA_PRODUCTION_SQL/PRODUCTION_RECONCILIATION_R00_READ_ONLY_INVENTORY.sql',
     'supabase/functions/whatsapp-messaging/handler.ts', 'supabase/functions/whatsapp-messaging/index.ts',
     'supabase/functions/whatsapp-messaging/README.md'];

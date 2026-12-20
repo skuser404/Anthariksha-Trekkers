@@ -8,13 +8,13 @@
  * use the static catalogue. A database failure never fails the build; a bug in
  * the generator does, so a broken sitemap is never deployed silently.
  *
- * It also writes <outDir>/404.html, a copy of index.html. vercel.json rewrites
- * only the app's real routes to index.html; any other address falls through to
- * 404.html, which Vercel serves with HTTP status 404, and the app renders its
- * "page not found" screen (marked noindex). Search engines then see a real 404
- * instead of a "soft 404" page with status 200.
+ * It also writes <outDir>/404.html and <outDir>/app-shell.html, both noindex. vercel.json
+ * rewrites only the app's real routes to /app-shell (a page with its own HTML file is served
+ * first); any other address falls through to 404.html, which Vercel serves with HTTP status
+ * 404. The rewrites used to point at /index.html, which Vercel does not serve while
+ * cleanUrls is on (it redirects to "/"), so every rewritten route answered 404.
  */
-import { copyFileSync, existsSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadEnv } from 'vite';
@@ -30,7 +30,7 @@ export function sitemapPlugin() {
     async closeBundle() {
       const indexHtml = resolve(config.root, config.build.outDir, 'index.html');
       const { writeSitemap } = await import(pathToFileURL(resolve(config.root, 'scripts/sitemap.mjs')).href);
-      const { prerenderSitemapRoutes } = await import(pathToFileURL(resolve(config.root, 'scripts/prerender.mjs')).href);
+      const { prerenderSitemapRoutes, writeUtilityShells } = await import(pathToFileURL(resolve(config.root, 'scripts/prerender.mjs')).href);
       const env = loadEnv(config.mode, config.root, 'VITE_');
       const useDatabase = config.mode === 'production' && process.env.SITEMAP_OFFLINE !== '1';
       const outDir = resolve(config.root, config.build.outDir);
@@ -41,8 +41,8 @@ export function sitemapPlugin() {
         anonKey: env.VITE_SUPABASE_ANON_KEY || ''
       });
       if (existsSync(indexHtml)) {
+        await writeUtilityShells({ outDir }); // before the homepage text is added to index.html
         const pre = await prerenderSitemapRoutes({ outDir, entries: result.entries });
-        copyFileSync(indexHtml, resolve(config.root, config.build.outDir, '404.html'));
         console.log(`[prerender] ${pre.count} static SEO pages → ${config.build.outDir}/`);
       }
       if (result.warning) console.warn(`[sitemap] ${result.warning}`);

@@ -363,7 +363,7 @@ await test('Homepage: the explorer cards sit below the search panel and above Tr
   const saved = sanitizeExperienceConfig({ sectionOrder: ['hero', 'popular', 'trending', 'offers'] }, 'forest-standard');
   assert.deepEqual(saved.sectionOrder.slice(0, 4), ['hero', 'destination_explorer', 'popular', 'trending']);
   const home = read('src/modules/design_team/pages/HomePage.jsx');
-  assert.match(home, /'hero', 'destination_explorer', 'trending'/);
+  assert.match(home, /'hero', 'gokarna_ny27', 'destination_explorer', 'trending'/);
   assert.match(home, /destination_explorer: <DestinationExplorerCards key="destination_explorer" \/>/);
   assert.match(home, /const placed = withExplorerSection\(ordered\);/);
 });

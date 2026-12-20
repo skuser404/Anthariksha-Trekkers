@@ -29,7 +29,7 @@ export function AboutPage() {
       <PageHero
         eyebrow="About us"
         title={settings.about_headline || 'A trekking collective from Bangalore'}
-        intro={settings.about_story}
+        intro="Born to Trek, Built to Explore — small guided batches, certified trek leads, and wilderness expeditions across India."
         image="/images/web/misty-trees-1600.webp"
       />
       <Intro />
@@ -74,9 +74,27 @@ const TOPICS = {
   corporate: 'Planning a corporate team trek or nature offsite? Share your group size, preferred weekend, and pickup preferences below.'
 };
 
+function cleanBusinessDisplay(val, fallback = null) {
+  const s = String(val || '').trim();
+  if (!s || /\[PENDING/i.test(s)) return fallback;
+  return s;
+}
+
+function cleanGrievanceContact(contact, fallbackPhone) {
+  const parts = String(contact || '')
+    .split('/')
+    .map((p) => p.trim())
+    .filter((p) => p && !/\[PENDING/i.test(p));
+  return parts.length ? parts.join(' / ') : fallbackPhone;
+}
+
 export function ContactPage() {
   const { search } = useLocation();
   const topic = new URLSearchParams(search).get('topic');
+  const legalEntity = cleanBusinessDisplay(BUSINESS_IDENTITY.legalEntityName, BUSINESS_IDENTITY.brandName);
+  const grievanceOfficer = cleanBusinessDisplay(BUSINESS_IDENTITY.grievanceOfficerName);
+  const grievanceContact = cleanGrievanceContact(BUSINESS_IDENTITY.grievanceOfficerContact, BUSINESS_IDENTITY.supportPhone);
+  const registeredAddress = cleanBusinessDisplay(BUSINESS_IDENTITY.registeredAddress, BUSINESS_IDENTITY.operatingCity);
   usePageTitle('Contact');
   return (
     <>
@@ -128,19 +146,19 @@ export function ContactPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px] pt-1">
               <div>
                 <span className="text-muted">Business Entity: </span>
-                <strong className="text-forest-900">{BUSINESS_IDENTITY.legalEntityName}</strong>
+                <strong className="text-forest-900">{legalEntity}</strong>
               </div>
               <div>
-                <span className="text-muted">Grievance Officer: </span>
-                <strong className="text-forest-900">{BUSINESS_IDENTITY.grievanceOfficerName}</strong>
+                <span className="text-muted">Grievance Desk: </span>
+                <strong className="text-forest-900">{grievanceOfficer || 'Anthariksha Trekkers Support Desk'}</strong>
               </div>
               <div>
                 <span className="text-muted">Grievance Contact: </span>
-                <strong className="text-forest-900">{BUSINESS_IDENTITY.grievanceOfficerContact}</strong>
+                <strong className="text-forest-900">{grievanceContact}</strong>
               </div>
               <div>
-                <span className="text-muted">Registered Address: </span>
-                <strong className="text-forest-900">{BUSINESS_IDENTITY.registeredAddress}</strong>
+                <span className="text-muted">Operating Base: </span>
+                <strong className="text-forest-900">{registeredAddress}</strong>
               </div>
             </div>
             <div className="flex flex-wrap gap-4 pt-2 text-[12.5px]">

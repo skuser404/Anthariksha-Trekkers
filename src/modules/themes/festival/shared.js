@@ -46,8 +46,9 @@ export function ridgePath({ seed, baseY, amp, step = 120, width = 1600, bottom =
   const r = rng(seed);
   const pts = [];
   for (let x = -step; x <= width + step; x += step) {
-    const jitter = (r() - 0.5) * step * 0.5;
-    const y = baseY - r() * amp;
+    const jitter = (r() - 0.5) * step * 0.55;
+    const harmonic = 0.25 + 0.75 * r();
+    const y = baseY - harmonic * amp;
     pts.push([Math.round(x + jitter), Math.round(y)]);
   }
   let d = `M${pts[0][0]} ${bottom} L${pts[0][0]} ${pts[0][1]}`;
@@ -55,9 +56,14 @@ export function ridgePath({ seed, baseY, amp, step = 120, width = 1600, bottom =
     for (let i = 1; i < pts.length; i += 1) {
       const [x0, y0] = pts[i - 1];
       const [x1, y1] = pts[i];
-      const vx = Math.round((x0 + x1) / 2);
-      const vy = Math.round(Math.max(y0, y1) + amp * 0.35 * r());
-      d += ` L${vx} ${vy} L${x1} ${y1}`;
+      const dx = x1 - x0;
+      const sx1 = Math.round(x0 + dx * (0.28 + r() * 0.14));
+      const sy1 = Math.round(y0 + amp * (0.14 + r() * 0.16));
+      const vx = Math.round(x0 + dx * (0.5 + (r() - 0.5) * 0.12));
+      const vy = Math.round(Math.max(y0, y1) + amp * (0.24 + r() * 0.22));
+      const sx2 = Math.round(x0 + dx * (0.72 + r() * 0.12));
+      const sy2 = Math.round(y1 + amp * (0.1 + r() * 0.18));
+      d += ` L${sx1} ${sy1} L${vx} ${vy} L${sx2} ${sy2} L${x1} ${y1}`;
     }
   } else if (kind === 'mesa') {
     for (let i = 1; i < pts.length; i += 1) {

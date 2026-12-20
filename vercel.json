@@ -27,31 +27,31 @@
   "rewrites": [
     {
       "source": "/:page(about|booking-policy|cancellation-refund-policy|contact|cookie-policy|data-protection|destinations|experiences|explore|faq|gallery|homestays|login|my-bookings|new-year-gokarna-2027|offers|packages|pricing|privacy-policy|profile|register|review|search|subprocessors|terms-and-conditions|unsubscribe|verify-certificate|wishlist|tamil-nadu|kerala|maharashtra|andhra-pradesh)",
-      "destination": "/index.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/account/privacy",
-      "destination": "/index.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/:section(experiences|destinations)/:slug",
-      "destination": "/index.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/:state(tamil-nadu|kerala|maharashtra|andhra-pradesh)/itineraries",
-      "destination": "/index.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/:state(tamil-nadu|kerala|maharashtra|andhra-pradesh)/:kind(itineraries|destinations)/:slug",
-      "destination": "/index.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/:portal(control-room|antariksha-control-panel|trek-lead|lead-portal)",
-      "destination": "/index.html"
+      "destination": "/app-shell"
     },
     {
       "source": "/:portal(control-room|antariksha-control-panel|trek-lead|lead-portal)/:rest(.*)",
-      "destination": "/index.html"
+      "destination": "/app-shell"
     }
   ],
   "headers": [
@@ -142,6 +142,10 @@
         {
           "key": "X-Robots-Tag",
           "value": "noindex, nofollow, noarchive, nosnippet"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store, max-age=0"
         }
       ]
     },
@@ -151,6 +155,10 @@
         {
           "key": "X-Robots-Tag",
           "value": "noindex, nofollow, noarchive, nosnippet"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store, max-age=0"
         }
       ]
     },

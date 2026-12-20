@@ -14,7 +14,6 @@ import {
   Palmtree,
   Phone,
   ShieldCheck,
-  Sparkles,
   Tag,
   XCircle
 } from 'lucide-react';
@@ -197,7 +196,7 @@ export default function GokarnaNewYearPage() {
               <BrandLogo tone="light" size="sm" />
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3.5 py-1.5 text-[11.5px] font-extrabold uppercase tracking-[0.14em] text-[#081322]">
-              <Sparkles size={13} aria-hidden /> New Year 2027 Edition
+              <Flame size={13} aria-hidden /> New Year 2027 Edition
             </span>
           </div>
 

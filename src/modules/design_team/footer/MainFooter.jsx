@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { experienceModalLinkState } from '../../../app/experienceNav.js';
 import { Phone, MessageCircle, ChevronDown, MapPin } from 'lucide-react';
 import TermsModal from '../../../components/TermsModal.jsx';
 import { openCookieSettings } from '../../../lib/consent.js';
@@ -14,8 +15,7 @@ import { NAV_LINKS, CONTACT } from '../header/navConfig.js';
 import { CATEGORIES } from '../search/categoryConfig.js';
 import { Container } from '../../../design/primitives.jsx';
 import { useSiteTheme } from '../../../lib/theme.js';
-import { ThemeArtworkMotif, ThemeHeaderStrip } from '../../themes/ThemeIllustrations.jsx';
-import { FestivalBandArt } from '../../themes/festival/ornaments.jsx';
+import { ThemeHeaderStrip } from '../../themes/ThemeIllustrations.jsx';
 import { festivalDesignById } from '../../../lib/festivalDesigns.js';
 import { ORGANIZATION_IP_NOTICE } from '../../../config/ipNotice.js';
 
@@ -37,6 +37,8 @@ const FOOTER_INDIAN_STATES = [
 ];
 
 export default function MainFooter() {
+  const location = useLocation();
+  const modalState = experienceModalLinkState(location);
   const links = useSocialLinks();
   const settings = useSiteSettings();
   const { destinationsById, sectionsByKey } = useCms();
@@ -89,16 +91,6 @@ export default function MainFooter() {
       data-footer-art={design ? design.footerArt : undefined}
     >
       <ThemeHeaderStrip variant={exp.headerVariant || 'standard'} />
-      {design && design.footerArt && (
-        <div className="pointer-events-none relative" aria-hidden="true">
-          <FestivalBandArt kind={design.footerArt} pal={festivePalette} className="block" />
-        </div>
-      )}
-      {currentTheme?.slug !== 'forest-standard' && exp.motif && exp.motif !== 'none' && (
-        <div className="pointer-events-none absolute -right-10 -bottom-10 opacity-15" aria-hidden="true">
-          <ThemeArtworkMotif motif={exp.motif} className="w-64 h-64 text-sand-100" />
-        </div>
-      )}
       <Container className={`relative ${design ? 'pt-8 lg:pt-12' : 'pt-16 lg:pt-20'} pb-24 md:pb-10`}>
         <div className="grid grid-cols-2 lg:grid-cols-12 gap-x-6 gap-y-10">
           <div className="col-span-2 lg:col-span-4">
@@ -165,6 +157,7 @@ export default function MainFooter() {
                         <li key={st.label}>
                           <Link
                             to={st.to}
+                            state={st.to?.startsWith('/experiences/') ? modalState : undefined}
                             onClick={() => setStatesOpenMobile(false)}
                             className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium text-white/90 hover:bg-white/10 hover:text-white"
                           >
@@ -206,6 +199,7 @@ export default function MainFooter() {
                           <li key={st.label}>
                             <Link
                               to={st.to}
+                              state={st.to?.startsWith('/experiences/') ? modalState : undefined}
                               onClick={() => setStatesOpenDesktop(false)}
                               className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[12.5px] font-medium text-white/90 hover:bg-white/15 hover:text-white transition-colors"
                             >

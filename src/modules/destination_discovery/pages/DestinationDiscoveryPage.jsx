@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { Info, Compass, SearchX, Send, X, Sparkles } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { useModalAwareSearchParams } from '../../../app/experienceNav.js';
+import { Info, Compass, SearchX, Send, X } from 'lucide-react';
 import { PageHero, Container, EmptyState, ButtonLink, CardSkeleton } from '../../../design/primitives.jsx';
 import { useCatalog } from '../../../lib/catalog.js';
 import {
@@ -25,7 +26,7 @@ const QUICK_SPOTS = [
 
 export default function DestinationDiscoveryPage() {
   usePageTitle('Destinations — Discover places & trailheads');
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useModalAwareSearchParams();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const { experiences, loading } = useCatalog();
 
@@ -110,7 +111,7 @@ export default function DestinationDiscoveryPage() {
         <ExplorerTabs active="all" className="mt-6" />
         <div className="mt-6 flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-[0.14em] text-muted mr-1">
-            <Sparkles size={13} className="text-mountain-600" aria-hidden /> Quick explore:
+            <Compass size={13} className="text-mountain-600" aria-hidden /> Quick explore:
           </span>
           {QUICK_SPOTS.map((spot) => (
             <button
@@ -151,13 +152,12 @@ export default function DestinationDiscoveryPage() {
 
       <section className="overflow-x-clip bg-mist-50 py-10 lg:py-14" aria-labelledby="discovery-heading">
         <Container>
-          {/* Demo dataset transparency banner */}
+          {/* Explains the "On request" label */}
           {GEO_SOURCE.status === 'DEMO' && (
             <div className="mb-6 flex items-start gap-2.5 rounded-card border border-sky-500/20 bg-sky-100/70 px-4 py-3 text-[13.5px] text-charcoal">
               <Info size={16} className="mt-[2px] shrink-0 text-sky-700" aria-hidden />
               <div>
-                <span className="font-bold">Demonstration geography directory ({GEO_SOURCE.verification}):</span>{' '}
-                Locations without listed experiences show as <em>On request</em> until verified destination records and departure schedules ship in the database.
+                Places marked <em>On request</em> have no listed trip yet. Tell us where you want to go and we will check what is possible.
               </div>
             </div>
           )}

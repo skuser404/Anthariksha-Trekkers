@@ -5,6 +5,7 @@
  * Exports keep their Sector 01 names and props so existing pages (Sector 01
  * and Sector 02) adopt the new look without call-site changes.
  */
+import { localVariants, HERO_SIZES } from '../lib/media.js';
 import { useRef, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -326,7 +327,14 @@ export function PageHero({ eyebrow, title, intro, image, imageAlt = '', breadcru
           {image && (
             <div className="lg:col-span-5">
               <div className="relative aspect-[16/9] lg:aspect-[5/4] overflow-hidden rounded-panel bg-surface-stone shadow-panel">
-                <img src={image} alt={imageAlt} className="absolute inset-0 h-full w-full object-cover" fetchpriority="high" />
+                <img
+                  src={localVariants(image)?.src || image}
+                  srcSet={localVariants(image)?.srcSet}
+                  sizes={localVariants(image) ? HERO_SIZES : undefined}
+                  alt={imageAlt}
+                  className="absolute inset-0 h-full w-full object-cover"
+                  fetchpriority="high"
+                />
               </div>
             </div>
           )}

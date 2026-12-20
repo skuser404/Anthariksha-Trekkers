@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Heart, Loader2, Eye, EyeOff, MailCheck, Info, Trash2, Compass, ShieldCheck } from 'lucide-react';
 import { PageHero, Container, EmptyState, ButtonLink } from '../../../design/primitives.jsx';
-import DriveImage from '../../../components/DriveImage.jsx';
 import ExperienceCard from '../cards/ExperienceCard.jsx';
 import CustomerAuthPanel from '../../../components/auth/CustomerAuthPanel.jsx';
+import LoginHeroScene from '../../../components/auth/LoginHeroScene.jsx';
 import { useCatalog } from '../../../lib/catalog.js';
 import { useWishlist } from '../../../lib/wishlist.js';
 import { passwordProblems } from '../../../admin/iamPolicy.js';
@@ -169,52 +170,99 @@ export function LoginPage({ initialMode = 'signin' }) {
     : user && ready
       ? 'Welcome back'
       : mode === 'signup'
-        ? 'Join the trail'
+        ? 'Create your Anthariksha account'
         : mode === 'forgot'
-          ? 'Reset password'
-          : 'Welcome back';
+          ? 'Reset your password'
+          : 'Sign in to your account';
 
+  const intentEyebrow = recoveryMode
+    ? 'Password Recovery'
+    : from.startsWith('/review')
+      ? 'Review Sign-In'
+      : mode === 'signup'
+        ? 'New Account Registration'
+        : mode === 'forgot'
+          ? 'Account Recovery'
+          : 'Customer Sign-In';
+
+  const intentSubtitle = recoveryMode
+    ? 'Choose a strong password for your Anthariksha Trekkers account.'
+    : user && ready
+      ? 'You are signed in and ready to manage your treks.'
+      : from.startsWith('/review')
+        ? 'Sign in or create an account and return straight to your review form.'
+        : mode === 'signup'
+          ? 'Create an account to save bookings, download invoices, and verify certificates.'
+          : mode === 'forgot'
+            ? 'We will send a secure reset link if the address is registered.'
+            : 'Sign in with Google or your e-mail to view bookings, invoices, and certificates.';
+
+  const prefersReduced = useReducedMotion();
   return (
-    <section className="relative bg-mist-50 pt-header pb-12 sm:pb-16 min-h-[calc(100vh-4rem)] flex items-center">
-      <Container className="max-w-[960px] py-8 sm:py-12">
-        <div className="grid overflow-hidden rounded-[26px] border border-line bg-white shadow-panel lg:grid-cols-12">
-          {/* Left editorial Western Ghats visual panel */}
-          <div className="relative isolate flex flex-col justify-between overflow-hidden bg-forest-900 p-6 sm:p-8 text-white min-h-[210px] sm:min-h-[240px] lg:col-span-5 lg:min-h-[540px]">
-            <DriveImage
-              src="/images/mist-ridge.jpg"
-              alt="Misty Western Ghats mountain ridge along Karnataka trekking routes"
-              className="absolute inset-0 -z-20 h-full w-full object-cover"
-              sizes="(max-width: 1024px) 100vw, 400px"
-            />
-            <div className="absolute inset-0 -z-10 bg-gradient-to-t from-forest-950/90 via-forest-950/45 to-forest-950/35" aria-hidden="true" />
+    <section className="relative overflow-x-clip bg-[#F3F1EC] pt-header pb-12 sm:pb-16 min-h-[calc(100vh-4rem)] flex items-start sm:items-center">
+      <Container className="max-w-[920px] min-w-0 py-5 sm:py-10">
+        <div className="w-full min-w-0 overflow-hidden rounded-[24px] border border-[#DBD7CD] bg-white shadow-[0_18px_50px_-24px_rgba(11,25,20,0.28)]">
+          {/* Upper cinematic Western Ghats sunrise arrival scene */}
+          <LoginHeroScene mode={mode} recoveryMode={recoveryMode} />
 
-            <div className="relative">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-forest-950/45 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-sand-100">
-                Anthariksha Account
-              </span>
-            </div>
-
-            <div className="relative mt-8 lg:mt-auto">
-              <p className="serif text-[22px] sm:text-[26px] font-medium leading-tight text-white">
-                Save trails, sync preferences &amp; plan weekend departures.
-              </p>
-              <ul className="mt-4 hidden lg:space-y-2 lg:block text-[13px] text-white/85">
-                <li className="flex items-center gap-2"><Heart size={14} className="text-sand-100 shrink-0" aria-hidden /> Bookmark routes in your wishlist</li>
-                <li className="flex items-center gap-2"><Compass size={14} className="text-sand-100 shrink-0" aria-hidden /> Guided treks across the Western Ghats</li>
-                <li className="flex items-center gap-2"><ShieldCheck size={14} className="text-sand-100 shrink-0" aria-hidden /> Email-verified customer sign-in</li>
-              </ul>
-            </div>
-          </div>
-
-          {/* Right compact auth form panel */}
-          <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-center">
-            <div className="mx-auto w-full max-w-[410px]">
-              <div className="mb-5">
-                <p className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-mountain-600">Account</p>
-                <h1 className="serif mt-1 text-[28px] sm:text-[32px] font-medium leading-tight text-forest-900">
+          {/* Below-scene editorial authentication layout */}
+          <motion.div
+            initial={prefersReduced ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={prefersReduced ? { duration: 0 } : { duration: 0.5, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className="grid lg:grid-cols-12"
+          >
+            {/* Compact desktop expedition context rail */}
+            <aside className="hidden lg:flex lg:col-span-5 flex-col justify-between bg-[#F7F5F0] border-r border-[#E4E0D6] p-8">
+              <div>
+                <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-[#5C4415]">
+                  {intentEyebrow}
+                </p>
+                <h1 className="serif mt-2 text-[29px] font-medium leading-[1.12] tracking-[-0.02em] text-forest-900">
                   {heading}
                 </h1>
+                <p className="mt-3 text-[13.5px] leading-relaxed text-[#4E5C56]">
+                  {intentSubtitle}
+                </p>
+
+                <ul className="mt-7 space-y-3.5 text-[13px] text-forest-900">
+                  <li className="flex items-start gap-2.5">
+                    <ShieldCheck size={16} className="mt-0.5 shrink-0 text-[#8F6D2A]" aria-hidden />
+                    <span>Verified Google OAuth &amp; e-mail authentication</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Compass size={16} className="mt-0.5 shrink-0 text-[#8F6D2A]" aria-hidden />
+                    <span>Manage bookings, GST invoices &amp; trek certificates</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Heart size={16} className="mt-0.5 shrink-0 text-[#8F6D2A]" aria-hidden />
+                    <span>Save favourite routes &amp; departure alerts</span>
+                  </li>
+                </ul>
               </div>
+
+              <div className="pt-6 border-t border-[#E0DCD1]">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#63726B]">
+                  Anthariksha Trekkers · Bengaluru
+                </p>
+                <p className="mt-1 text-[12px] text-[#4E5C56]">
+                  Your credentials are encrypted and never shared with our visual tracker.
+                </p>
+              </div>
+            </aside>
+
+            {/* Primary authentication form column */}
+            <div className="min-w-0 lg:col-span-7 p-4 sm:p-8 lg:px-9 lg:py-8 flex flex-col justify-center">
+              <div className="mx-auto w-full min-w-0 max-w-[420px]">
+                <div className="mb-4 lg:hidden">
+                  <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-[#5C4415]">{intentEyebrow}</p>
+                  <h1 className="serif mt-1 text-[25px] font-medium leading-tight text-forest-900">
+                    {heading}
+                  </h1>
+                  <p className="mt-1 text-[13px] leading-relaxed text-[#4E5C56]">
+                    {intentSubtitle}
+                  </p>
+                </div>
 
               {callback.phase === 'failed' && callback.failure && !user && (
                 <div role="alert" className="mb-4 rounded-xl border border-error/30 bg-error-50 px-4 py-3 text-[13px] font-semibold text-error">
@@ -281,6 +329,7 @@ export function LoginPage({ initialMode = 'signin' }) {
                 <>
                   <CustomerAuthPanel
                     context="page"
+                    intent={from.startsWith('/review') ? 'review' : 'account'}
                     initialMode={mode}
                     returnPath={from}
                     onModeChange={setMode}
@@ -293,8 +342,9 @@ export function LoginPage({ initialMode = 'signin' }) {
                   </p>
                 </>
               )}
+              </div>
             </div>
-          </div>
+          </motion.div>
         </div>
       </Container>
     </section>

@@ -1,12 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useInView } from 'framer-motion';
 import { TREKS } from '../data/trekCatalog.js';
-import { useSiteSettings } from '../lib/cms.js';
+import { useCms, useSiteSettings } from '../lib/cms.js';
+import { useCatalog } from '../lib/catalog.js';
+import { resolveCompanyStats } from '../lib/companyStats.js';
 
 const ease = [0.7, 0, 0.2, 1];
 
 export default function Intro() {
   const settings = useSiteSettings();
+  const { sectionsByKey } = useCms();
+  const { experiences } = useCatalog();
+  const routeCount = experiences?.length || TREKS.length;
+  const foundedStat = useMemo(() => {
+    const row = resolveCompanyStats(sectionsByKey).find((s) => s.key === 'founded_year');
+    const yr = Number(row?.value);
+    return Number.isFinite(yr) && yr > 1900 ? yr : 2024;
+  }, [sectionsByKey]);
   return (
     <section className="bg-white text-charcoal py-section-sm lg:py-section">
       <div className="max-w-[1400px] mx-auto px-6 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-12">
@@ -56,8 +66,8 @@ export default function Intro() {
             {settings.about_story}
           </p>
           <div className="mt-10 grid grid-cols-2 gap-6">
-            <Counter to={TREKS.length} label="Listed Routes" />
-            <Counter to={2024} label="Founded" />
+            <Counter to={routeCount} label="Listed Routes" />
+            <Counter to={foundedStat} label="Founded" />
           </div>
         </motion.div>
       </div>

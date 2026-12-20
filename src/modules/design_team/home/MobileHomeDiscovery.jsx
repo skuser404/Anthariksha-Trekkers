@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Mountain, Home, Package, CalendarDays, Users, Compass, Waves, Bus, MapPin,
-  Flame, Globe2, Tag, BookOpen, ShieldCheck, Headphones, Sparkles, ChevronDown, Landmark
+  Flame, Globe2, Tag, BookOpen, ShieldCheck, Headphones, ChevronDown, Landmark
 } from 'lucide-react';
 import { Container } from '../../../design/primitives.jsx';
 import { useSiteTheme } from '../../../lib/theme.js';
@@ -24,7 +24,7 @@ const PRIMARY_MOBILE_CATEGORIES = [
 const SECONDARY_MOBILE_SERVICES = [
   { label: 'Indian States', to: '/destinations?view=india#states-and-uts', icon: Landmark },
   { label: 'International', to: '/destinations?view=international', icon: Globe2 },
-  { label: 'Upcoming Treks', to: '/experiences', icon: Sparkles },
+  { label: 'Upcoming Treks', to: '/experiences', icon: Mountain },
   { label: 'Popular Treks', to: '/search?cat=trekking&country=in', icon: Flame },
   { label: 'Homestays & Stays', to: '/homestays', icon: Home },
   { label: 'Festival Trips', to: '/offers', icon: Tag },

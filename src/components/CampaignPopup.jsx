@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { experienceModalLinkState } from '../app/experienceNav.js';
 import { AnimatePresence } from 'framer-motion';
-import { ArrowRight, Calendar, Sparkles, Tag, TicketCheck } from 'lucide-react';
+import { ArrowRight, Calendar, Tag, TicketCheck } from 'lucide-react';
 import Modal from '../design/Modal.jsx';
 import DriveImage from './DriveImage.jsx';
 import { openCustomerAuthModal } from './CustomerAuthModal.jsx';
@@ -106,7 +107,8 @@ function resolveCampaignTarget(offer) {
 }
 
 export default function CampaignPopup() {
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
   const navigate = useNavigate();
   const { user, ready } = useSession();
   const { campaigns, available, loading } = useLiveCampaigns();
@@ -140,8 +142,8 @@ export default function CampaignPopup() {
     const pending = consumePendingRedeem();
     if (!pending?.targetPath) return;
     const dest = safeInternalPath(pending.targetPath, '/offers');
-    navigate(dest);
-  }, [ready, user, navigate]);
+    navigate(dest, dest.startsWith('/experiences/') ? { state: experienceModalLinkState(location) } : undefined);
+  }, [ready, user, navigate, location]);
 
   const activeOffer = useMemo(() => {
     const now = Date.now();
@@ -282,7 +284,7 @@ export default function CampaignPopup() {
       return;
     }
 
-    navigate(targetPath);
+    navigate(targetPath, targetPath.startsWith('/experiences/') ? { state: experienceModalLinkState(location) } : undefined);
   };
 
   const expiryText = formatOfferDate(activeOffer.endsAt);
@@ -309,7 +311,7 @@ export default function CampaignPopup() {
                 <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
                 <div className="absolute bottom-3 left-4 right-14">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.12em] text-forest-900 shadow-sm">
-                    <Sparkles size={12} aria-hidden />
+                    <Tag size={12} aria-hidden />
                     {activeOffer.subtitle}
                   </span>
                 </div>
@@ -320,7 +322,7 @@ export default function CampaignPopup() {
               <div>
                 {!activeOffer.imageUrl && (
                   <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-mountain-600 mb-1">
-                    <Sparkles size={12} aria-hidden />
+                    <Tag size={12} aria-hidden />
                     {activeOffer.subtitle}
                   </div>
                 )}

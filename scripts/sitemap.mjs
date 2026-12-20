@@ -11,7 +11,7 @@
  *     which is what the app renders, minus any trek the database marks inactive or
  *     not published; the database slug wins when it is set, as in the app;
  *   - explorer pages /destinations/<place>: places (and their region/district/city)
- *     that hold at least one listed trek; demo geography with no trek is left out;
+ *     that hold at least one listed trek and have a written guide (GUIDE_PLACE_IDS);
  *   - state guides /<state>, /<state>/itineraries, /<state>/destinations/<slug>,
  *     /<state>/itineraries/<slug>: published rows, merged with the static guide data
  *     the same way src/lib/stateTourism.js merges them.
@@ -28,6 +28,7 @@ import { basename, dirname, join } from 'node:path';
 import {
   SITE_ORIGIN,
   INDEXABLE_STATIC_PATHS,
+  GUIDE_PLACE_IDS,
   STATE_GUIDES,
   SLUG_PATTERN,
   absoluteUrl,
@@ -220,7 +221,7 @@ export async function collectSitemapEntries({
     const placeId = TREK_LOCATIONS[id]?.place;
     if (!placeId) continue;
     for (const place of getPathSync(placeId)) {
-      if (place.type === 'country' || !slugOk(place.id, 'place')) continue;
+      if (place.type === 'country' || !GUIDE_PLACE_IDS.includes(place.id) || !slugOk(place.id, 'place')) continue;
       add(`/destinations/${place.id}`, null, 'explorerPlaces');
     }
   }

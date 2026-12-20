@@ -148,20 +148,22 @@ export default function LegalDocumentLayout({
 
               <footer className="pt-6 border-t border-line text-[13px] text-muted space-y-1.5">
                 <p>
-                  <strong className="text-forest-900">Operator:</strong> {BUSINESS_IDENTITY.brandName} ·{' '}
-                  {BUSINESS_IDENTITY.legalEntityName}
+                  <strong className="text-forest-900">Operator:</strong> {BUSINESS_IDENTITY.brandName}
+                  {!/\[PENDING/i.test(BUSINESS_IDENTITY.legalEntityName || '') ? ` · ${BUSINESS_IDENTITY.legalEntityName}` : ''}
                 </p>
                 <p>
                   <strong className="text-forest-900">Leadership:</strong>{' '}
                   {(BUSINESS_IDENTITY.leadership || []).map((l) => `${l.name} (${l.role})`).join(' · ') || 'G. Sunil Kumar (Founder & CEO) · Anushka (Co-Founder)'}
                 </p>
                 <p>
-                  <strong className="text-forest-900">Contact:</strong> {BUSINESS_IDENTITY.supportEmail} ·{' '}
+                  <strong className="text-forest-900">Contact:</strong>{' '}
+                  {!/\[PENDING/i.test(BUSINESS_IDENTITY.supportEmail || '') ? `${BUSINESS_IDENTITY.supportEmail} · ` : ''}
                   <a href={BUSINESS_IDENTITY.supportPhoneHref} className="hover:underline">{BUSINESS_IDENTITY.supportPhone}</a>
                 </p>
                 <p>
-                  <strong className="text-forest-900">Grievance Officer:</strong>{' '}
-                  {BUSINESS_IDENTITY.grievanceOfficerName} · {BUSINESS_IDENTITY.grievanceOfficerContact}
+                  <strong className="text-forest-900">Grievance Desk:</strong>{' '}
+                  {!/\[PENDING/i.test(BUSINESS_IDENTITY.grievanceOfficerName || '') ? `${BUSINESS_IDENTITY.grievanceOfficerName} · ` : ''}
+                  {BUSINESS_IDENTITY.supportPhone}
                 </p>
                 <p>
                   <strong className="text-forest-900">Document:</strong> {title} · version {version}

@@ -9,7 +9,14 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SQL = (f) => fs.readFileSync(path.join(ROOT, 'ANTHARIKSHA_STAGING_SQL', f), 'utf8');
+const resolveSqlPath = (f) => {
+  for (const dir of ['ANTHARIKSHA_STAGING_SQL', 'ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION', 'ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/ROLLBACKS']) {
+    const p = path.join(ROOT, dir, f);
+    if (fs.existsSync(p)) return p;
+  }
+  return path.join(ROOT, 'ANTHARIKSHA_STAGING_SQL', f);
+};
+const SQL = (f) => fs.readFileSync(resolveSqlPath(f), 'utf8');
 const strip = (s) => s.replace(/--[^\n]*/g, '');
 let passed = 0;
 let failed = 0;

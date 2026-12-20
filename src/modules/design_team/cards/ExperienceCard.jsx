@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { experienceModalLinkState } from '../../../app/experienceNav.js';
 import { motion } from 'framer-motion';
 import { Heart, MapPin, Clock, Route, Star, CalendarDays, ArrowRight } from 'lucide-react';
 import DriveImage from '../../../components/DriveImage.jsx';
@@ -33,6 +34,8 @@ const fmtDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN',
  * - departure only from real `batches` rows ("Dates on request" otherwise)
  */
 export default function ExperienceCard({ exp, index = 0 }) {
+  const location = useLocation();
+  const modalState = experienceModalLinkState(location);
   const { has, toggle } = useWishlist();
   const { currentTheme } = useSiteTheme();
   const isFestivalActive = Boolean(currentTheme?.slug && currentTheme.slug !== 'forest-standard');
@@ -84,7 +87,11 @@ export default function ExperienceCard({ exp, index = 0 }) {
         </div>
         <button
           type="button"
-          onClick={() => toggle(exp.slug)}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            toggle(exp.slug);
+          }}
           aria-pressed={saved}
           aria-label={saved ? `Remove ${exp.title} from wishlist` : `Save ${exp.title} to wishlist`}
           className="absolute top-3 right-3 z-10 h-9 w-9 grid place-items-center rounded-full bg-white text-forest-900 shadow-card hover:scale-110 transition-transform duration-fast outline-none focus-visible:ring-4 focus-visible:ring-sky-500/40"
@@ -108,7 +115,7 @@ export default function ExperienceCard({ exp, index = 0 }) {
           <span className="truncate">{exp.location}</span>
         </div>
         <h3 className="mt-1.5 text-[17px] font-bold leading-snug text-forest-900">
-          <Link to={href} className="outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline">
+          <Link to={href} state={modalState} className="outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline">
             {exp.title}
           </Link>
         </h3>
@@ -167,6 +174,7 @@ export default function ExperienceCard({ exp, index = 0 }) {
               accessibility tree because the title link already announces this card. */}
           <Link
             to={href}
+            state={modalState}
             tabIndex={-1}
             aria-hidden="true"
             data-testid={`view-details-${exp.slug}`}

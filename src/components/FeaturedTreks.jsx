@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
 import { X, MapPin, Clock, Mountain, TrendingUp, Calendar, Check, ArrowRight, Sun, Navigation, Tag } from 'lucide-react';
 import { TREK_PRICES, useLiveTreks, formatINR } from '../lib/treks.js';
 import { computeDisplayPricing, formatPaise } from '../lib/pricing.js';
@@ -86,7 +86,7 @@ export default function FeaturedTreks() {
         </div>
 
         <div className="mt-14 lg:mt-20 flex justify-center">
-          <button onClick={() => setShowAll(true)} className="btn-pill border-ink text-ink">
+          <button type="button" onClick={() => setShowAll(true)} className="btn-pill border-ink text-ink">
             View More Trips <span className="arrow">→</span>
           </button>
         </div>
@@ -157,6 +157,7 @@ function AllTreksModal({ treks, onClose, onSelect }) {
           </div>
           <button
             ref={closeBtnRef}
+            type="button"
             onClick={onClose}
             aria-label="Close all trips"
             className="h-11 w-11 rounded-full bg-cream/10 text-cream hover:bg-ember grid place-items-center transition-colors outline-none focus-visible:ring-2 focus-visible:ring-cream"
@@ -173,6 +174,7 @@ function AllTreksModal({ treks, onClose, onSelect }) {
             return (
               <button
                 key={f.id}
+                type="button"
                 onClick={() => setFilter(f.id)}
                 className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-medium transition-all duration-300 border ${
                   isActive
@@ -204,6 +206,7 @@ function AllTreksModal({ treks, onClose, onSelect }) {
           {filtered.map((t, i) => (
             <motion.button
               key={t.id}
+              type="button"
               onClick={() => onSelect(t)}
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
@@ -313,6 +316,7 @@ function TrekCard({ trek, index, onOpen }) {
 
         <div className="mt-auto pt-6 flex items-center justify-between gap-3">
           <button
+            type="button"
             onClick={() => onOpen(trek, ref.current)}
             className="inline-flex items-center gap-2 text-sm font-medium link-underline"
           >
@@ -352,6 +356,7 @@ function Pill({ children, tone = 'default' }) {
 }
 
 function Meta({ icon: Icon, label, value }) {
+  if (value == null || String(value).trim() === '') return null;
   return (
     <div>
       <div className="flex items-center gap-1.5 text-muted">
@@ -366,13 +371,25 @@ function Meta({ icon: Icon, label, value }) {
 export function TrekModal({ trek, onClose }) {
   const { phoneHref } = useContactChannels();
   const { extras } = useTripExtras(trek?.id);
+  const isPresent = useIsPresent();
   const dialogRef = useRef(null);
   const scrollBodyRef = useRef(null);
   const sectionNavRef = useRef(null);
   const closeBtnRef = useRef(null);
+  const closedOnceRef = useRef(false);
   const onCloseRef = useRef(onClose);
   const [activeSection, setActiveSection] = useState('itinerary');
   onCloseRef.current = onClose;
+
+  useEffect(() => {
+    closedOnceRef.current = false;
+  }, [trek?.slug, trek?.id]);
+
+  const requestClose = () => {
+    if (!isPresent || closedOnceRef.current) return;
+    closedOnceRef.current = true;
+    onCloseRef.current?.();
+  };
 
   const jumpToSection = (sectionId) => {
     setActiveSection(sectionId);
@@ -387,13 +404,14 @@ export function TrekModal({ trek, onClose }) {
   };
 
   useEffect(() => {
+    if (!isPresent) return undefined;
     const prevFocused = document.activeElement;
     const releaseScroll = acquireScrollLock();
     const unregisterLayer = registerOverlayLayer({
       panelRef: dialogRef,
       dismissible: true,
       trapTab: true,
-      onEscape: () => onCloseRef.current?.()
+      onEscape: () => requestClose()
     });
     closeBtnRef.current?.focus();
 
@@ -402,15 +420,16 @@ export function TrekModal({ trek, onClose }) {
       releaseScroll();
       restoreFocusSafely(prevFocused, dialogRef.current);
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPresent]);
 
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.4 }}
-      className="fixed inset-0 z-[100] flex items-stretch justify-center"
+      transition={{ duration: isPresent ? 0.35 : 0.2 }}
+      className={`fixed inset-0 z-[100] flex items-stretch justify-center ${isPresent ? '' : 'pointer-events-none'}`}
       role="dialog"
       aria-modal="true"
       aria-label={`${trek.name} itinerary`}
@@ -420,15 +439,19 @@ export function TrekModal({ trek, onClose }) {
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         className="absolute inset-0 bg-forest-950/60"
-        onClick={onClose}
+        onClick={(e) => {
+          e.stopPropagation();
+          requestClose();
+        }}
       />
 
       <motion.div
         ref={dialogRef}
+        onClick={(e) => e.stopPropagation()}
         initial={{ y: 60, opacity: 0, scale: 0.98 }}
         animate={{ y: 0, opacity: 1, scale: 1 }}
         exit={{ y: 40, opacity: 0, scale: 0.98 }}
-        transition={{ duration: 0.55, ease: [0.7, 0, 0.2, 1] }}
+        transition={{ duration: isPresent ? 0.45 : 0.2, ease: [0.7, 0, 0.2, 1] }}
         className="relative z-10 w-full lg:my-10 lg:mx-6 lg:max-w-5xl bg-white text-charcoal rounded-none lg:rounded-panel overflow-hidden flex flex-col max-h-[100vh] lg:max-h-[90vh]"
       >
         <div className="relative h-56 sm:h-72 lg:h-80 overflow-hidden group/slideshow">
@@ -456,9 +479,12 @@ export function TrekModal({ trek, onClose }) {
           <button
             ref={closeBtnRef}
             type="button"
-            onClick={onClose}
+            onClick={(e) => {
+              e.stopPropagation();
+              requestClose();
+            }}
             aria-label="Close itinerary"
-            className="absolute top-4 right-4 z-20 h-10 w-10 cursor-pointer rounded-full bg-white/90 text-charcoal hover:bg-forest-900 hover:text-white transition-colors grid place-items-center outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+            className="pointer-events-auto absolute top-4 right-4 z-20 h-10 w-10 cursor-pointer rounded-full bg-white/90 text-charcoal hover:bg-forest-900 hover:text-white transition-colors grid place-items-center outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
           >
             <X size={18} className="pointer-events-none" aria-hidden />
           </button>
@@ -554,31 +580,39 @@ export function TrekModal({ trek, onClose }) {
             </ul>
           </nav>
 
-          {trek.story && (
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.3, duration: 0.7, ease: [0.7, 0, 0.2, 1] }}
-              className="mb-10 max-w-2xl space-y-5"
-            >
-              {trek.story.map((para, i) => (
-                <motion.p
-                  key={i}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.35 + i * 0.15, duration: 0.7 }}
-                  className={`serif leading-relaxed tracking-tight ${
-                    i === 0
-                      ? 'text-2xl lg:text-[1.65rem] text-charcoal font-medium'
-                      : 'text-lg lg:text-[1.15rem] text-muted'
-                  }`}
-                >
-                  {para}
-                </motion.p>
-              ))}
-              <div className="h-px w-12 bg-mountain-600 mt-8" />
-            </motion.div>
-          )}
+          {(() => {
+            const storyList = Array.isArray(trek.story)
+              ? trek.story.filter(Boolean)
+              : typeof trek.story === 'string' && trek.story.trim()
+                ? [trek.story.trim()]
+                : [];
+            if (!storyList.length) return null;
+            return (
+              <motion.div
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.3, duration: 0.7, ease: [0.7, 0, 0.2, 1] }}
+                className="mb-10 max-w-2xl space-y-5"
+              >
+                {storyList.map((para, i) => (
+                  <motion.p
+                    key={i}
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.35 + i * 0.15, duration: 0.7 }}
+                    className={`serif leading-relaxed tracking-tight ${
+                      i === 0
+                        ? 'text-2xl lg:text-[1.65rem] text-charcoal font-medium'
+                        : 'text-lg lg:text-[1.15rem] text-muted'
+                    }`}
+                  >
+                    {para}
+                  </motion.p>
+                ))}
+                <div className="h-px w-12 bg-mountain-600 mt-8" />
+              </motion.div>
+            );
+          })()}
 
           <div id="trek-sec-price" className="scroll-mt-20">
           {(() => {
@@ -667,22 +701,28 @@ export function TrekModal({ trek, onClose }) {
           <div className="mt-10 grid grid-cols-1 lg:grid-cols-12 gap-10">
             <div className="lg:col-span-5">
               <span className="eyebrow text-muted">Trek Highlights</span>
-              <ul className="mt-5 space-y-3.5">
-                {trek.highlights.map((h, i) => (
-                  <motion.li
-                    key={h}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.45 + i * 0.08, duration: 0.5 }}
-                    className="flex gap-3 text-[15px]"
-                  >
-                    <span className="mt-1 h-5 w-5 rounded-full bg-surface-green text-mountain-600 grid place-items-center flex-shrink-0">
-                      <Check size={12} strokeWidth={2.4} />
-                    </span>
-                    <span className="text-charcoal">{h}</span>
-                  </motion.li>
-                ))}
-              </ul>
+              {Array.isArray(trek.highlights) && trek.highlights.length > 0 ? (
+                <ul className="mt-5 space-y-3.5">
+                  {trek.highlights.map((h, i) => (
+                    <motion.li
+                      key={`${h}-${i}`}
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: 0.45 + i * 0.08, duration: 0.5 }}
+                      className="flex gap-3 text-[15px]"
+                    >
+                      <span className="mt-1 h-5 w-5 rounded-full bg-surface-green text-mountain-600 grid place-items-center flex-shrink-0">
+                        <Check size={12} strokeWidth={2.4} />
+                      </span>
+                      <span className="text-charcoal">{h}</span>
+                    </motion.li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-4 text-sm text-muted leading-relaxed">
+                  Verified trail highlights for this expedition are shared by our coordinators upon enquiry.
+                </p>
+              )}
 
               <div className="mt-10 p-5 rounded-card bg-mist-50 border border-line space-y-3">
                 <div className="eyebrow text-muted">Trip Scope</div>
@@ -712,46 +752,54 @@ export function TrekModal({ trek, onClose }) {
               <span className="eyebrow text-muted flex items-center gap-2">
                 <Calendar size={12} /> Itinerary
               </span>
-              <ol className="mt-6 relative">
-                <span className="absolute left-[7px] top-2 bottom-2 w-px bg-surface-stone" aria-hidden />
-                {trek.itinerary.map((d, i) => (
-                  <motion.li
-                    key={d.day}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.5 + i * 0.12, duration: 0.6, ease: [0.7, 0, 0.2, 1] }}
-                    className="relative pl-8 pb-8 last:pb-0"
-                  >
-                    <motion.span
-                      initial={{ scale: 0 }}
-                      animate={{ scale: 1 }}
-                      transition={{ delay: 0.55 + i * 0.12, duration: 0.4 }}
-                      className="absolute left-0 top-1 h-4 w-4 rounded-full bg-mountain-600 ring-4 ring-white"
-                    />
-                    <div className="eyebrow text-mountain-600">{d.day}</div>
-                    <div className="serif text-2xl mt-1 tracking-tight font-medium">{d.title}</div>
-                    {d.description && <p className="mt-2 text-[14px] text-muted leading-relaxed">{d.description}</p>}
-                    {(d.travelDistance || d.estimatedDuration || d.elevationInfo || d.meals || d.accommodation) && (
-                      <div className="mt-2.5 flex flex-wrap gap-2 text-[11.5px] font-semibold text-forest-900">
-                        {d.startLocation && d.endLocation && <span className="rounded-full bg-surface-green px-2.5 py-0.5">{d.startLocation} → {d.endLocation}</span>}
-                        {d.travelDistance && <span className="rounded-full bg-mist-50 border border-line px-2.5 py-0.5">{d.travelDistance}</span>}
-                        {d.estimatedDuration && <span className="rounded-full bg-mist-50 border border-line px-2.5 py-0.5">{d.estimatedDuration}</span>}
-                        {d.elevationInfo && <span className="rounded-full bg-mist-50 border border-line px-2.5 py-0.5">{d.elevationInfo}</span>}
-                        {d.meals && <span className="rounded-full bg-mist-50 border border-line px-2.5 py-0.5">Meals: {d.meals}</span>}
-                        {d.accommodation && <span className="rounded-full bg-mist-50 border border-line px-2.5 py-0.5">Stay: {d.accommodation}</span>}
-                      </div>
-                    )}
-                    <ul className="mt-3 space-y-1.5 text-[14.5px] text-charcoal leading-relaxed">
-                      {d.items.map((it) => (
-                        <li key={it} className="flex gap-2.5">
-                          <span className="mt-2 h-1 w-1 rounded-full bg-forest-950/45 flex-shrink-0" />
-                          <span>{it}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </motion.li>
-                ))}
-              </ol>
+              {Array.isArray(trek.itinerary) && trek.itinerary.length > 0 ? (
+                <ol className="mt-6 relative">
+                  <span className="absolute left-[7px] top-2 bottom-2 w-px bg-surface-stone" aria-hidden />
+                  {trek.itinerary.map((d, i) => (
+                    <motion.li
+                      key={d?.day || `day-${i}`}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.5 + i * 0.12, duration: 0.6, ease: [0.7, 0, 0.2, 1] }}
+                      className="relative pl-8 pb-8 last:pb-0"
+                    >
+                      <motion.span
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        transition={{ delay: 0.55 + i * 0.12, duration: 0.4 }}
+                        className="absolute left-0 top-1 h-4 w-4 rounded-full bg-mountain-600 ring-4 ring-white"
+                      />
+                      <div className="eyebrow text-mountain-600">{d?.day || `Day ${i + 1}`}</div>
+                      <div className="serif text-2xl mt-1 tracking-tight font-medium">{d?.title || ''}</div>
+                      {d?.description && <p className="mt-2 text-[14px] text-muted leading-relaxed">{d.description}</p>}
+                      {(d?.travelDistance || d?.estimatedDuration || d?.elevationInfo || d?.meals || d?.accommodation) && (
+                        <div className="mt-2.5 flex flex-wrap gap-2 text-[11.5px] font-semibold text-forest-900">
+                          {d.startLocation && d.endLocation && <span className="rounded-full bg-surface-green px-2.5 py-0.5">{d.startLocation} → {d.endLocation}</span>}
+                          {d.travelDistance && <span className="rounded-full bg-mist-50 border border-line px-2.5 py-0.5">{d.travelDistance}</span>}
+                          {d.estimatedDuration && <span className="rounded-full bg-mist-50 border border-line px-2.5 py-0.5">{d.estimatedDuration}</span>}
+                          {d.elevationInfo && <span className="rounded-full bg-mist-50 border border-line px-2.5 py-0.5">{d.elevationInfo}</span>}
+                          {d.meals && <span className="rounded-full bg-mist-50 border border-line px-2.5 py-0.5">Meals: {d.meals}</span>}
+                          {d.accommodation && <span className="rounded-full bg-mist-50 border border-line px-2.5 py-0.5">Stay: {d.accommodation}</span>}
+                        </div>
+                      )}
+                      {Array.isArray(d?.items) && d.items.length > 0 && (
+                        <ul className="mt-3 space-y-1.5 text-[14.5px] text-charcoal leading-relaxed">
+                          {d.items.map((it, itemIdx) => (
+                            <li key={`${it}-${itemIdx}`} className="flex gap-2.5">
+                              <span className="mt-2 h-1 w-1 rounded-full bg-forest-950/45 flex-shrink-0" />
+                              <span>{it}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </motion.li>
+                  ))}
+                </ol>
+              ) : (
+                <div className="mt-5 rounded-card border border-line bg-mist-50 p-4 text-sm text-muted leading-relaxed">
+                  Day-wise itinerary for this expedition is shared by our planners on enquiry so batch timings match your travel window.
+                </div>
+              )}
             </div>
           </div>
 
@@ -796,7 +844,7 @@ export function TrekModal({ trek, onClose }) {
           <TrekReviews trekId={trek.id} trekName={trek.name} />
           <GroupPicturesGallery trekId={trek.id} trekNames={{ [trek.id]: trek.name }} title={`Group pictures · ${trek.name}`} />
           {/* Trip-specific opt-out (catalogue flag); every other trip keeps Explore Nearby. */}
-          {trek.hideExploreNearby !== true && <NearbyExplore trekId={trek.id} />}
+          {trek.hideExploreNearby !== true && <NearbyExplore trekId={trek.id} trek={trek} />}
           <div id="trek-sec-dos-donts" className="scroll-mt-20">
             <TrekGuidelines trekId={trek.id} trekName={trek.name} />
           </div>
@@ -864,6 +912,7 @@ export function TrekModal({ trek, onClose }) {
 }
 
 function Stat({ icon: Icon, label, value }) {
+  if (value == null || String(value).trim() === '') return null;
   return (
     <div>
       <div className="flex items-center gap-2 text-muted">
@@ -903,11 +952,13 @@ function TrekGalleryStrip({ images }) {
 }
 
 function IncludedRow({ items }) {
+  const list = Array.isArray(items) ? items.filter(Boolean) : [];
+  if (!list.length) return null;
   return (
     <section className="mt-12 pt-10 border-t border-line">
       <span className="eyebrow text-muted">What's Included</span>
       <ul className="mt-5 flex flex-wrap gap-2">
-        {items.map((it) => (
+        {list.map((it) => (
           <li
             key={it}
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-surface-green border border-mountain-600/25 text-charcoal text-sm"
@@ -921,23 +972,25 @@ function IncludedRow({ items }) {
 }
 
 function PickupPoints({ points }) {
+  const list = Array.isArray(points) ? points.filter(Boolean) : [];
+  if (!list.length) return null;
   return (
     <section className="mt-12 pt-10 border-t border-line">
       <span className="eyebrow text-muted">Friday-Night Pickup Points</span>
       <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {points.map((p) => (
+        {list.map((p, idx) => (
           <div
-            key={p.name + p.time}
+            key={`${p?.name || 'pickup'}-${p?.time || idx}`}
             className="flex items-center gap-4 rounded-card border border-line bg-mist-50 px-4 py-3"
           >
             <div className="h-9 w-9 rounded-full bg-surface-green text-mountain-600 grid place-items-center flex-shrink-0">
               <MapPin size={15} strokeWidth={1.8} />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="font-medium text-sm text-charcoal">{p.name}</div>
-              <div className="text-xs text-muted">{p.detail}</div>
+              <div className="font-medium text-sm text-charcoal">{p?.name || ''}</div>
+              <div className="text-xs text-muted">{p?.detail || ''}</div>
             </div>
-            <div className="text-xs font-medium text-mountain-600 whitespace-nowrap">{p.time}</div>
+            <div className="text-xs font-medium text-mountain-600 whitespace-nowrap">{p?.time || ''}</div>
           </div>
         ))}
       </div>
@@ -949,11 +1002,13 @@ function PickupPoints({ points }) {
 }
 
 function ThingsToCarry({ items }) {
+  const list = Array.isArray(items) ? items.filter(Boolean) : [];
+  if (!list.length) return null;
   return (
     <section className="mt-12 pt-10 border-t border-line">
       <span className="eyebrow text-muted">Things To Carry</span>
       <ul className="mt-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
-        {items.map((it) => (
+        {list.map((it) => (
           <li
             key={it}
             className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-mist-50 border border-line text-[13.5px] text-charcoal"
@@ -967,6 +1022,8 @@ function ThingsToCarry({ items }) {
 }
 
 function KnowBefore({ items, title = 'Know Before You Go' }) {
+  const list = Array.isArray(items) ? items.filter(Boolean) : typeof items === 'string' && items.trim() ? [items.trim()] : [];
+  if (!list.length) return null;
   return (
     <section className="mt-12 pt-10 border-t border-line">
       <details className="group">
@@ -975,7 +1032,7 @@ function KnowBefore({ items, title = 'Know Before You Go' }) {
           <span className="text-xs text-mountain-600 group-open:rotate-180 transition-transform">▾</span>
         </summary>
         <ul className="mt-5 space-y-3">
-          {items.map((it, i) => (
+          {list.map((it, i) => (
             <li key={i} className="flex gap-3 text-[14.5px] text-charcoal leading-relaxed">
               <span className="mt-2 h-1 w-1 rounded-full bg-forest-950/45 flex-shrink-0" />
               <span>{it}</span>
@@ -988,12 +1045,14 @@ function KnowBefore({ items, title = 'Know Before You Go' }) {
 }
 
 function FaqList({ faqs }) {
+  const list = Array.isArray(faqs) ? faqs.filter((f) => f && f.q) : [];
   const [openIdx, setOpenIdx] = useState(0);
+  if (!list.length) return null;
   return (
     <section className="mt-12 pt-10 border-t border-line">
       <span className="eyebrow text-muted">Frequently Asked</span>
       <div className="mt-5 space-y-3">
-        {faqs.map((f, i) => {
+        {list.map((f, i) => {
           const isOpen = openIdx === i;
           return (
             <div
@@ -1030,24 +1089,28 @@ function FaqList({ faqs }) {
 }
 
 function Policies({ data }) {
+  const confirmation = Array.isArray(data?.confirmation) ? data.confirmation : [];
+  const cancellation = Array.isArray(data?.cancellation) ? data.cancellation : [];
+  if (!confirmation.length && !cancellation.length) return null;
   return (
     <section className="mt-12 pt-10 border-t border-line">
       <span className="eyebrow text-muted">Booking Policies</span>
       <div className="mt-5 grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <PolicyCard title="Confirmation" items={data.confirmation} />
-        <PolicyCard title="Cancellation" items={data.cancellation} tone="ember" />
+        {confirmation.length > 0 && <PolicyCard title="Confirmation" items={confirmation} />}
+        {cancellation.length > 0 && <PolicyCard title="Cancellation" items={cancellation} tone="ember" />}
       </div>
     </section>
   );
 }
 
 function PolicyCard({ title, items, tone }) {
+  const list = Array.isArray(items) ? items : [];
   const accent = tone === 'ember' ? 'text-mountain-600' : 'text-charcoal';
   return (
     <div className="rounded-card border border-line bg-mist-50 p-5 lg:p-6">
       <h4 className={`serif text-xl mb-4 ${accent}`}>{title} Policy</h4>
       <ul className="space-y-2.5">
-        {items.map((it, i) => (
+        {list.map((it, i) => (
           <li key={i} className="flex gap-3 text-[13.5px] text-charcoal leading-relaxed">
             <span className="mt-2 h-1 w-1 rounded-full bg-forest-950/45 flex-shrink-0" />
             <span>{it}</span>

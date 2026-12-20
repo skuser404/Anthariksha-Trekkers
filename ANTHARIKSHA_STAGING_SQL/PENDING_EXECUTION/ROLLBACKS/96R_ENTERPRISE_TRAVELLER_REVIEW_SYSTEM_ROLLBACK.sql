@@ -252,6 +252,11 @@ grant execute on function public.admin_delete_trek_review(uuid, text) to authent
 revoke all on function public.get_public_trek_reviews(text, integer, integer) from public;
 grant execute on function public.get_public_trek_reviews(text, integer, integer) to anon, authenticated;
 
+drop policy if exists testimonials_public_read on public.testimonials;
+create policy testimonials_public_read on public.testimonials
+  for select
+  using (is_published = true and moderation_status = 'approved' and permission_granted = true);
+
 revoke select on table public.testimonials from anon;
 grant select (
   id, reviewer_name, trek_id, rating, body, review_date, display_order, created_at,

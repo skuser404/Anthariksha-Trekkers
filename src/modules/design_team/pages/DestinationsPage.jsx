@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { useModalAwareSearchParams } from '../../../app/experienceNav.js';
 import { ChevronRight, MapPin, Info, Send } from 'lucide-react';
 import { PageHero, Container, EmptyState, ButtonLink } from '../../../design/primitives.jsx';
 import ExperienceCard from '../cards/ExperienceCard.jsx';
@@ -14,7 +15,7 @@ import { usePageTitle } from '../../../app/usePageTitle.js';
  * Uses the same geography source as the search selectors.
  */
 export default function DestinationsPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useModalAwareSearchParams();
   const placeId = params.get('place') || '';
   const place = getPlaceSync(placeId);
   const { experiences } = useCatalog();
@@ -122,7 +123,7 @@ export default function DestinationsPage() {
           {GEO_SOURCE.status === 'DEMO' && (
             <p className="mt-10 flex items-start gap-2 text-[12.5px] text-muted">
               <Info size={14} className="mt-[2px] shrink-0" aria-hidden />
-              The location hierarchy is demonstration data and is still being verified. Experience listings are real.
+              Places without a listed trip can be planned on request.
             </p>
           )}
           {!place && (

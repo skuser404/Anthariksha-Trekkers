@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Users, MapPin, Bus, PlusCircle, ShieldAlert, CheckCircle2, UserX, RefreshCw } from 'lucide-react';
+import { Users, MapPin, Bus, PlusCircle, ShieldAlert, CheckCircle2, UserX, RefreshCw, FileSpreadsheet } from 'lucide-react';
+import TrekLeadParticipantSheetPanel from './TrekLeadParticipantSheetPanel.jsx';
 import { supabase } from '../../lib/supabase.js';
 import { TREKS } from '../../data/trekCatalog.js';
 import { useAdminControl } from '../adminSessionContext.jsx';
 import { EditorShell, LiveBadge, toast } from '../editors/_shared.jsx';
 
 export default function TrekLeadManagementView() {
-  const { user, canAccess, canMutate } = useAdminControl();
+  const { user, roleKey, canAccess, canMutate } = useAdminControl();
   const [tab, setTab] = useState('departures');
   const [treks, setTreks] = useState([]);
   const [departures, setDepartures] = useState([]);
@@ -25,6 +26,9 @@ export default function TrekLeadManagementView() {
   const [busForm, setBusForm] = useState({ bus_name: '', vehicle_reg_no: '', bus_operator: '', driver_contact: '', seating_capacity: 20, pickup_route: '', assigned_lead_id: '' });
   const [paxForm, setPaxForm] = useState({ booking_id: '', pickup_point_id: '', bus_id: '', assigned_lead_id: '' });
   const [leadEvents, setLeadEvents] = useState([]);
+  const [leadsError, setLeadsError] = useState('');
+
+  const activeLeads = useMemo(() => leads.filter((l) => l.is_active), [leads]);
 
   async function notifyLeadLifecycle(payload) {
     try {
@@ -64,6 +68,7 @@ export default function TrekLeadManagementView() {
     if (depRes.data?.[0]) setSelectedDepId((p) => p || depRes.data[0].id);
     setPickups(pkRes.data || []);
     setLeads(lRes.data || []);
+    setLeadsError(lRes.error ? lRes.error.message || 'Could not load Trek Lead profiles.' : '');
     setLeadAssignments(laRes.data || []);
     setBuses(bRes.data || []);
     setBookings(bkRes.data || []);
@@ -392,6 +397,7 @@ export default function TrekLeadManagementView() {
               ['departures', '1. Departures & Pickups', MapPin],
               ['leads', '2. Trek Leads & Expiry', Users],
               ['buses', '3. Buses & Passenger Allocation', Bus],
+              ['plans', '4. Trek Plans, Sheets & Reports', FileSpreadsheet],
             ].map(([k, label, Icon]) => (
               <button
                 key={k}
@@ -474,6 +480,16 @@ export default function TrekLeadManagementView() {
               </form>
 
               <div className="space-y-1.5 pt-2 border-t border-cream/10">
+                {leadsError && (
+                  <div className="rounded-lg border border-red-400/35 bg-red-500/10 px-3 py-2 text-[11.5px] text-red-200">
+                    Could not load Trek Lead accounts: {leadsError}
+                  </div>
+                )}
+                {!leadsError && leads.length === 0 && (
+                  <div className="rounded-lg border border-cream/15 bg-base/70 px-3 py-2.5 text-[11.5px] text-cream/70">
+                    No Trek Lead login accounts registered yet. Add one above so they appear in Bus &amp; Departure dropdowns. (Note: Review QR leader names are display-only labels and do not create portal accounts.)
+                  </div>
+                )}
                 {leads.map((l) => (
                   <div key={l.id} className="flex items-center justify-between rounded bg-base px-3 py-2 border border-cream/10">
                     <div>
@@ -588,10 +604,23 @@ export default function TrekLeadManagementView() {
                 <input placeholder="Driver Contact" value={busForm.driver_contact} onChange={(e) => setBusForm({ ...busForm, driver_contact: e.target.value })} className="h-9 px-2.5 rounded bg-base border border-cream/15" />
                 <input required type="number" min={1} max={120} placeholder="Capacity" value={busForm.seating_capacity} onChange={(e) => setBusForm({ ...busForm, seating_capacity: Number(e.target.value) })} className="h-9 px-2.5 rounded bg-base border border-cream/15" />
                 <select value={busForm.assigned_lead_id} onChange={(e) => setBusForm({ ...busForm, assigned_lead_id: e.target.value })} className="h-9 px-2 rounded bg-base border border-cream/15">
-                  <option value="">Assigned Lead</option>
-                  {leads.filter((l) => l.is_active).map((l) => <option key={l.id} value={l.id}>{l.lead_name}</option>)}
+                  <option value="">{activeLeads.length ? 'Assigned Lead (optional)' : 'No registered leads yet'}</option>
+                  {activeLeads.map((l) => <option key={l.id} value={l.id}>{l.lead_name}</option>)}
                 </select>
               </div>
+              {leadsError && (
+                <div className="rounded-lg border border-red-400/35 bg-red-500/10 px-3 py-2 text-[11.5px] text-red-200">
+                  Could not load Trek Leads: {leadsError}
+                </div>
+              )}
+              {!leadsError && activeLeads.length === 0 && (
+                <div className="rounded-lg border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-[11.5px] text-amber-100 flex flex-wrap items-center justify-between gap-2">
+                  <span>No active Trek Lead accounts registered yet. You can save the bus unassigned or invite a lead first.</span>
+                  <button type="button" onClick={() => setTab('leads')} className="underline font-semibold text-amber-200 hover:text-white shrink-0">
+                    Go to Tab 2: Invite Trek Lead
+                  </button>
+                </div>
+              )}
               <input placeholder="Pickup Route Summary" value={busForm.pickup_route} onChange={(e) => setBusForm({ ...busForm, pickup_route: e.target.value })} className="w-full h-9 px-2.5 rounded bg-base border border-cream/15" />
               {canMutate && <button type="submit" className="px-4 py-2 rounded-lg bg-ember text-base font-bold">Add Bus Allocation</button>}
 
@@ -630,8 +659,8 @@ export default function TrekLeadManagementView() {
                   {depBuses.map((b) => <option key={b.id} value={b.id}>{b.bus_name} ({busSeatCount(b.id)}/{b.seating_capacity})</option>)}
                 </select>
                 <select value={paxForm.assigned_lead_id} onChange={(e) => setPaxForm({ ...paxForm, assigned_lead_id: e.target.value })} className="h-9 px-2 rounded bg-base border border-cream/15">
-                  <option value="">Assign Lead</option>
-                  {leads.filter((l) => l.is_active).map((l) => <option key={l.id} value={l.id}>{l.lead_name}</option>)}
+                  <option value="">{activeLeads.length ? 'Assign Lead' : 'No leads yet'}</option>
+                  {activeLeads.map((l) => <option key={l.id} value={l.id}>{l.lead_name}</option>)}
                 </select>
               </div>
               {canMutate && <button type="submit" className="px-4 py-2 rounded-lg bg-moss text-base font-bold">Save Passenger Assignment</button>}
@@ -651,6 +680,17 @@ export default function TrekLeadManagementView() {
               </div>
             </form>
           </div>
+        )}
+
+        {/* TAB 4: Trek Plans, Participant Sheets & Versioned Reports */}
+        {tab === 'plans' && (
+          <TrekLeadParticipantSheetPanel
+            trekOptions={trekOptions}
+            leads={leads}
+            departures={departures}
+            canMutate={canMutate}
+            roleKey={roleKey}
+          />
         )}
       </div>
     </EditorShell>

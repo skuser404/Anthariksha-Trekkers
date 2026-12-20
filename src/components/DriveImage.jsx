@@ -3,7 +3,7 @@ import { ImageOff } from 'lucide-react';
 import { toDriveImageURL, extractDriveId, isDriveURL } from '../lib/drive.js';
 import { localVariants, optimizedSrc } from '../lib/media.js';
 
-const FALLBACK_SRC = '/images/ridge-peak.jpg';
+const FALLBACK_SRC = '/images/web/ridge-peak-1600.webp';
 const SIZES_DEFAULT = '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw';
 
 function encodeLocalSafe(url) {

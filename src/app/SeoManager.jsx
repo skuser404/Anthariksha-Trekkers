@@ -1,42 +1,27 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { applyRouteSeo } from '../lib/seo.js';
-import { SITE_ORIGIN } from '../config/seoRoutes.js';
+import { breadcrumbLd } from '../config/seoMeta.js';
 
-function updateBreadcrumbSchema(pathname, canonical) {
-  const id = 'anth-breadcrumb-ld';
-  const existing = document.head.querySelector(`#${id}`);
-  if (!canonical) {
-    existing?.remove();
-    return;
-  }
-  const segments = pathname.split('/').filter(Boolean);
-  const itemListElement = [
-    { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_ORIGIN}/` }
-  ];
-  let acc = '';
-  segments.forEach((seg, idx) => {
-    acc += `/${seg}`;
-    const label = decodeURIComponent(seg).replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-    itemListElement.push({
-      '@type': 'ListItem',
-      position: idx + 2,
-      name: label,
-      item: `${SITE_ORIGIN}${acc}`
-    });
+/**
+ * Keeps page-level structured data in step with the route. The build writes these blocks with
+ * data-seo-path; a block for another path is removed, so nothing from the first page stays behind
+ * after in-site navigation, and a prerendered breadcrumb is never repeated.
+ */
+function syncStructuredData(pathname, canonical) {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  document.head.querySelectorAll('script[type="application/ld+json"][data-seo-path]').forEach((node) => {
+    if (!canonical || node.getAttribute('data-seo-path') !== path) node.remove();
   });
-  const el = existing || (() => {
-    const s = document.createElement('script');
-    s.type = 'application/ld+json';
-    s.id = id;
-    document.head.appendChild(s);
-    return s;
-  })();
-  el.textContent = JSON.stringify({
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement
-  });
+  if (!canonical || document.head.querySelector('#anth-breadcrumb-ld')) return;
+  const data = breadcrumbLd(path);
+  if (!data) return;
+  const el = document.createElement('script');
+  el.type = 'application/ld+json';
+  el.id = 'anth-breadcrumb-ld';
+  el.setAttribute('data-seo-path', path);
+  el.textContent = JSON.stringify(data);
+  document.head.appendChild(el);
 }
 
 /** Sets canonical link, hreflang="en-IN", BreadcrumbList JSON-LD and robots meta on every route change. */
@@ -57,7 +42,7 @@ export default function SeoManager() {
     } else {
       altNode?.remove();
     }
-    updateBreadcrumbSchema(pathname, seo?.canonical);
+    syncStructuredData(pathname, seo?.canonical);
   }, [pathname, search]);
   return null;
 }

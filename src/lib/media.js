@@ -39,6 +39,12 @@ const VARIANTS = {
   '/KALASA FRONT VIEW.jpg': 'kalasa-front-view'
 };
 
+/**
+ * `sizes` for the main picture of inner pages. Phones get the 800 px file (over 2x sharpness in
+ * a 350 px frame) instead of the 1600 px one. The build preloads with the same value.
+ */
+export const HERO_SIZES = '(max-width: 640px) 260px, (max-width: 1024px) 92vw, 520px';
+
 export const LOGO_SRC = '/images/web/logo-192.png';
 
 function variantKey(src) {

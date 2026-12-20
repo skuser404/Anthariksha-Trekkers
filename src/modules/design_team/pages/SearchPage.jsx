@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useModalAwareSearchString } from '../../../app/experienceNav.js';
 import { SearchX, Send, Compass, Info, MapPin, SlidersHorizontal } from 'lucide-react';
 import AdventureSearchPanel from '../search/AdventureSearchPanel.jsx';
 import ExperienceCard from '../cards/ExperienceCard.jsx';
@@ -39,7 +40,8 @@ function rank(x) {
 export default function SearchPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { category, values } = useMemo(() => fromSearchParams(new URLSearchParams(location.search)), [location.search]);
+  const effectiveSearch = useModalAwareSearchString();
+  const { category, values } = useMemo(() => fromSearchParams(new URLSearchParams(effectiveSearch)), [effectiveSearch]);
   const { experiences, loading } = useCatalog();
   const [sort, setSort] = useState('recommended');
   const meta = getCategory(category);

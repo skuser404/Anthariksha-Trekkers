@@ -57,9 +57,10 @@ const STATE_ITINERARY_GROUPS = [
 ];
 
 const EXTRA_TREK_GEO = {
-  dudhsagar: { country: 'India', state: 'Goa', district: 'North Goa', destination: 'Dudhsagar Falls', category: 'trekking', placeId: 'dst-dudhsagar', publicRoute: '/experiences/dudhsagar' },
-  meghalaya: { country: 'India', state: 'Meghalaya', district: 'East Khasi Hills', destination: 'Shillong & Cherrapunji', category: 'domestic_trips', placeId: null, publicRoute: '/experiences/meghalaya' },
-  'himalayan-basecamp': { country: 'India', state: 'Uttarakhand', district: 'Garhwal', destination: 'Himalayan Basecamp', category: 'trekking', placeId: null, publicRoute: '/experiences/himalayan-basecamp' }
+  dudhsagar: { country: 'India', state: 'Goa', district: 'North Goa', destination: 'Dudhsagar Falls', category: 'trekking', placeId: 'dst-dudhsagar', publicRoute: '/experiences/dudhsagar', fallbackImage: '/images/treks/dudhsagar.jpg' },
+  meghalaya: { country: 'India', state: 'Meghalaya', district: 'East Khasi Hills', destination: 'Shillong & Cherrapunji', category: 'domestic_trips', placeId: null, publicRoute: '/experiences/meghalaya', fallbackImage: '/images/destinations/meghalaya.jpg' },
+  'himalayan-basecamp': { country: 'India', state: 'Uttarakhand', district: 'Garhwal', destination: 'Himalayan Basecamp', category: 'trekking', placeId: null, publicRoute: '/experiences/himalayan-basecamp', fallbackImage: '/images/treks/har-ki-dun.jpg' },
+  'merthi-gudda': { country: 'India', state: 'Karnataka', district: 'Chikmagalur', destination: 'Kalasa', category: 'trekking', placeId: 'ka-kalasa', publicRoute: '/experiences/merthi-gudda', fallbackImage: '/images/web/green-ridge-1600.webp' }
 };
 
 const DESTINATION_IMAGES = {
@@ -263,7 +264,7 @@ export function buildUnifiedCatalogue({
     const pricing = mergePricingFields(id, db, pricingByTrekId.get(id), TREK_PRICES[id] ?? base.price);
     const imgs = imagesByTrekId[id] || [];
     const gallery = imgs.length ? imgs.map((x) => x.image_url) : (db?.gallery?.length ? db.gallery : base.gallery || []);
-    const coverImg = imgs.find((i) => i.is_cover)?.image_url || imgs[0]?.image_url || db?.image || base.image || null;
+    const coverImg = imgs.find((i) => i.is_cover)?.image_url || imgs[0]?.image_url || db?.image || base.image || extraGeo.fallbackImage || null;
 
     register({
       id,

@@ -1,15 +1,15 @@
 import { motion } from 'framer-motion';
 import { Compass, MapPin } from 'lucide-react';
-import { getNearbyPlaces } from '../lib/explorePlaces.js';
+import { getTrekNearbyPlaces } from '../lib/trekNearbyPlaces.js';
 import DriveImage from './DriveImage.jsx';
 
 /**
- * Compact "Nearby Explore" strip rendered inside TrekModal.
- * Picks 2-5 curated locations based on the trek's id.
+ * Compact "Explore Nearby" strip rendered inside TrekModal.
+ * Picks destination-accurate locations based on the trek's id & region.
  * Light-themed (matches modal cream background, not the dark site).
  */
-export default function NearbyExplore({ trekId }) {
-  const places = getNearbyPlaces(trekId);
+export default function NearbyExplore({ trekId, trek = null }) {
+  const places = getTrekNearbyPlaces(trekId, trek);
   if (!places || places.length === 0) return null;
 
   return (
@@ -25,10 +25,10 @@ export default function NearbyExplore({ trekId }) {
         {places.map((p, i) => (
           <motion.article
             key={p.slug}
-            initial={{ opacity: 0, y: 16 }}
+            initial={{ opacity: 1, y: 8 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-40px' }}
-            transition={{ duration: 0.6, ease: [0.7, 0, 0.2, 1], delay: i * 0.06 }}
+            viewport={{ once: true, amount: 0.01 }}
+            transition={{ duration: 0.45, ease: [0.7, 0, 0.2, 1], delay: i * 0.05 }}
             whileHover={{ y: -4 }}
             className="group relative overflow-hidden rounded-xl bg-mist-50 border border-line hover:border-mountain-600/50 transition-colors duration-500"
           >
@@ -36,6 +36,7 @@ export default function NearbyExplore({ trekId }) {
               <DriveImage
                 src={p.image}
                 alt={p.name}
+                loading="eager"
                 width={800}
                 sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 320px"
                 className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1000ms] group-hover:scale-[1.06]"

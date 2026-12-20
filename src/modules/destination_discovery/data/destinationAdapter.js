@@ -184,7 +184,7 @@ export function buildDestinationRecords(experiences = []) {
     } else if (linked.length > 1) {
       summary = `${linked.length} listed experiences across ${place.name}.`;
     } else {
-      summary = `${LEVEL_LABEL[place.type]} in the ${scope} demonstration directory — experiences planned on request.`;
+      summary = `${LEVEL_LABEL[place.type]} in our destination directory. Trips here are planned on request.`;
     }
 
     const searchHaystack = norm([
@@ -317,17 +317,11 @@ export function getDestinationDetail(placeId, experiences = []) {
       title: exp.title,
       bestSeason: exp.raw?.bestSeason || null,
       fromBangalore: exp.raw?.fromBangalore || null,
-      durationLabel: exp.durationLabel || null
+      durationLabel: exp.durationLabel || null,
+      difficultyLabel: exp.difficultyLabel || null,
+      distance: exp.distance || null
     }))
     .filter((n) => n.bestSeason || n.fromBangalore || n.durationLabel);
-
-  // Missing backend fields explicitly documented for CONTENT_DESTINATIONS / DATABASE
-  const missingFields = [
-    'Verified GPS coordinates & route geometry (TRACKING_MAPS / DATABASE)',
-    'Verified altitude, distance & duration records (CONTENT_DESTINATIONS)',
-    'Forest permit & seasonal closure status (CONTENT_DESTINATIONS)',
-    'Live departure capacity & pricing rules (BOOKING_PAYMENTS / DATABASE)'
-  ];
 
   return {
     place,
@@ -343,7 +337,6 @@ export function getDestinationDetail(placeId, experiences = []) {
     linkedExperiences,
     nearbyStops,
     catalogNotes,
-    missingFields,
     dataStatus: {
       geographyStatus: GEO_SOURCE.status,
       geographyVerification: GEO_SOURCE.verification,

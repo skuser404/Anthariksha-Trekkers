@@ -29,7 +29,6 @@ import { ArrowRight, Bus, CalendarDays, Compass, Headphones, Home as HomeIcon, L
 import AdventureSearchPanel from '../design_team/search/AdventureSearchPanel.jsx';
 import { Container } from '../../design/primitives.jsx';
 import { EASE_EDITORIAL } from '../../design/motion.jsx';
-import FestivalSceneArt from './FestivalScene.jsx';
 import { FestivalIcon, FestivalParticles } from './festival/ornaments.jsx';
 import { heroTreatment } from './festival/sceneColours.js';
 import { festivalDesignById } from '../../lib/festivalDesigns.js';
@@ -112,7 +111,16 @@ export default function FestivalSceneHero({ theme, category, onCategoryChange })
   const showCountdown = exp.layoutArchetype === 'centered_celebration_countdown' && Boolean(exp.countdownTargetIso);
   const primaryTo = exp.heroCtaPrimaryTo || '/explore';
   const secondaryTo = exp.heroCtaSecondaryTo || '';
-  const photoSrc = theme?.heroImage && isSafeThemeImageUrl(theme.heroImage) ? theme.heroImage : null;
+  const fallbackPhotoByTheme = (() => {
+    const k = `${theme?.slug || ''} ${exp?.occasion || ''}`.toLowerCase();
+    if (k.includes('christmas') || k.includes('winter') || k.includes('himalaya') || k.includes('snow')) return '/images/treks/kuari-pass.jpg';
+    if (k.includes('pongal') || k.includes('tamil')) return '/images/destinations/tamil-nadu.jpg';
+    if (k.includes('onam') || k.includes('kerala')) return '/images/destinations/kerala.jpg';
+    if (k.includes('monsoon') || k.includes('waterfall')) return '/images/treks/dudhsagar.jpg';
+    if (k.includes('new_year') || k.includes('new-year') || k.includes('diwali') || k.includes('sunrise')) return '/images/web/hero-sunrise-1600.webp';
+    return '/images/web/ridge-peak-1600.webp';
+  })();
+  const photoSrc = theme?.heroImage && isSafeThemeImageUrl(theme.heroImage) ? theme.heroImage : fallbackPhotoByTheme;
   const headerRgb = (() => {
     const hex = String(palette?.header || design?.palette?.header || '#0B1A33').replace('#', '');
     if (!/^[0-9a-f]{6}$/i.test(hex)) return '10, 22, 46';
@@ -147,28 +155,21 @@ export default function FestivalSceneHero({ theme, category, onCategoryChange })
         data-layout={layout}
         style={style}
       >
-        {photoSrc ? (
-          <>
-            <img
-              src={photoSrc}
-              alt={`${theme?.name || 'Festival'} panoramic landscape backdrop`}
-              fetchpriority="high"
-              className="absolute inset-0 -z-20 h-full w-full object-cover object-[72%_center] sm:object-center"
-            />
-            <div className="absolute inset-0 -z-10 sm:hidden" style={{ background: `linear-gradient(180deg, rgba(${headerRgb}, 0.42) 0%, rgba(${headerRgb}, 0.68) 48%, rgba(${headerRgb}, 0.88) 100%)` }} aria-hidden="true" />
-            <div className="absolute inset-0 -z-10 hidden sm:block" style={{ background: photoBgStyle }} aria-hidden="true" />
-            <div className="absolute inset-x-0 bottom-0 h-32 -z-10 bg-gradient-to-t from-black/55 to-transparent" aria-hidden="true" />
-          </>
-        ) : (
-          <>
-            {/* Wide screens: fallback vector scene behind the text when no photo asset is attached. */}
-            <div className={`fx-art absolute inset-x-0 bottom-28 -z-20 ${WIDE.show}`}>
-              <FestivalSceneArt design={design} layout={layout} mode="background" palette={palette} sign={exp.signText} className="h-full w-full" />
-            </div>
-            <div className={`absolute inset-x-0 bottom-0 h-28 -z-20 ${WIDE.show}`} style={{ background: 'var(--fx-ground)' }} aria-hidden="true" />
-            <div className={`fx-hero-veil absolute inset-0 -z-10 ${WIDE.show}`} aria-hidden="true" />
-          </>
-        )}
+        <img
+          src={photoSrc}
+          alt={`${theme?.name || 'Festival'} panoramic mountain landscape`}
+          fetchpriority="high"
+          onError={(e) => {
+            if (!e.currentTarget.dataset.fallbackApplied) {
+              e.currentTarget.dataset.fallbackApplied = '1';
+              e.currentTarget.src = '/images/web/ridge-peak-1600.webp';
+            }
+          }}
+          className="absolute inset-0 -z-20 h-full w-full object-cover object-[72%_center] sm:object-center"
+        />
+        <div className="absolute inset-0 -z-10 sm:hidden" style={{ background: `linear-gradient(180deg, rgba(${headerRgb}, 0.42) 0%, rgba(${headerRgb}, 0.68) 48%, rgba(${headerRgb}, 0.88) 100%)` }} aria-hidden="true" />
+        <div className="absolute inset-0 -z-10 hidden sm:block" style={{ background: photoBgStyle }} aria-hidden="true" />
+        <div className="absolute inset-x-0 bottom-0 h-32 -z-10 bg-gradient-to-t from-black/55 to-transparent" aria-hidden="true" />
         <FestivalParticles kind={design.scene.particles} effect={exp.animationEffect} pal={palette} />
 
         <div className={`${photoSrc ? 'relative w-full' : 'fx-hero-text relative w-full'}`}>
@@ -226,13 +227,7 @@ export default function FestivalSceneHero({ theme, category, onCategoryChange })
           </Container>
         </div>
 
-        {/* Phones and tablets fallback when no high-res photo backdrop is present */}
-        {!photoSrc && (
-          <div className={`relative w-full ${WIDE.hide}`} aria-hidden="true">
-            <FestivalSceneArt design={design} layout={layout} mode="stage" palette={palette} sign={exp.signText} className="block w-full h-[clamp(200px,37.5vw,560px)]" />
-            <div className="h-20 sm:h-24" style={{ background: 'var(--fx-ground)' }} />
-          </div>
-        )}
+      {/* Authentic photographic backdrop renders responsively across all viewports; no illustrated strip fallback. */}
       </div>
 
       <Container id="search" className="relative z-20 -mt-20 sm:-mt-24 lg:-mt-28 scroll-mt-24">

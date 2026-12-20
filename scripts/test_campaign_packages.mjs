@@ -68,7 +68,7 @@ t('front end never sends a price to the booking functions', () => {
   assert.doesNotMatch(call, /price|amount|paise/i);
 });
 t('step 90 SQL defines the RPC names and argument names the front end calls', () => {
-  const sql = readFileSync(new URL('../ANTHARIKSHA_STAGING_SQL/90_CAMPAIGN_PACKAGES_AND_TRANSPORT_OPTIONS_MIGRATION.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/90_CAMPAIGN_PACKAGES_AND_TRANSPORT_OPTIONS_MIGRATION.sql', import.meta.url), 'utf8');
   for (const name of ['preview_booking_pricing_variant', 'customer_submit_booking_enquiry_variant', 'admin_get_campaign_packages',
     'admin_save_campaign_package', 'admin_add_campaign_review_item', 'admin_resolve_campaign_review_item']) {
     assert.match(sql, new RegExp(`create or replace function public\\.${name}\\(`));
@@ -76,7 +76,7 @@ t('step 90 SQL defines the RPC names and argument names the front end calls', ()
   for (const arg of ['p_package_variant', 'p_variant', 'p_departure_date', 'p_campaign_slug', 'p_item_id']) assert.match(sql, new RegExp(`\\b${arg}\\b`));
 });
 t('step 92 SQL defines the certificate and batch functions the front end calls', () => {
-  const sql = readFileSync(new URL('../ANTHARIKSHA_STAGING_SQL/92_COMPLETION_CERTIFICATES_AND_BATCH_GALLERIES_MIGRATION.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/92_COMPLETION_CERTIFICATES_AND_BATCH_GALLERIES_MIGRATION.sql', import.meta.url), 'utf8');
   for (const name of ['admin_issue_trek_certificate', 'admin_revoke_trek_certificate', 'verify_trek_certificate', 'admin_create_trek_batch']) {
     assert.match(sql, new RegExp(`create or replace function public\\.${name}\\(`));
   }
@@ -85,19 +85,26 @@ t('step 92 SQL defines the certificate and batch functions the front end calls',
   }
 });
 t('staging SQL 90–95 is labelled and never names the production project', () => {
-  for (const f of ['90_CAMPAIGN_PACKAGES_AND_TRANSPORT_OPTIONS_MIGRATION', '90R_CAMPAIGN_PACKAGES_AND_TRANSPORT_OPTIONS_ROLLBACK',
-    '91_CAMPAIGN_PACKAGES_AND_TRANSPORT_OPTIONS_VERIFICATION', '92_COMPLETION_CERTIFICATES_AND_BATCH_GALLERIES_MIGRATION',
-    '92R_COMPLETION_CERTIFICATES_AND_BATCH_GALLERIES_ROLLBACK', '93_COMPLETION_CERTIFICATES_AND_BATCH_GALLERIES_VERIFICATION',
-    '94_NEW_YEAR_2027_CAMPAIGN_SEED', '94R_NEW_YEAR_2027_CAMPAIGN_SEED_ROLLBACK', '95_NEW_YEAR_2027_CAMPAIGN_VERIFICATION',
-    'S02_NEW_YEAR_2027_STATUS_READ_ONLY']) {
-    const sql = readFileSync(new URL(`../ANTHARIKSHA_STAGING_SQL/${f}.sql`, import.meta.url), 'utf8');
-    assert.match(sql, /PREPARED FOR MANUAL REVIEW — NOT EXECUTED/, f);
-    assert.match(sql, /uygidabjpzbcmmgwnrku/, f);
-    assert.doesNotMatch(sql, /nyeuhreixmpajemmhhwb/, f);
+  for (const rel of [
+    'PENDING_EXECUTION/90_CAMPAIGN_PACKAGES_AND_TRANSPORT_OPTIONS_MIGRATION',
+    'PENDING_EXECUTION/ROLLBACKS/90R_CAMPAIGN_PACKAGES_AND_TRANSPORT_OPTIONS_ROLLBACK',
+    'PENDING_EXECUTION/91_CAMPAIGN_PACKAGES_AND_TRANSPORT_OPTIONS_VERIFICATION',
+    'PENDING_EXECUTION/92_COMPLETION_CERTIFICATES_AND_BATCH_GALLERIES_MIGRATION',
+    'PENDING_EXECUTION/ROLLBACKS/92R_COMPLETION_CERTIFICATES_AND_BATCH_GALLERIES_ROLLBACK',
+    'PENDING_EXECUTION/93_COMPLETION_CERTIFICATES_AND_BATCH_GALLERIES_VERIFICATION',
+    'PENDING_EXECUTION/94_NEW_YEAR_2027_CAMPAIGN_SEED',
+    'PENDING_EXECUTION/ROLLBACKS/94R_NEW_YEAR_2027_CAMPAIGN_SEED_ROLLBACK',
+    'PENDING_EXECUTION/95_NEW_YEAR_2027_CAMPAIGN_VERIFICATION',
+    'PENDING_EXECUTION/S02_NEW_YEAR_2027_STATUS_READ_ONLY'
+  ]) {
+    const sql = readFileSync(new URL(`../ANTHARIKSHA_STAGING_SQL/${rel}.sql`, import.meta.url), 'utf8');
+    assert.match(sql, /PREPARED FOR MANUAL REVIEW — NOT EXECUTED/, rel);
+    assert.match(sql, /uygidabjpzbcmmgwnrku/, rel);
+    assert.doesNotMatch(sql, /nyeuhreixmpajemmhhwb/, rel);
   }
 });
 t('seed sets no transport price, departure date or seat number of its own', () => {
-  const sql = readFileSync(new URL('../ANTHARIKSHA_STAGING_SQL/94_NEW_YEAR_2027_CAMPAIGN_SEED.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../ANTHARIKSHA_STAGING_SQL/PENDING_EXECUTION/94_NEW_YEAR_2027_CAMPAIGN_SEED.sql', import.meta.url), 'utf8');
   const pk = sql.slice(sql.indexOf('insert into public.campaign_trek_packages'), sql.indexOf('-- ── 4.'));
   assert.match(pk, /select c\.id, t\.trek_id, p\.package_key, p\.label, null, null, true, true, null, false, false/);
   assert.doesNotMatch(sql, /insert into public\.trek_departures/);

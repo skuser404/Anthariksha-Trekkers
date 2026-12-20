@@ -57,8 +57,12 @@ export default function CertificateParticipantsPanel({ bookingId, batchCode = ''
   return (
     <div className="space-y-1.5" aria-label="Certificates per participant">
       <p className="text-cream/70">
-        One certificate per person. Attendance recorded: {data.present_count ?? 'not recorded'} · party size {data.party_size}
-        {data.eligible ? '' : ' · not eligible yet (the booking must be completed and the trek date reached)'}
+        One certificate per person (trek departures only). Attendance recorded: {data.present_count ?? 'not recorded'} · party size {data.party_size}
+        {data.trek_eligible === false
+          ? ' · Not eligible: completion certificates apply only to trek departures (sightseeing & custom non-trek trips excluded)'
+          : data.eligible
+            ? ''
+            : ' · not eligible yet (the booking must be completed and the trek date reached)'}
       </p>
       {(data.participants || []).map((p) => (
         <div key={p.participant_key} className="flex items-center justify-between gap-2 rounded border border-cream/10 px-2 py-1">

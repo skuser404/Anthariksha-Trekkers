@@ -77,10 +77,15 @@ await test('5. Kudremukh / TrekModal has sticky 5-section overview navigation ba
   assert.match(ft, /data-testid="trek-overview-nav"/);
 });
 
-await test('6. Explore India by State strips artificial triangle peaks and Grand Winter Twin uses winter photography', () => {
+await test('6. Illustrated mountain strips, header stars & AI festival composites removed; Grand Winter uses winter photography', () => {
   const fhs = read('src/modules/themes/FestivalHomeSections.jsx');
-  assert.match(fhs, /ARTIFICIAL_TRIANGLE_ARTS/);
+  assert.ok(!fhs.includes('FestivalBandArt'), 'SVG mountain/band art removed from FestivalStateBand');
   assert.ok(fhs.includes('/images/destinations/explorer/karnataka-800.webp'), 'Karnataka uses verified photo');
+
+  assert.ok(!read('src/modules/design_team/header/MainHeader.jsx').includes('FestivalGarland'), 'Header garland/star removed from MainHeader');
+  assert.ok(!read('src/modules/design_team/footer/MainFooter.jsx').includes('FestivalBandArt'), 'Footer SVG strip removed from MainFooter');
+  assert.ok(!read('src/modules/design_team/home/HomepageSections.jsx').includes('<RidgeHorizon'), 'RidgeHorizon SVG strip removed from HomepageSections');
+  assert.ok(!read('src/lib/themeCatalog.js').includes('/images/festivals/'), 'All synthetic /images/festivals/ assets replaced with real photography');
 
   const ecb = read('src/modules/themes/ExperienceCampaignBand.jsx');
   assert.ok(ecb.includes('/images/treks/brahmatal.jpg'), 'Grand Winter campaign uses Brahmatal winter photo');

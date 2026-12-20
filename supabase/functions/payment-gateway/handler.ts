@@ -22,6 +22,7 @@
 import * as razorpay from './razorpay.ts';
 
 const ALLOWED_HEADERS = 'authorization, x-client-info, apikey, content-type';
+const ALLOWED_METHODS = 'POST, OPTIONS';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const REQUEST_ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
 const MAX_BODY = 256_000;
@@ -47,12 +48,50 @@ export function paymentConfig(getEnv) {
   };
 }
 
+function normalizeOrigin(value) {
+  const raw = String(value || '').trim().replace(/\/+$/, '');
+  if (!raw || raw === '*') return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password || parsed.search || parsed.hash) return null;
+    if (parsed.pathname && parsed.pathname !== '/') return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function parseAllowedOrigins(allowedRaw) {
+  const entries = String(allowedRaw || '')
+    .split(',')
+    .map((s) => normalizeOrigin(s))
+    .filter(Boolean);
+  return new Set(entries);
+}
+
+/**
+ * Fail-closed CORS allowlist validation (matches admin-secure-ops):
+ * - Wildcard '*' is never emitted (even if ALLOWED_ORIGINS is unset or contains '*').
+ * - Requests carrying an Origin header require an exact normalized allowlist match.
+ * - Missing Origin (non-browser / server-to-server) continues to bearer-token auth
+ *   with Access-Control-Allow-Origin omitted.
+ * - Access-Control-Allow-Credentials is intentionally omitted (bearer-token auth only).
+ */
 export function corsHeadersFor(origin, allowedRaw) {
-  const trim = (v) => String(v).replace(/\/+$/, '');
-  const allowed = String(allowedRaw || '').split(',').map((s) => trim(s.trim())).filter(Boolean);
-  if (!allowed.length) return { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': ALLOWED_HEADERS };
-  const ok = origin && allowed.includes(trim(origin));
-  return { 'Access-Control-Allow-Origin': ok ? origin : allowed[0], 'Access-Control-Allow-Headers': ALLOWED_HEADERS, Vary: 'Origin' };
+  const base = {
+    'Access-Control-Allow-Headers': ALLOWED_HEADERS,
+    'Access-Control-Allow-Methods': ALLOWED_METHODS,
+    Vary: 'Origin'
+  };
+  if (!origin) return base;
+  const normalizedOrigin = normalizeOrigin(origin);
+  if (!normalizedOrigin) return base;
+  const allowed = parseAllowedOrigins(allowedRaw);
+  if (allowed.has(normalizedOrigin)) {
+    return { ...base, 'Access-Control-Allow-Origin': normalizedOrigin };
+  }
+  return base;
 }
 
 const json = (body, status = 200, extra = {}) =>
@@ -72,13 +111,14 @@ export async function handlePaymentGatewayRequest(req, deps) {
   const allowedRaw = deps.getEnv('ALLOWED_ORIGINS');
   const origin = req.headers.get('Origin');
   const cors = corsHeadersFor(origin, allowedRaw);
-  if (allowedRaw && origin && cors['Access-Control-Allow-Origin'] !== origin) return json({ error: 'Origin not allowed.' }, 403, cors);
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (origin && !cors['Access-Control-Allow-Origin']) return json({ error: 'Origin not allowed.' }, 403, cors);
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (req.method !== 'POST') return json({ error: 'POST required.' }, 405, cors);
   if (Number(req.headers.get('Content-Length') || 0) > MAX_BODY) return json({ error: 'Payload too large.' }, 413, cors);
 
   const res = await handleCustomer(req, deps);
   const headers = new Headers(res.headers);
+  headers.delete('Access-Control-Allow-Origin');
   for (const [k, v] of Object.entries(cors)) headers.set(k, v);
   return new Response(res.body, { status: res.status, headers });
 }

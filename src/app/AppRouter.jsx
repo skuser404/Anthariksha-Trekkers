@@ -1,5 +1,6 @@
-import { Component, lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Outlet, Navigate, useLocation } from 'react-router-dom';
+import { Component, lazy, Suspense, useRef } from 'react';
+import { BrowserRouter, Routes, Route, Outlet, Navigate, useLocation, useOutlet } from 'react-router-dom';
+import { isBackgroundModalActive, isSameBaseLocation } from './experienceNav.js';
 import { MotionConfig, motion } from 'framer-motion';
 import { Loader2, AlertTriangle, Phone, MessageCircle, RefreshCw } from 'lucide-react';
 
@@ -58,6 +59,7 @@ const StateLandingPage = lazy(() => import('../modules/state_tourism/pages/State
 const StateDestinationDetailPage = lazy(() => import('../modules/state_tourism/pages/StateDestinationDetailPage.jsx'));
 const StateItinerariesPage = lazy(() => import('../modules/state_tourism/pages/StateItinerariesPage.jsx'));
 const StateItineraryDetailPage = lazy(() => import('../modules/state_tourism/pages/StateItineraryDetailPage.jsx'));
+const ExperienceModalOverlay = lazy(() => import('../modules/design_team/components/ExperienceModalOverlay.jsx'));
 
 function ProtectedCustomerRoute({ children }) {
   const { user, ready } = useSession();
@@ -113,27 +115,57 @@ class PublicErrorBoundary extends Component {
 }
 
 function PageFallback() {
+  // Full screen height keeps the footer out of view until the page arrives, so it does not jump.
   return (
-    <div className="min-h-[70vh] bg-mist-50 pt-[120px] flex items-start justify-center text-muted" role="status">
+    <div className="min-h-screen bg-mist-50 pt-[120px] flex items-start justify-center text-muted" role="status">
       <span className="inline-flex items-center gap-2 text-small"><Loader2 size={18} className="animate-spin text-mountain-600" aria-hidden /> Loading…</span>
     </div>
   );
 }
 
 function PublicLayout() {
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const outlet = useOutlet();
+  const bgOutletRef = useRef(null);
+  const modalMountedRef = useRef(false);
   const { currentTheme } = useSiteTheme();
+
+  const bgLocation = isBackgroundModalActive(location) ? location.state.backgroundLocation : null;
+  const modalSlug = bgLocation
+    ? location.pathname.replace(/^\/experiences\/([^/]+)\/?$/, '$1')
+    : null;
+  const activeBg = bgLocation && bgOutletRef.current && isSameBaseLocation(bgOutletRef.current.location, bgLocation)
+    ? bgOutletRef.current
+    : null;
+  if (activeBg && modalSlug) modalMountedRef.current = true;
+
+  if (!bgLocation) {
+    bgOutletRef.current = {
+      location: { pathname: location.pathname, search: location.search, hash: location.hash },
+      outlet
+    };
+  }
+
+  const displayLocation = activeBg ? activeBg.location : location;
+  const rawPath = displayLocation.pathname || '/';
+  const routeBoundaryKey = rawPath.startsWith('/experiences/')
+    ? '/experiences'
+    : rawPath.startsWith('/destinations/')
+      ? '/destinations'
+      : rawPath;
+  const motionKey = rawPath.split('/')[1] || 'home';
+
   return (
     <div className="relative min-h-screen bg-mist-50 text-charcoal [color-scheme:light]">
       <ThemeAtmosphereOverlay effect={currentTheme?.experience?.animationEffect} themeSlug={currentTheme?.slug} />
       <AnnouncementBanner />
       <MainHeader />
       <main id="main" tabIndex={-1} className="outline-none">
-        <PublicErrorBoundary key={pathname}>
+        <PublicErrorBoundary key={routeBoundaryKey}>
           <Suspense fallback={<PageFallback />}>
-            {/* Subtle page transition keyed by path (query changes don't re-animate) */}
-            <motion.div key={pathname.split('/')[1] || 'home'} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }}>
-              <Outlet />
+            {/* Subtle page transition keyed by path (query and modal overlay changes keep background mounted) */}
+            <motion.div key={motionKey} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }}>
+              {activeBg ? activeBg.outlet : outlet}
             </motion.div>
           </Suspense>
         </PublicErrorBoundary>
@@ -145,6 +177,14 @@ function PublicLayout() {
       <CampaignPopup />
       <CustomerAuthModal />
       <CookieConsent />
+      {modalMountedRef.current && (
+        <Suspense fallback={null}>
+          <ExperienceModalOverlay
+            slug={activeBg ? modalSlug : null}
+            backgroundLocation={activeBg ? bgLocation : null}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { Mountain, Waves, Landmark, Home, Compass, Globe2, Tent, Trees, Camera, Briefcase, Sparkles } from 'lucide-react';
+import { Mountain, Waves, Landmark, Home, Compass, Globe2, Tent, Trees, Camera, Briefcase } from 'lucide-react';
 
 /**
  * The six booking categories (exact names from the Sector 01 brief).
@@ -171,7 +171,7 @@ export const PREMIUM_ACTIVITY_CARDS = [
     key: 'custom-experiences',
     label: 'Custom Experiences',
     subtitle: 'Private group itineraries built around your pace and calendar',
-    icon: Sparkles,
+    icon: Compass,
     image: '/images/kumara-valley.jpg',
     to: '/contact#plan',
     fallbackLabel: 'Tailored itineraries'

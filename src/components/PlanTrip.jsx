@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Sparkles, MessageCircle, CheckCircle2, AlertCircle, ClipboardList, MessagesSquare, BadgeCheck } from 'lucide-react';
+import { Compass, MessageCircle, CheckCircle2, AlertCircle, ClipboardList, MessagesSquare, BadgeCheck } from 'lucide-react';
 import { FormField, FormInput, FormSelect, FormTextarea, FieldGroup } from '../design/forms.jsx';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
 import { friendlyLeadFormError } from '../lib/leadFormErrors.js';
@@ -48,16 +48,22 @@ export default function PlanTrip() {
 
   async function submit(e) {
     e.preventDefault();
+    if (busy) return;
     const name = form.full_name.trim();
     const phone = form.phone.trim();
-    // Same rules as before, now shown beside each field.
     const fe = {};
     if (name.length < 2) fe.full_name = 'Please enter your name.';
     if (phone.replace(/\D/g, '').length < 7) fe.phone = 'Please enter a valid phone number.';
+    if (form.people !== '' && (Number(form.people) < 1 || Number(form.people) > 500 || !Number.isFinite(Number(form.people)))) {
+      fe.people = 'Please enter between 1 and 500 travellers.';
+    }
+    if (form.start_date && form.end_date && form.end_date < form.start_date) {
+      fe.end_date = 'End date must be on or after the start date.';
+    }
     setFieldErr(fe);
-    if (fe.full_name || fe.phone) {
-      setErr(null);
-      document.getElementById(fe.full_name ? 'plan-name' : 'plan-phone')?.focus();
+    if (Object.keys(fe).length > 0) {
+      setErr(fe.people || fe.end_date || null);
+      document.getElementById(fe.full_name ? 'plan-name' : fe.phone ? 'plan-phone' : fe.people ? 'plan-people' : 'plan-end')?.focus();
       return;
     }
     setErr(null);
@@ -127,7 +133,7 @@ export default function PlanTrip() {
             transition={{ duration: 0.6, ease: [0.2, 0.8, 0.2, 1] }}
             className="lg:col-span-4 lg:sticky lg:top-28"
           >
-            <span className="eyebrow-brand inline-flex items-center gap-2"><Sparkles size={13} aria-hidden /> Custom trips</span>
+            <span className="eyebrow-brand inline-flex items-center gap-2"><Compass size={13} aria-hidden /> Custom trips</span>
             <h2 id="plan-title" className="serif mt-3 text-[32px] sm:text-h2 font-medium text-forest-900">
               Start planning your <em className="italic text-mountain-600">dream trip</em>
             </h2>

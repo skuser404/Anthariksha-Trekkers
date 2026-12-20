@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { experienceModalLinkState } from '../app/experienceNav.js';
 import { Quote, BadgeCheck, MessageSquareText } from 'lucide-react';
 import { useCms } from '../lib/cms.js';
 import { useCatalog, findExperience } from '../lib/catalog.js';
@@ -34,6 +35,8 @@ function fmtMonth(iso) {
 }
 
 export default function Testimonials() {
+  const location = useLocation();
+  const modalState = experienceModalLinkState(location);
   const { approvedReviews, hasLiveReviews, ready } = useCms();
   const { experiences } = useCatalog();
   const [activeTab, setActiveTab] = useState('All Reviews');
@@ -77,8 +80,17 @@ export default function Testimonials() {
               What our trekkers <em className="italic">say.</em>
             </h2>
           </div>
-          <div className="max-w-xs text-sm text-muted leading-relaxed">
-            Reviews from trekkers with a confirmed booking, published only after moderation and with the reviewer's permission.
+          <div className="max-w-sm space-y-3 text-sm text-muted leading-relaxed">
+            <p>
+              Genuine trekker stories reviewed by moderators before publishing — with full privacy and name-display control.
+            </p>
+            <Link
+              to="/review"
+              data-testid="review-completed-trek-cta"
+              className="btn btn-primary btn-sm inline-flex items-center gap-2"
+            >
+              Review Your Trek
+            </Link>
           </div>
         </div>
 
@@ -115,7 +127,10 @@ export default function Testimonials() {
               We only publish reviews from trekkers with a completed, confirmed booking who have given permission to share them.
               Trekked with us? You can review your trip from My Bookings.
             </p>
-            <Link to="/my-bookings" className="btn btn-secondary btn-sm mt-5">Review a completed trek</Link>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              <Link to="/review" className="btn btn-primary btn-sm">Review Your Completed Trek</Link>
+              <Link to="/my-bookings" className="btn btn-secondary btn-sm">View My Bookings</Link>
+            </div>
           </div>
         </div>
       ) : items.length === 0 ? (
@@ -179,6 +194,7 @@ export default function Testimonials() {
                       </div>
                       <Link
                         to={r.trekId ? `/experiences/${r.trekId}` : '/experiences'}
+                        state={r.trekId ? modalState : undefined}
                         className="eyebrow text-mountain-700 hover:underline mt-1 block truncate"
                       >
                         {r.trek}

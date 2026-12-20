@@ -24,8 +24,10 @@ import {
 } from '../../lib/reviews.js';
 import {
   DEFAULT_TREK_LEADERS,
-  buildCertificateExcelCsv
+  buildCertificateExcelCsv,
+  buildCertificatesWorkbook
 } from '../../lib/reviewCompliance.js';
+import { triggerXlsxDownload } from '../../lib/xlsxExport.js';
 import {
   BRAND_TAGLINE,
   QR_SCAN_INSTRUCTION,
@@ -264,7 +266,7 @@ export default function ReviewQrAndExportPanel({ treks = [], canModerate = false
     }
   }
 
-  async function handleCertificateExport() {
+  async function handleCertificateExport(format = 'xlsx') {
     if (!canExportCertificates) return toast('Insufficient permission for certificate export.', 'error');
     setExportBusy(true);
     try {
@@ -274,11 +276,18 @@ export default function ReviewQrAndExportPanel({ treks = [], canModerate = false
         toast('No certificate requests match the selected trek yet.', 'warning');
         return;
       }
-      const csv = buildCertificateExcelCsv(rows);
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const suffix = exportTrekId === 'all' ? 'all-treks' : exportTrekId;
-      downloadBlob(blob, `anthariksha-certificates-${suffix}-${new Date().toISOString().slice(0, 10)}.csv`);
-      toast(`Exported ${rows.length} certificate record${rows.length === 1 ? '' : 's'} for Excel.`);
+      const dateStr = new Date().toISOString().slice(0, 10);
+      if (format === 'csv') {
+        const csv = buildCertificateExcelCsv(rows);
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        downloadBlob(blob, `anthariksha-certificates-${suffix}-${dateStr}.csv`);
+        toast(`Exported ${rows.length} certificate record${rows.length === 1 ? '' : 's'} as CSV.`);
+      } else {
+        const workbook = buildCertificatesWorkbook(rows, { includeEmail: true });
+        triggerXlsxDownload(workbook, `anthariksha-certificates-${suffix}-${dateStr}.xlsx`);
+        toast(`Exported ${rows.length} certificate record${rows.length === 1 ? '' : 's'} as Excel (.xlsx).`);
+      }
     } catch (err) {
       toast(err?.message || 'Certificate export failed.', 'error');
     } finally {
@@ -520,9 +529,14 @@ export default function ReviewQrAndExportPanel({ treks = [], canModerate = false
               />
             </Field>
           </div>
-          <Button onClick={handleCertificateExport} loading={exportBusy} disabled={!canExportCertificates || exportBusy}>
-            <FileSpreadsheet size={14} aria-hidden /> Download Certificate Export (.CSV)
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => handleCertificateExport('xlsx')} loading={exportBusy} disabled={!canExportCertificates || exportBusy}>
+              <FileSpreadsheet size={14} aria-hidden /> Download Certificate Excel (.XLSX)
+            </Button>
+            <Button variant="ghost" onClick={() => handleCertificateExport('csv')} loading={exportBusy} disabled={!canExportCertificates || exportBusy}>
+              <FileSpreadsheet size={14} aria-hidden /> Download CSV (.CSV)
+            </Button>
+          </div>
           {exportCount !== null && (
             <span className="text-xs text-cream/65 pb-2">Last export matched {exportCount} record(s).</span>
           )}

@@ -226,15 +226,45 @@ function parseSheetXml(xml, sharedStrings) {
 
 function normalizeHeader(name) {
   const h = String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (['customername', 'name', 'fullname', 'passengername'].includes(h)) return 'customer_name';
-  if (['emailaddress', 'email', 'mail'].includes(h)) return 'email';
-  if (['phonenumber', 'phone', 'mobile', 'contact', 'contactnumber'].includes(h)) return 'phone';
+  if (['customername', 'name', 'fullname', 'passengername', 'participantname', 'trekkername'].includes(h)) return 'customer_name';
+  if (['emailaddress', 'email', 'mail', 'participantemail'].includes(h)) return 'email';
+  if (['phonenumber', 'phone', 'mobile', 'mobilenumber', 'contact', 'contactnumber'].includes(h)) return 'phone';
   if (['trekname', 'trek', 'package', 'packagename'].includes(h)) return 'trek_name';
-  if (['departuredate', 'trekdate', 'date'].includes(h)) return 'departure_date';
+  if (['departuredate', 'trekdate', 'date', 'traveldate'].includes(h)) return 'departure_date';
   if (['bookingid', 'bookingcode', 'bookingref', 'bookingreference'].includes(h)) return 'booking_id';
   if (['customerid', 'userid', 'accountid'].includes(h)) return 'customer_id';
   if (['travellercount', 'travellers', 'partysize', 'pax', 'people'].includes(h)) return 'traveller_count';
+  if (['expectedamount', 'expectedamountinr', 'expectedinr', 'expected', 'totalamount', 'totalinr', 'fee'].includes(h)) return 'expected_amount_inr';
+  if (['paidamount', 'paidamountinr', 'paidinr', 'paid', 'amountpaid', 'advancepaid'].includes(h)) return 'paid_amount_inr';
+  if (['pendingamount', 'pendingamountinr', 'pendinginr', 'pending', 'balance', 'balanceinr', 'dueamount'].includes(h)) return 'pending_amount_inr';
+  if (['pickup', 'pickuplocation', 'pickuppoint', 'boardingpoint'].includes(h)) return 'pickup_location';
+  if (['emergencycontact', 'emergencyphone', 'soscontact'].includes(h)) return 'emergency_contact';
+  if (['paymentstatus', 'status'].includes(h)) return 'payment_status';
+  if (['notes', 'remarks', 'comment'].includes(h)) return 'notes';
   return h;
+}
+
+function parseSpreadsheetMlXml(xmlText) {
+  const rows = [];
+  const rowRe = /<(?:ss:)?Row\b[^>]*>([\s\S]*?)<\/(?:ss:)?Row>/gi;
+  let rm;
+  while ((rm = rowRe.exec(xmlText))) {
+    const cells = [];
+    const cellRe = /<(?:ss:)?Cell\b([^>]*)>([\s\S]*?)<\/(?:ss:)?Cell>/gi;
+    let cm;
+    let colIdx = 0;
+    while ((cm = cellRe.exec(rm[1]))) {
+      const idxMatch = /ss:Index="(\d+)"/i.exec(cm[1] || '');
+      if (idxMatch) colIdx = Math.max(colIdx, Number(idxMatch[1]) - 1);
+      const dataMatch = /<(?:ss:)?Data\b[^>]*>([\s\S]*?)<\/(?:ss:)?Data>/i.exec(cm[2] || '');
+      cells[colIdx] = dataMatch ? decodeXmlEntities(dataMatch[1]).trim() : '';
+      colIdx += 1;
+    }
+    if (cells.some((c) => c !== '' && c !== undefined)) {
+      rows.push(cells.map((c) => c ?? ''));
+    }
+  }
+  return rows;
 }
 
 function normalizeDateCell(raw) {
@@ -263,14 +293,27 @@ export async function parseSpreadsheetBuffer(bufferOrBytes, fileName = 'upload.c
   if (uint8.byteLength > MAX_UPLOAD_BYTES) throw new Error('Uploaded file exceeds 5 MB limit.');
 
   const lowerName = String(fileName || '').toLowerCase();
-  if (!lowerName.endsWith('.csv') && !lowerName.endsWith('.xlsx')) {
-    throw new Error('Only .xlsx and .csv spreadsheets are permitted.');
+  if (!lowerName.endsWith('.csv') && !lowerName.endsWith('.xlsx') && !lowerName.endsWith('.xls')) {
+    throw new Error('Only .xlsx, .xls, and .csv spreadsheets are permitted.');
   }
 
   let matrix;
   if (lowerName.endsWith('.csv')) {
     const text = new TextDecoder('utf-8').decode(uint8);
     matrix = parseCsvText(text);
+  } else if (lowerName.endsWith('.xls') && (uint8[0] !== 0x50 || uint8[1] !== 0x4b)) {
+    // Support XML Spreadsheet 2003 (.xls); explicitly detect legacy BIFF binary OLE2 header (D0 CF 11 E0)
+    if (uint8[0] === 0xd0 && uint8[1] === 0xcf && uint8[2] === 0x11 && uint8[3] === 0xe0) {
+      throw new Error('Legacy binary .xls (Excel 97-2003) format cannot be parsed directly in-browser. Open the file and Save As ".xlsx" or ".csv", then upload again.');
+    }
+    const text = new TextDecoder('utf-8').decode(uint8);
+    if (/<Workbook\b/i.test(text)) {
+      matrix = parseSpreadsheetMlXml(text);
+    } else if (/[,;\t]/.test(text.split(/\r?\n/)[0] || '')) {
+      matrix = parseCsvText(text);
+    } else {
+      throw new Error('Unrecognized .xls structure. Please save as .xlsx or .csv and retry.');
+    }
   } else {
     if (uint8[0] !== 0x50 || uint8[1] !== 0x4b) {
       throw new Error('Invalid .xlsx binary signature.');

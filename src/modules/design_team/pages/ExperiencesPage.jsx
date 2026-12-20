@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { performCloseExperience, useModalAwareSearchParams } from '../../../app/experienceNav.js';
 import { AnimatePresence } from 'framer-motion';
 import { SearchX } from 'lucide-react';
 import { PageHero, Container, EmptyState, ButtonLink, CardSkeleton } from '../../../design/primitives.jsx';
@@ -9,6 +10,7 @@ import { useCatalog, findExperience } from '../../../lib/catalog.js';
 import { DIFFICULTY_OPTIONS } from '../search/categoryConfig.js';
 import { PRIORITY_IDS } from '../home/HomepageSections.jsx';
 import { usePageTitle } from '../../../app/usePageTitle.js';
+import { trekMeta } from '../../../config/seoMeta.js';
 
 const FILTERS = [
   { key: 'all', label: 'All', test: () => true },
@@ -31,8 +33,14 @@ const rank = (x) => { const i = PRIORITY_IDS.indexOf(x.slug); return i === -1 ? 
 export default function ExperiencesPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const [params, setParams] = useModalAwareSearchParams();
   const { experiences, loading } = useCatalog();
+  const closingRef = useRef(false);
+
+  useEffect(() => {
+    closingRef.current = false;
+  }, [slug, location.key]);
   const filterKey = params.get('offers') ? 'offers' : params.get('filter') || 'all';
   const difficulty = params.get('difficulty') || '';
   const active = FILTERS.find((f) => f.key === filterKey) || FILTERS[0];
@@ -43,22 +51,20 @@ export default function ExperiencesPage() {
   );
 
   const detail = slug ? findExperience(experiences, slug) : null;
+  const meta = detail ? trekMeta({ ...detail.raw, region: detail.location }) : null;
   usePageTitle(
-    detail ? detail.title : 'Experiences',
-    detail
-      ? {
-          description: `${detail.title} (${detail.duration || ''}${detail.difficulty ? `, ${detail.difficulty}` : ''}) in ${detail.region || 'India'} — highlights, day-wise itinerary, inclusions, and departure dates with Anthariksha Trekkers.`,
-          image: detail.image
-        }
-      : {
-          description: 'Browse all curated treks, weekend getaways, homestays, waterfalls, and mountain expeditions across Karnataka, Kerala, the Himalayas, and beyond.'
-        }
+    meta ? meta.title : 'Experiences',
+    meta ? { description: meta.description, image: detail.image } : null
   );
 
   function closeDetail() {
-    // Go back if we came from inside the site; otherwise land on the listing.
-    if (window.history.state?.idx > 0) navigate(-1);
-    else navigate(`/experiences${params.toString() ? `?${params}` : ''}`, { replace: true });
+    if (closingRef.current) return;
+    closingRef.current = true;
+    performCloseExperience({
+      backgroundLocation: location.state?.backgroundLocation,
+      navigate,
+      search: params.toString()
+    });
   }
 
   function setFilter(key) {
@@ -77,10 +83,11 @@ export default function ExperiencesPage() {
   return (
     <>
       <PageHero
-        eyebrow="Experiences"
-        title="Every trail we run, in one place"
-        intro="Filter by style or difficulty, save favourites to your wishlist, and open any listing for the full itinerary."
-        image="/images/web/ridge-peak-1600.webp"
+        eyebrow={detail?.location || 'Experiences'}
+        title={detail ? detail.title : 'Every trail we run, in one place'}
+        intro={detail ? detail.tagline : 'Filter by style or difficulty, save favourites to your wishlist, and open any listing for the full itinerary.'}
+        image={detail?.image || '/images/web/ridge-peak-1600.webp'}
+        imageAlt={detail ? detail.title : ''}
       />
 
       <section className="bg-mist-50 py-10 lg:py-14" aria-label="Experience listings">

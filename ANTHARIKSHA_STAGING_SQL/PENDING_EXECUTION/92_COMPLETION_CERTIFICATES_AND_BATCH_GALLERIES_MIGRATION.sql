@@ -232,6 +232,28 @@ as $$
   select r.id::text, r.id, r.full_name from roster r;
 $$;
 
+create or replace function public._is_certificate_eligible_trek(p_trek_id text)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  v_cat text;
+begin
+  if p_trek_id is null or btrim(p_trek_id) = '' or p_trek_id = 'chikmagalur-backpacking' then
+    return false;
+  end if;
+  select t.experience_category into v_cat from public.treks t where t.id = p_trek_id;
+  if not found then
+    return false;
+  end if;
+  return lower(coalesce(v_cat, 'trekking')) not in ('state_tourism', 'homestays', 'sightseeing', 'other');
+end;
+$$;
+revoke all on function public._is_certificate_eligible_trek(text) from public, anon, authenticated;
+
 -- Issues one certificate. p_traveller_id picks a roster entry; otherwise p_participant_name
 -- must match exactly one participant (case-insensitive); with neither, the lead booker.
 -- Calling again for a participant who already has an issued certificate returns it.
@@ -275,6 +297,10 @@ begin
   end if;
   if b.status <> 'completed' then
     raise exception 'Certificates are issued only after staff mark the trek completed for this booking (current status: %).', b.status
+      using errcode = '22023';
+  end if;
+  if not public._is_certificate_eligible_trek(b.trek_id) then
+    raise exception 'Completion certificates are issued only for completed trek departures (sightseeing and custom non-trek trips are excluded).'
       using errcode = '22023';
   end if;
   v_date := b.trek_date;
@@ -418,7 +444,8 @@ begin
     'booking_id', b.id, 'status', b.status, 'trek_date', b.trek_date, 'party_size', b.party_size,
     'present_count', (select sum(a.present_count)::integer from public.departure_passenger_assignments a
                        where a.booking_id = b.id and a.present_count is not null),
-    'eligible', b.status = 'completed' and b.trek_date <= current_date,
+    'trek_eligible', public._is_certificate_eligible_trek(b.trek_id),
+    'eligible', b.status = 'completed' and b.trek_date <= current_date and public._is_certificate_eligible_trek(b.trek_id),
     'participants', coalesce((
       select jsonb_agg(jsonb_build_object(
                'participant_key', p.participant_key, 'traveller_id', p.traveller_id, 'full_name', p.full_name,

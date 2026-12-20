@@ -10,7 +10,7 @@ import {
   Sun, Gift, MapPin, Tag, BookOpen, Backpack, ShieldCheck, Gauge, Mail, CheckCircle2, Loader2, Instagram, ArrowRight
 } from 'lucide-react';
 import { Container, SectionHeader, CardRail, RailItem, EmptyState, ButtonLink, CardSkeleton, Reveal } from '../../../design/primitives.jsx';
-import { FoliageSway, DriftingLeaves, RidgeHorizon, CloudMistLayer } from '../../../design/motion.jsx';
+import { FoliageSway, DriftingLeaves, CloudMistLayer } from '../../../design/motion.jsx';
 import ExperienceCard from '../cards/ExperienceCard.jsx';
 import FeaturedDestinationCard from '../cards/FeaturedDestinationCard.jsx';
 import OfferCard from '../cards/OfferCard.jsx';
@@ -32,14 +32,11 @@ export const PRIORITY_IDS = ['kudremukh', 'tadiandamol', 'mullayanagiri', 'netra
 const Band = ({ tone = 'mist', id, labelledBy, children, className = '', nature = false, nextTone = null }) => {
   const bg = { mist: 'bg-mist-50', white: 'bg-white', green: 'bg-surface-green', forest: 'bg-forest-900 text-white', sand: 'bg-sand-100' }[tone];
   return (
-    <>
-      <section id={id} aria-labelledby={labelledBy} className={`relative overflow-hidden ${bg} py-section-sm lg:py-section ${className}`}>
-        {nature && <DriftingLeaves tone={tone === 'forest' ? 'dark' : 'light'} />}
-        {nature && <FoliageSway side="left" tone={tone === 'forest' ? 'dark' : 'light'} />}
-        <Container className="relative z-10">{children}</Container>
-      </section>
-      {nextTone && <RidgeHorizon topTone={tone} bottomTone={nextTone} />}
-    </>
+    <section id={id} aria-labelledby={labelledBy} className={`relative overflow-hidden ${bg} py-section-sm lg:py-section ${nextTone ? 'border-b border-line/50' : ''} ${className}`}>
+      {nature && <DriftingLeaves tone={tone === 'forest' ? 'dark' : 'light'} />}
+      {nature && <FoliageSway side="left" tone={tone === 'forest' ? 'dark' : 'light'} />}
+      <Container className="relative z-10">{children}</Container>
+    </section>
   );
 };
 
@@ -124,8 +121,10 @@ export function PopularTreks({ experiences, loading }) {
 }
 
 // ── E. Weekend getaways ───────────────────────────────────────────────────
-export function WeekendGetaways({ experiences, loading }) {
-  const items = experiences.filter((x) => x.isWeekend && !PRIORITY_IDS.includes(x.slug)).slice(0, 4);
+export function WeekendGetaways({ experiences, loading, excludeGokarna = false }) {
+  const items = experiences
+    .filter((x) => x.isWeekend && !PRIORITY_IDS.includes(x.slug) && !(excludeGokarna && /gokarna/i.test(x.slug || '')))
+    .slice(0, 4);
   return (
     <Band tone="mist" labelledBy="weekend-title" nextTone="green">
       <SectionHeader

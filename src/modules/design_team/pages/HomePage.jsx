@@ -20,7 +20,7 @@ import { EXPLORER_SECTION_KEY, placeExplorerSection } from '../../../lib/themeCa
 import { usePageTitle } from '../../../app/usePageTitle.js';
 
 const DEFAULT_HOME_KEYS = [
-  'hero', 'destination_explorer', 'trending', 'ny27_treks', 'gokarna_ny27', 'trending_seasonal', 'popular', 'weekend', 'activities', 'sightseeing',
+  'hero', 'gokarna_ny27', 'destination_explorer', 'trending', 'ny27_treks', 'trending_seasonal', 'popular', 'weekend', 'activities', 'sightseeing',
   'homestays', 'international', 'offers', 'reviews', 'guides', 'faqs', 'newsletter'
 ];
 
@@ -44,13 +44,19 @@ function withSeasonalSpotlightSections(ordered, hiddenSet = new Set()) {
     else out.push(entry);
   };
   const anchor = out.some((s) => s.key === 'popular') ? 'popular' : out.some((s) => s.key === 'trending') ? 'trending' : null;
+  // Keep Gokarna strictly in the upper homepage band (above destination_explorer)
+  // even if a CMS/theme order lists gokarna_ny27 lower down.
+  const existingGokIdx = out.findIndex((s) => s.key === 'gokarna_ny27');
+  const existingGok = existingGokIdx >= 0 ? out.splice(existingGokIdx, 1)[0] : { key: 'gokarna_ny27', visible: !hiddenSet.has('gokarna_ny27') };
+  const gokTarget = out.some((s) => s.key === 'destination_explorer') ? 'destination_explorer' : anchor || 'newsletter';
+  const gokAt = out.findIndex((s) => s.key === gokTarget);
+  if (gokAt >= 0) out.splice(gokAt, 0, existingGok);
+  else out.push(existingGok);
   if (anchor) {
     insertBeforeKey('ny27_treks', anchor);
-    insertBeforeKey('gokarna_ny27', anchor);
     insertBeforeKey('trending_seasonal', anchor);
   } else {
     insertBeforeKey('ny27_treks', 'newsletter');
-    insertBeforeKey('gokarna_ny27', 'newsletter');
     insertBeforeKey('trending_seasonal', 'newsletter');
   }
   return out;
@@ -116,6 +122,8 @@ export default function HomePage() {
     [experiences]
   );
 
+  const gokarnaNyVisible = renderedOrder.some((s) => s.key === 'gokarna_ny27' && s.visible);
+
   const sectionsMap = {
     hero: (
       <div key="hero">
@@ -130,10 +138,17 @@ export default function HomePage() {
     // Festival-only sections (render nothing unless a festival design is live)
     category_cards: <FestivalCategoryCards key="category_cards" />,
     state_band: <FestivalStateBand key="state_band" />,
-    trending_seasonal: <TrendingSeasonalTreks key="trending_seasonal" experiences={experiences} loading={loading} />,
+    trending_seasonal: (
+      <TrendingSeasonalTreks
+        key="trending_seasonal"
+        experiences={experiences}
+        loading={loading}
+        excludeGokarnaCampaign={gokarnaNyVisible}
+      />
+    ),
     trending: <TrendingDestinations key="trending" experiences={experiences} />,
     popular: <PopularTreks key="popular" experiences={experiences} loading={loading} />,
-    weekend: <WeekendGetaways key="weekend" experiences={experiences} loading={loading} />,
+    weekend: <WeekendGetaways key="weekend" experiences={experiences} loading={loading} excludeGokarna={gokarnaNyVisible} />,
     activities: <AdventureActivities key="activities" experiences={experiences} />,
     sightseeing: <SightseeingDestinations key="sightseeing" />,
     homestays: <FeaturedHomestays key="homestays" experiences={experiences} />,
