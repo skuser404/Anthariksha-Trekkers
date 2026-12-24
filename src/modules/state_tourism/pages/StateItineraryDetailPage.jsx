@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { Badge, Container, EmptyState, LoadingState, PageHero } from '../../../design/primitives.jsx';
 import { usePageTitle } from '../../../app/usePageTitle.js';
+import { stateItinerarySeo } from '../../../config/seoMeta.js';
 import {
   fetchStateItinerary,
   getLocalStateItinerarySync,
@@ -32,14 +33,9 @@ export default function StateItineraryDetailPage({ stateCode = 'TN' }) {
   }, [cfg.code, slug]);
 
   const { loading, itinerary, stopDestinations } = state;
-  usePageTitle(
-    itinerary ? `${itinerary.title} — ${cfg.name} Itinerary` : `${cfg.name} Itinerary`,
-    itinerary
-      ? {
-          description: itinerary.subtitle || itinerary.overview || `${itinerary.title} (${itinerary.duration_days}D/${itinerary.duration_nights}N) curated ${cfg.name} circuit by Anthariksha Trekkers.`
-        }
-      : null
-  );
+  // Same title and description as the prerendered page (src/config/seoMeta.js).
+  const seo = itinerary ? stateItinerarySeo(itinerary, cfg.name) : null;
+  usePageTitle(seo ? seo.title : `${cfg.name} Itinerary`, seo ? { description: seo.description } : null);
 
   if (loading) {
     return (

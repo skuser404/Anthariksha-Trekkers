@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Calendar, Image as ImageIcon, Share2, Tag, Megaphone, FileText,
@@ -12,48 +12,51 @@ import { supabase } from '../lib/supabase.js';
 import { ToastHost } from './editors/_shared.jsx';
 import { AdminControlProvider, useAdminControl } from './adminSessionContext.jsx';
 
-import PriceEditor from './editors/PriceEditor.jsx';
-import ItineraryEditor from './editors/ItineraryEditor.jsx';
-import TrekManagementView from './modules/TrekManagementView.jsx';
-import ImageManager from './editors/ImageManager.jsx';
-import GalleryManager from './editors/GalleryManager.jsx';
-import SocialLinksEditor from './editors/SocialLinksEditor.jsx';
-import AnnouncementManager from './editors/AnnouncementManager.jsx';
-import TermsEditor from './editors/TermsEditor.jsx';
-import TrekGuidelinesEditor from './editors/TrekGuidelinesEditor.jsx';
-import BookingsView from './editors/BookingsView.jsx';
-import CategoryManager from './editors/CategoryManager.jsx';
-import PlanningRequestsView from './editors/PlanningRequestsView.jsx';
-import MessagesView from './editors/MessagesView.jsx';
-import PrivacyComplianceView from './editors/PrivacyComplianceView.jsx';
-import ReviewModerationView from './editors/ReviewModerationView.jsx';
-import GroupPicturesManager from './editors/GroupPicturesManager.jsx';
-import TamilNaduTourismView from './editors/TamilNaduTourismView.jsx';
-import IamCenter from './iam/IamCenter.jsx';
 import RecoveryCodesGate from './iam/RecoveryCodesGate.jsx';
 
-import { VisualPageBuilderView, UnifiedCmsManagerView, MediaLibraryView } from './modules/EnterpriseCmsViews.jsx';
-import ThemeStudioView from './modules/ThemeStudioView.jsx';
-import RevisionsAndApprovalsView from './modules/RevisionsApprovalsView.jsx';
-import SecurityOperationsView from './modules/SecurityOperationsView.jsx';
-import EmailSmtpView from './modules/EmailSmtpView.jsx';
-import CloudAndBackupView from './modules/CloudAndBackupView.jsx';
-import BusinessFinanceView from './modules/BusinessFinanceView.jsx';
-import TicketBookingManagementView from './modules/TicketBookingManagementView.jsx';
-import GroupUpdatesView from './modules/GroupUpdatesView.jsx';
-import EmailConfigurationView from './modules/EmailConfigurationView.jsx';
-import TrekLeadManagementView from './modules/TrekLeadManagementView.jsx';
-import CollectionMonitoringView from './modules/CollectionMonitoringView.jsx';
-import CouponManagerView from './modules/CouponManagerView.jsx';
-import StateManagerView from './modules/StateManagerView.jsx';
-import CampaignManagerView from './modules/CampaignManagerView.jsx';
-import HomestayManagerView from './modules/HomestayManagerView.jsx';
-import TrekExtrasView from './modules/TrekExtrasView.jsx';
-import TripStatusView from './modules/TripStatusView.jsx';
-import CatalogueImportView from './modules/CatalogueImportView.jsx';
-import WhatsAppCommunicationView from './modules/WhatsAppCommunicationView.jsx';
-import OperationsReportsView from './modules/OperationsReportsView.jsx';
-import CertificateManagementView from './modules/CertificateManagementView.jsx';
+const PriceEditor = lazy(() => import('./editors/PriceEditor.jsx'));
+const ItineraryEditor = lazy(() => import('./editors/ItineraryEditor.jsx'));
+const TrekManagementView = lazy(() => import('./modules/TrekManagementView.jsx'));
+const ImageManager = lazy(() => import('./editors/ImageManager.jsx'));
+const GalleryManager = lazy(() => import('./editors/GalleryManager.jsx'));
+const SocialLinksEditor = lazy(() => import('./editors/SocialLinksEditor.jsx'));
+const AnnouncementManager = lazy(() => import('./editors/AnnouncementManager.jsx'));
+const TermsEditor = lazy(() => import('./editors/TermsEditor.jsx'));
+const TrekGuidelinesEditor = lazy(() => import('./editors/TrekGuidelinesEditor.jsx'));
+const BookingsView = lazy(() => import('./editors/BookingsView.jsx'));
+const CategoryManager = lazy(() => import('./editors/CategoryManager.jsx'));
+const PlanningRequestsView = lazy(() => import('./editors/PlanningRequestsView.jsx'));
+const MessagesView = lazy(() => import('./editors/MessagesView.jsx'));
+const PrivacyComplianceView = lazy(() => import('./editors/PrivacyComplianceView.jsx'));
+const ReviewModerationView = lazy(() => import('./editors/ReviewModerationView.jsx'));
+const GroupPicturesManager = lazy(() => import('./editors/GroupPicturesManager.jsx'));
+const TamilNaduTourismView = lazy(() => import('./editors/TamilNaduTourismView.jsx'));
+const IamCenter = lazy(() => import('./iam/IamCenter.jsx'));
+
+const VisualPageBuilderView = lazy(() => import('./modules/EnterpriseCmsViews.jsx').then((m) => ({ default: m.VisualPageBuilderView })));
+const UnifiedCmsManagerView = lazy(() => import('./modules/EnterpriseCmsViews.jsx').then((m) => ({ default: m.UnifiedCmsManagerView })));
+const MediaLibraryView = lazy(() => import('./modules/EnterpriseCmsViews.jsx').then((m) => ({ default: m.MediaLibraryView })));
+const ThemeStudioView = lazy(() => import('./modules/ThemeStudioView.jsx'));
+const RevisionsAndApprovalsView = lazy(() => import('./modules/RevisionsApprovalsView.jsx'));
+const SecurityOperationsView = lazy(() => import('./modules/SecurityOperationsView.jsx'));
+const EmailSmtpView = lazy(() => import('./modules/EmailSmtpView.jsx'));
+const CloudAndBackupView = lazy(() => import('./modules/CloudAndBackupView.jsx'));
+const BusinessFinanceView = lazy(() => import('./modules/BusinessFinanceView.jsx'));
+const TicketBookingManagementView = lazy(() => import('./modules/TicketBookingManagementView.jsx'));
+const GroupUpdatesView = lazy(() => import('./modules/GroupUpdatesView.jsx'));
+const EmailConfigurationView = lazy(() => import('./modules/EmailConfigurationView.jsx'));
+const TrekLeadManagementView = lazy(() => import('./modules/TrekLeadManagementView.jsx'));
+const CollectionMonitoringView = lazy(() => import('./modules/CollectionMonitoringView.jsx'));
+const CouponManagerView = lazy(() => import('./modules/CouponManagerView.jsx'));
+const StateManagerView = lazy(() => import('./modules/StateManagerView.jsx'));
+const CampaignManagerView = lazy(() => import('./modules/CampaignManagerView.jsx'));
+const HomestayManagerView = lazy(() => import('./modules/HomestayManagerView.jsx'));
+const TrekExtrasView = lazy(() => import('./modules/TrekExtrasView.jsx'));
+const TripStatusView = lazy(() => import('./modules/TripStatusView.jsx'));
+const CatalogueImportView = lazy(() => import('./modules/CatalogueImportView.jsx'));
+const WhatsAppCommunicationView = lazy(() => import('./modules/WhatsAppCommunicationView.jsx'));
+const OperationsReportsView = lazy(() => import('./modules/OperationsReportsView.jsx'));
+const CertificateManagementView = lazy(() => import('./modules/CertificateManagementView.jsx'));
 
 let adminStatsSeq = 0;
 
@@ -422,7 +425,9 @@ function DashboardShell({ user }) {
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.3 }}
               >
-                <ActiveView />
+                <Suspense fallback={<div role="status" className="py-16 text-center text-sm text-cream/60">Loading module…</div>}>
+                  <ActiveView />
+                </Suspense>
               </motion.div>
             )}
           </AnimatePresence>
@@ -458,7 +463,7 @@ function LiveStatsRow() {
       supabase.from('gallery_images').select('id', { count: 'exact', head: true }).eq('is_active', true),
       supabase.from('announcements').select('id', { count: 'exact', head: true }).eq('is_active', true),
       supabase.rpc('admin_dashboard_summary').then((r) => r, () => ({ data: null, error: true })),
-      supabase.from('audit_log').select('id, action, table_name, created_at').order('created_at', { ascending: false }).limit(5).then((r) => r, () => ({ data: [] }))
+      supabase.from('audit_log').select('id, action, entity, created_at').order('created_at', { ascending: false }).limit(5).then((r) => r, () => ({ data: [] }))
     ]);
     setStats({
       treks: { count: treksAll.count, active: treksLive.count },
@@ -473,13 +478,27 @@ function LiveStatsRow() {
   useEffect(() => {
     load();
     let channel = null;
+    let debounceTimer = null;
+    let cancelled = false;
+    const scheduleReload = () => {
+      if (cancelled) return;
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        if (!cancelled) load();
+      }, 1000);
+    };
     try {
       channel = supabase
         .channel(`realtime:admin-stats:${++adminStatsSeq}`)
-        .on('postgres_changes', { event: '*', schema: 'public' }, load)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'treks' }, scheduleReload)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, scheduleReload)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'gallery_images' }, scheduleReload)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'announcements' }, scheduleReload)
         .subscribe();
     } catch {}
     return () => {
+      cancelled = true;
+      if (debounceTimer) window.clearTimeout(debounceTimer);
       if (channel) try { supabase.removeChannel(channel); } catch {}
     };
   }, []);

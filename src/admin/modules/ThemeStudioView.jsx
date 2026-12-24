@@ -150,7 +150,7 @@ function previewUrl(route, slot) {
 function openSizedWindow(url, name, width, height, left = null) {
   const sw = window.screen?.availWidth || width;
   const sh = window.screen?.availHeight || height;
-  const features = [`popup=yes`, `width=${Math.min(width, sw)}`, `height=${Math.min(height, sh)}`];
+  const features = [`popup=yes`, `noopener`, `noreferrer`, `width=${Math.min(width, sw)}`, `height=${Math.min(height, sh)}`];
   if (left != null) features.push(`left=${left}`, 'top=0');
   return window.open(url, name, features.join(','));
 }
@@ -423,7 +423,7 @@ export default function ThemeStudioView() {
     const ok = storeThemePreview({ slug: form.slug, ...payload }, PREVIEW_TTL_MS);
     if (!ok) return toast('This browser blocks local storage, so the preview cannot be shown.', 'error');
     setPreviewing(true);
-    window.open(previewRoute || '/', '_blank');
+    window.open(previewRoute || '/', '_blank', 'noopener,noreferrer');
     toast(`Previewing "${payload.name}" (${previewRoute}) in this browser only. Nothing was published.`);
   }
 
@@ -491,7 +491,7 @@ export default function ThemeStudioView() {
     if (!payload) return toast('This theme has no valid content to preview.', 'error');
     if (!storeThemePreview(payload, PREVIEW_TTL_MS, { slot: 'a', label: `As visitors will see it ${fmtIst(w.startsAt)} → ${fmtIst(w.endsAt)}` })) return storageBlocked();
     setPreviewing(true);
-    if (!window.open(previewUrl(previewRoute, 'a'), '_blank')) popupBlocked();
+    if (!window.open(previewUrl(previewRoute, 'a'), '_blank', 'noopener,noreferrer')) popupBlocked();
   }
 
   /** Preview of the editor's theme labelled with the Schedule Start / Expiration End being prepared. */
@@ -501,7 +501,7 @@ export default function ThemeStudioView() {
     const e = fromIstInput(endsAt);
     const payload = storeFormPreview('a', `Scheduled ${fmtIst(s)}${e ? ` → ${fmtIst(e)}` : ''}`);
     if (!payload) return;
-    if (!window.open(previewUrl(previewRoute, 'a'), '_blank')) popupBlocked();
+    if (!window.open(previewUrl(previewRoute, 'a'), '_blank', 'noopener,noreferrer')) popupBlocked();
   }
 
   async function saveDraft({ quiet = false } = {}) {

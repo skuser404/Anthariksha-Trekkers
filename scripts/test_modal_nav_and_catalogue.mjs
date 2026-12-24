@@ -120,11 +120,12 @@ await test('1. Modal navigation helpers close in-app overlays back to background
   );
 });
 
-await test('2. AppRouter keeps PublicLayout background mounted & matches SEO wiring regex', () => {
+await test('2. AppRouter routes /experiences/:slug to standalone TrekItineraryPage & matches SEO wiring regex', () => {
   const routerSrc = read('src/app/AppRouter.jsx');
   assert.match(routerSrc, /<ScrollManager \/>\s*<SeoManager \/>\s*<Routes>/);
-  assert.match(routerSrc, /isBackgroundModalActive/);
-  assert.match(routerSrc, /ExperienceModalOverlay/);
+  assert.match(routerSrc, /path="experiences\/:slug"\s+element=\{<TrekItineraryPage\s*\/>\}/);
+  assert.doesNotMatch(routerSrc, /isBackgroundModalActive/);
+  assert.doesNotMatch(routerSrc, /ExperienceModalOverlay/);
 });
 
 await test('3. FeaturedTreks TrekModal guards exit double-close & AllTreksModal uses explicit button types', () => {
@@ -222,7 +223,7 @@ await test('7. PackagesPage (/packages) displays Kudremukh, Kyatanamakki, and Go
   assert.match(html, /Gokarna Beachside New Year 2027/);
 });
 
-await test('8. AppRouter normalizes overlay routeBoundaryKey & modal links preserve backgroundLocation', () => {
+await test('8. AppRouter normalizes routeBoundaryKey & /experiences links open standalone full-page itineraries', () => {
   const routerSrc = read('src/app/AppRouter.jsx');
   assert.match(routerSrc, /const routeBoundaryKey = rawPath\.startsWith\('\/experiences\/'\)/);
   assert.match(routerSrc, /rawPath\.startsWith\('\/destinations\/'\)/);
@@ -233,7 +234,7 @@ await test('8. AppRouter normalizes overlay routeBoundaryKey & modal links prese
     'src/modules/design_team/footer/MainFooter.jsx'
   ]) {
     const code = read(rel);
-    assert.ok(code.includes('experienceModalLinkState'), `${rel} passes experienceModalLinkState`);
+    assert.ok(!code.includes('experienceModalLinkState'), `${rel} navigates directly to full-page itinerary without modal state`);
   }
   const kud = TREKS.find((t) => t.id === 'kudremukh');
   const kya = TREKS.find((t) => t.id === 'kyatanamakki');

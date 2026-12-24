@@ -135,7 +135,7 @@ export function WeekendGetaways({ experiences, loading, excludeGokarna = false }
         action={{ to: '/search?cat=explore&experience=weekend', label: 'All weekend trips' }}
       />
       {items.length ? (
-        <ExperienceRail items={items} loading={loading} label="Weekend getaways" cols="lg:grid-cols-3" />
+        <ExperienceRail items={items} loading={loading} label="Weekend getaways" cols="sm:grid-cols-2 lg:grid-cols-4" />
       ) : (
         <EmptyState icon={CalendarHeart} title="No weekend trips listed right now" />
       )}

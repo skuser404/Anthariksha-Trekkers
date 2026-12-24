@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { experienceModalLinkState } from '../../../app/experienceNav.js';
+import { Link } from 'react-router-dom';
 import {
   ChevronRight, MapPin, Info, Compass, Send, ArrowLeft, AlertCircle
 } from 'lucide-react';
@@ -24,8 +23,6 @@ import { DESTINATION_GUIDES, destinationGuide } from '../../../data/destinationG
 const CATEGORY_LABEL = Object.fromEntries(DESTINATION_CATEGORIES.map((c) => [c.key, c.label]));
 
 export default function DestinationDetailPage({ placeId }) {
-  const location = useLocation();
-  const modalState = experienceModalLinkState(location);
   const { experiences, loading } = useCatalog();
   const detail = useMemo(() => getDestinationDetail(placeId, experiences), [placeId, experiences]);
   const allRecords = useMemo(() => buildDestinationRecords(experiences), [experiences]);
@@ -312,7 +309,7 @@ export default function DestinationDetailPage({ placeId }) {
                     {catalogNotes.map((n) => (
                       <tr key={n.slug} className="border-b border-line/60 last:border-0">
                         <th scope="row" className="py-3 pr-4 font-bold">
-                          <Link to={`/experiences/${n.slug}`} state={modalState} className="text-forest-900 hover:text-sky-700 hover:underline">{n.title}</Link>
+                          <Link to={`/experiences/${n.slug}`} className="text-forest-900 hover:text-sky-700 hover:underline">{n.title}</Link>
                         </th>
                         {[n.durationLabel, n.difficultyLabel, n.distance, n.bestSeason, n.fromBangalore].map((v, i) => (
                           <td key={i} className="py-3 pr-4 text-charcoal">{v || 'Ask us'}</td>

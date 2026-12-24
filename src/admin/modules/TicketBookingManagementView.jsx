@@ -65,7 +65,8 @@ export function buildTicketQrPayload(booking) {
 }
 
 export default function TicketBookingManagementView({ initialTab = 'A' }) {
-  const { canAccess, canMutate, requestStepUp } = useAdminControl();
+  const { canAccess, canMutate: canMutateFn, requestStepUp } = useAdminControl();
+  const canMutate = canMutateFn();
   const [tab, setTab] = useState(initialTab);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -143,7 +144,7 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
         supabase.from('booking_status_history').select('*').order('created_at', { ascending: false }).limit(250),
         supabase.from('spreadsheet_sync_jobs').select('*').order('created_at', { ascending: false }).limit(100),
         supabase.from('profiles').select('id, full_name, email, phone').order('created_at', { ascending: false }).limit(200),
-        supabase.from('treks').select('id, name, price_inr, experience_category').order('name', { ascending: true }),
+        supabase.from('treks').select('id, name, price, experience_category').order('name', { ascending: true }),
         supabase.from('departure_passenger_assignments').select('*').limit(500),
         supabase.from('departure_pickup_points').select('*').limit(500),
         supabase.from('bus_assignments').select('*').limit(300),
@@ -175,6 +176,14 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
       setCollectionReports(colRes.data || []);
       setCertificates(certRes?.data || []);
       setBatchesList(batchRes?.data || []);
+      const failedCount = [
+        enqRes, bkRes, payRes, invRes, docRes, cancRes, refRes, mailRes,
+        histRes, syncRes, profRes, trekRes, paRes, pkRes, busRes, leadRes,
+        gcRes, colRes,
+      ].filter((r) => r?.error).length;
+      if (failedCount > 0) {
+        toast(`${failedCount} booking data table(s) could not be loaded (permissions or pending migration).`, 'error');
+      }
     } catch (err) {
       toast(err?.message || 'Error loading ticketing tables', 'error');
     } finally {
@@ -239,6 +248,11 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
       return;
     }
     const bkPayments = payments.filter((p) => p.booking_id === bk?.id && p.verification_status === 'verified');
+    const variantLabel = bk?.package_variant === 'without_transport'
+      ? 'Without Transport'
+      : bk?.package_variant === 'with_transport'
+        ? 'With Transport'
+        : (bk?.package_label || null);
     const pdf = generateBookingPdfDocument({
       documentKind: docRow.document_kind || inv?.document_kind || 'booking_confirmation',
       bookingCode: bk?.booking_code || bk?.booking_ref || '',
@@ -247,9 +261,11 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
       customerEmail: bk?.customer_email || '',
       contactPhone: bk?.phone || '',
       trekName: bk?.trek_name || '',
+      packageVariantLabel: variantLabel,
       departureDate: bk?.trek_date || '',
       returnDate: bk?.return_date || '',
       travellerCount: bk?.party_size || 1,
+      transportPref: bk?.transport_pref || undefined,
       totalAmountPaise: bk?.total_amount_paise ?? bk?.final_amount_paise ?? 0,
       taxRateBps: bk?.tax_rate_bps || 0,
       taxAmountPaise: bk?.tax_amount_paise || 0,
@@ -410,7 +426,7 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
     <EditorShell
       title="Ticket & Booking Management"
       subtitle="Manual ticketing, verified payment ledger, private PDF invoices, email delivery history, bulk trek completion, cancellations & reports."
-      actions={
+      action={
         <div className="flex items-center gap-2">
           <LiveBadge />
           <button
@@ -548,7 +564,17 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
                         <div className="text-[11px] text-cream/55">{e.departure_date}</div>
                       </td>
                       <td className="py-3 px-3 text-[11px] text-cream/75">
-                        {e.traveller_count} pax · Pickup: {e.pickup_location || '-'}
+                        <div>{e.traveller_count} pax · Pickup: {e.pickup_location || '-'}</div>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                          {e.package_variant && (
+                            <span className="px-1.5 py-0.5 rounded bg-cream/10 text-[10px] font-semibold">
+                              {e.package_variant === 'without_transport' ? 'Without Transport' : 'With Transport'}
+                            </span>
+                          )}
+                          {e.quote_final_paise != null && (
+                            <span className="font-mono text-moss">{formatPaise(e.quote_final_paise)}</span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-3">
                         <StatusPill status={e.status} />
@@ -611,7 +637,14 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
                       </td>
                       <td className="py-3 px-3">
                         <div>{b.trek_name || b.trek_id}</div>
-                        <div className="text-[11px] text-cream/55">{b.trek_date} ({b.party_size} pax)</div>
+                        <div className="text-[11px] text-cream/55 flex flex-wrap items-center gap-1.5">
+                          <span>{b.trek_date} ({b.party_size} pax)</span>
+                          {b.package_variant && (
+                            <span className="px-1.5 py-0.5 rounded bg-cream/10 text-[10px] font-semibold text-cream/85">
+                              {b.package_variant === 'without_transport' ? 'Without Transport' : 'With Transport'}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-3 text-right font-mono">{formatPaise(b.total_amount_paise ?? b.final_amount_paise)}</td>
                       <td className="py-3 px-3 text-right font-mono text-moss">{formatPaise(b.total_paid_paise ?? 0)}</td>
@@ -1295,7 +1328,7 @@ function RecordPaymentModal({ booking, business, payments, onClose, onSaved }) {
         <div className="flex justify-between items-center border-b border-cream/10 pb-2.5">
           <div>
             <div className="text-[10px] uppercase tracking-wider text-ember font-bold">Record Verified Payment</div>
-            <div className="font-mono font-bold text-sm">{booking.booking_code} — {booking.customer_name}</div>
+            <div className="font-mono font-bold text-sm">{booking.booking_code} — {booking.full_name || booking.customer_name}</div>
           </div>
           <button type="button" onClick={onClose} className="text-cream/60 hover:text-cream">Close</button>
         </div>
@@ -1396,6 +1429,11 @@ function CancellationPanel({ cancellations, bookings, canMutate, business, onUpd
           customerEmail: bk.customer_email,
           contactPhone: bk.phone,
           trekName: bk.trek_name,
+          packageVariantLabel: bk.package_variant === 'without_transport'
+            ? 'Without Transport'
+            : bk.package_variant === 'with_transport'
+              ? 'With Transport'
+              : (bk.package_label || null),
           departureDate: bk.trek_date,
           travellerCount: bk.party_size,
           totalAmountPaise: bk.total_amount_paise ?? bk.final_amount_paise ?? 0,

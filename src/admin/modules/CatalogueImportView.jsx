@@ -125,6 +125,9 @@ export default function CatalogueImportView() {
     setSequenceIssues([]);
     try {
       let objects = [];
+      if (file.size > 5 * 1024 * 1024) {
+        throw new Error('File exceeds the 5 MB upload limit.');
+      }
       if (/\.csv$/i.test(file.name)) {
         const text = await file.text();
         objects = csvTextToObjects(text);
@@ -203,6 +206,9 @@ export default function CatalogueImportView() {
     setBusy(true);
     setStageIdx(6);
     try {
+      if (importType !== 'treks' && importType !== 'destinations' && importType !== 'faqs') {
+        throw new Error(`Direct import for "${importType}" is not enabled yet. Import rows as treks, destinations, or FAQs.`);
+      }
       const batchRow = await platformClient.repository.insert('catalogue_import_batches', {
         source_name: fileName || `${importType}-manual-upload`,
         file_format: /\.xlsx$/i.test(fileName) ? 'xlsx' : 'csv',
@@ -276,18 +282,22 @@ export default function CatalogueImportView() {
           appliedCount += 1;
         } else if (importType === 'faqs') {
           const n = r.normalized;
-          await platformClient.repository.insert('faqs', {
-            slug: n.slug,
-            category: n.category,
-            state_name: n.state_name,
-            country_name: n.country_name,
-            question: n.question,
-            answer: n.answer,
-            verification_status: 'needs_verification',
-            source_url: n.source_url,
-            publication_status: 'draft'
-          }).catch(() => {});
-          appliedCount += 1;
+          try {
+            await platformClient.repository.insert('faqs', {
+              slug: n.slug,
+              category: n.category,
+              state_name: n.state_name,
+              country_name: n.country_name,
+              question: n.question,
+              answer: n.answer,
+              verification_status: 'needs_verification',
+              source_url: n.source_url,
+              publication_status: 'draft'
+            });
+            appliedCount += 1;
+          } catch {
+            // Do not count failed FAQ rows as applied.
+          }
         }
       }
 

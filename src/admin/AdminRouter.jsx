@@ -50,12 +50,23 @@ export default function AdminRouter() {
   useEffect(() => {
     if (!supabaseEnabled) return;
     let cancelled = false;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 6000) : null;
     // The public anon key is sent with every Supabase request; without it the
     // health endpoint answers 401 and the browser logs an error on each visit.
-    fetch(`${import.meta.env.VITE_SUPABASE_URL}/auth/v1/health`, { method: 'GET', headers: { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY } })
+    fetch(`${import.meta.env.VITE_SUPABASE_URL}/auth/v1/health`, {
+      method: 'GET',
+      headers: { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY },
+      ...(ctrl ? { signal: ctrl.signal } : {})
+    })
       .then(() => { if (!cancelled) setBackendDown(false); })
-      .catch(() => { if (!cancelled) setBackendDown(true); });
-    return () => { cancelled = true; };
+      .catch(() => { if (!cancelled) setBackendDown(true); })
+      .finally(() => { if (timer) clearTimeout(timer); });
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      ctrl?.abort();
+    };
   }, []);
 
   // No anonymous pre-sign-in query of administrator tables: it would tell any
@@ -180,6 +191,8 @@ export default function AdminRouter() {
         // Onboarding finished on the setup URL: land on the Control Room without a manual step.
         if (/\/control-room\/setup\/?$/.test(window.location.pathname)) {
           window.history.replaceState(null, '', '/control-room');
+        } else if (/\/antariksha-control-panel\/setup\/?$/.test(window.location.pathname)) {
+          window.history.replaceState(null, '', '/antariksha-control-panel');
         }
       } catch (err) {
         if (!stale()) setAdminSession({ state: 'error', info: null, access: null, error: sessionStartError(err) });
@@ -192,7 +205,7 @@ export default function AdminRouter() {
     try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* clear below */ }
     try {
       Object.keys(localStorage).forEach((k) => {
-        if (k.startsWith('sb-') || k === 'anth-auth') localStorage.removeItem(k);
+        if (k.startsWith('sb-') || k === 'anth-auth' || k.startsWith('anth-auth-')) localStorage.removeItem(k);
       });
     } catch { /* storage unavailable */ }
     window.location.replace('/control-room');
@@ -240,8 +253,8 @@ export default function AdminRouter() {
   // Invited admins (onboarding) — and, on the setup URL only, a Dashboard-invited
   // account with no role yet (primary bootstrap, step 18) — set their password here.
   // This only changes the signed-in user's own password; it grants no access.
-  const onSetupPath = typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '').endsWith('/control-room/setup');
-  if (access.onboarding || access.passwordChange || (onSetupPath && !access.ok && !assignment)) {
+  const onSetupPath = typeof window !== 'undefined' && /\/(control-room|antariksha-control-panel)\/setup$/.test(window.location.pathname.replace(/\/+$/, ''));
+  if (access.onboarding || access.passwordChange || (onSetupPath && !access.ok && !assignment && !assignmentError)) {
     return (
       <AdminSetup
         mode={access.passwordChange ? 'change' : 'setup'}

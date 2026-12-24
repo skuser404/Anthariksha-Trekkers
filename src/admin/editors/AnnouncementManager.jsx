@@ -18,6 +18,14 @@ const DISPLAY_MODES = [
   { value: 'both',   label: 'Both — banner + popup' }
 ];
 
+const toDatetimeLocal = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
 export default function AnnouncementManager() {
   const { rows, loading } = useTable('announcements', { order: 'display_order' });
   const [draft, setDraft] = useState(null);
@@ -111,7 +119,7 @@ export default function AnnouncementManager() {
                 )}
               </div>
               <div className="flex items-center gap-3 text-xs flex-shrink-0">
-                <button onClick={() => setDraft(a)} className="link-underline">Edit</button>
+                <button onClick={() => setDraft({ ...a, starts_at: toDatetimeLocal(a.starts_at), ends_at: toDatetimeLocal(a.ends_at) })} className="link-underline">Edit</button>
                 <button onClick={() => remove(a.id)} className="link-underline text-ember">Delete</button>
               </div>
             </div>

@@ -15,7 +15,7 @@ const PRIMARY_MOBILE_CATEGORIES = [
   { label: 'Group Trips', to: '/search?cat=activities&activity=camping', icon: Users, bg: '#FEE2E2', fg: '#B91C1C' },
   { label: 'Custom Trips', to: '/contact#plan', icon: Compass, bg: '#DCFCE7', fg: '#15803D' },
   { label: 'Adventure Activities', to: '/search?cat=activities', icon: Waves, bg: '#CCFBF1', fg: '#0F766E' },
-  { label: 'Trek Transport', to: '/explore#pickups', icon: Bus, bg: '#FFEDD5', fg: '#C2410C' },
+  { label: 'Trek Transport', to: '/explore#guidelines', icon: Bus, bg: '#FFEDD5', fg: '#C2410C' },
   { label: 'Local Experiences', to: '/explore#explore-around', icon: MapPin, bg: '#FCE7F3', fg: '#9D174D' }
 ];
 

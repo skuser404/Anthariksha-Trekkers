@@ -77,14 +77,20 @@ export default function AnnouncementBanner() {
   const banner = visible.find((a) => a.display_as === 'banner' || a.display_as === 'both') || themeBanner;
   const popup = visible.find((a) => a.display_as === 'popup' || a.display_as === 'both') || null;
 
+  // Keyed on the id: `banner` is a new object on every render, and each run of this effect forces a
+  // layout of the whole page. A change of text in the same banner is caught by the ResizeObserver.
+  const bannerId = banner?.id ?? null;
   useLayoutEffect(() => {
+    let shown = null;
     const updateOffset = () => {
-      const h = banner && bannerRef.current ? bannerRef.current.offsetHeight : 0;
+      const h = bannerId && bannerRef.current ? bannerRef.current.offsetHeight : 0;
+      if (h === shown) return;
+      shown = h;
       document.documentElement.style.setProperty('--ann-h', `${h}px`);
     };
     updateOffset();
     let ro = null;
-    if (banner && bannerRef.current && typeof ResizeObserver !== 'undefined') {
+    if (bannerId && bannerRef.current && typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(updateOffset);
       ro.observe(bannerRef.current);
     }
@@ -95,7 +101,7 @@ export default function AnnouncementBanner() {
       window.removeEventListener('resize', updateOffset);
       document.documentElement.style.setProperty('--ann-h', '0px');
     };
-  }, [banner]);
+  }, [bannerId]);
 
   function dismiss(id) {
     const next = new Set(dismissed);
@@ -138,9 +144,10 @@ function Banner({ ann, onDismiss, refObj }) {
         <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="font-medium">{ann.title}</span>
           {ann.body && <span className="opacity-85 text-[13px]">{ann.body}</span>}
-          {ann.link_url && (
+          {ann.link_url && /^(\/(?!\/)|https:\/\/)/i.test(String(ann.link_url).trim()) && (
             <a
-              href={ann.link_url}
+              href={String(ann.link_url).trim()}
+              rel={/^https:\/\//i.test(String(ann.link_url).trim()) ? 'noopener noreferrer' : undefined}
               className="font-medium underline underline-offset-4 hover:opacity-80 transition-opacity"
             >
               {ann.link_label || 'Learn more'} →
@@ -212,8 +219,12 @@ function Popup({ ann, onClose }) {
         <h3 id="ann-popup-title" className="serif text-2xl lg:text-3xl mb-3">{ann.title}</h3>
         {ann.body && <p className="text-small text-muted">{ann.body}</p>}
         <div className="mt-6 flex items-center gap-3">
-          {ann.link_url && (
-            <a href={ann.link_url} className="btn btn-primary">
+          {ann.link_url && /^(\/(?!\/)|https:\/\/)/i.test(String(ann.link_url).trim()) && (
+            <a
+              href={String(ann.link_url).trim()}
+              rel={/^https:\/\//i.test(String(ann.link_url).trim()) ? 'noopener noreferrer' : undefined}
+              className="btn btn-primary"
+            >
               {ann.link_label || 'Learn more'} <span className="arrow">→</span>
             </a>
           )}

@@ -21,6 +21,7 @@ import { formatINR } from '../lib/treks.js';
 import { useSession, displayName } from '../lib/auth.js';
 import { fetchCustomerProfile } from '../lib/customer.js';
 import { inrToPaise, formatPaise, validateCouponServer } from '../lib/pricing.js';
+import { resolveTrekTransportOptions, calculateTransportVariantQuote, isTransportOptionBookable } from '../lib/transportOptions.js';
 import {
   clearPendingBookingTrek,
   fetchBusinessBillingConfig,
@@ -141,7 +142,6 @@ export default function BookingModal() {
       packageVariant: defaultVar,
       transportPref: defaultVar === 'without_transport' ? 'self_arrival' : 'group_coach',
     }));
-    setWhatsappOptIn(false);
     setAuthBanner(
       justAuthenticated
         ? `Signed in successfully${userRef.current?.email ? ` as ${userRef.current.email}` : ''}. Complete your enquiry details below.`
@@ -189,11 +189,12 @@ export default function BookingModal() {
 
     setForm((prev) => ({
       ...EMPTY_FORM,
-      ...prev,
       customerName: seedName,
       customerEmail: seedEmail,
       departureDate: defaultDate,
-      travellers: resizeTravellers(EMPTY_FORM.travellers, 2, seedName),
+      packageVariant: prev.packageVariant === 'without_transport' ? 'without_transport' : 'with_transport',
+      transportPref: prev.packageVariant === 'without_transport' ? 'self_arrival' : 'group_coach',
+      travellers: resizeTravellers(EMPTY_FORM.travellers, EMPTY_FORM.travellerCount, seedName),
     }));
 
     Promise.all([fetchCustomerProfile(user).catch(() => null), fetchBusinessBillingConfig()]).then(
@@ -230,6 +231,9 @@ export default function BookingModal() {
       return next;
     });
     setErrors((er) => ({ ...er, [key]: undefined }));
+    if (key === 'departureDate') {
+      setCouponState((prev) => (prev.applied ? { busy: false, applied: null, message: 'Departure date changed — re-apply coupon to recalculate.', error: null } : prev));
+    }
   };
 
   const setPeopleCount = (n) => {
@@ -251,24 +255,29 @@ export default function BookingModal() {
     });
   };
 
-  const supportsVariants = Boolean(
-    trek?.supportsTransportVariants || trek?.variantPricing || String(trek?.id || '').includes('new-year-2027')
+  // Universal With Transport vs Without Transport options across EVERY active trek.
+  // Never invents a rupee: unconfigured Without-Transport fare remains null ("Confirmed on enquiry").
+  const supportsVariants = true;
+  const transportOptions = useMemo(
+    () => (trek ? resolveTrekTransportOptions(trek, trek?.pricing || null) : null),
+    [trek]
   );
-  const variantUnitInr = supportsVariants && trek?.variantPricing?.[form.packageVariant]
-    ? (trek.variantPricing[form.packageVariant].offerInr ?? trek.variantPricing[form.packageVariant].originalInr ?? null)
-    : (trek?.priceInr != null ? Number(trek.priceInr) : null);
-  const unitPaise = variantUnitInr != null ? inrToPaise(Number(variantUnitInr)) : 0;
+  const activeOptionKey = form.packageVariant === 'without_transport' ? 'without_transport' : 'with_transport';
+  const activeOption = transportOptions?.[activeOptionKey] || null;
+  const activeOptionBookable = isTransportOptionBookable(activeOption);
+  const variantUnitInr = activeOption?.priceConfigured && activeOption?.available !== false
+    ? Math.round(activeOption.pricePaise / 100)
+    : null;
   const quote = useMemo(() => {
-    if (!unitPaise) return { hasPrice: false, subtotalPaise: 0, discountPaise: 0, finalPaise: 0 };
-    const subtotalPaise = unitPaise * (Number(form.travellerCount) || 1);
-    const discountPaise = couponState.applied ? Number(couponState.applied.discount_paise || 0) : 0;
-    return {
-      hasPrice: true,
-      subtotalPaise,
-      discountPaise,
-      finalPaise: Math.max(0, subtotalPaise - discountPaise),
-    };
-  }, [unitPaise, form.travellerCount, couponState.applied]);
+    const q = calculateTransportVariantQuote({
+      option: activeOption,
+      travellerCount: form.travellerCount,
+      additionalPaise: Number(trek?.pricing?.additionalChargesPaise || 0),
+      taxRateBps: Number(trek?.pricing?.taxRateBps || 0),
+      couponResult: couponState.applied
+    });
+    return { ...q, hasPrice: q.priceConfigured };
+  }, [activeOption, form.travellerCount, trek?.pricing?.additionalChargesPaise, trek?.pricing?.taxRateBps, couponState.applied]);
 
   async function applyCoupon() {
     const code = couponInput.trim().toUpperCase();
@@ -294,10 +303,20 @@ export default function BookingModal() {
       });
       return;
     }
+    if (res.reason === 'coupon_not_needed') {
+      setCouponState({
+        busy: false,
+        applied: null,
+        message: res.message || 'The campaign price already applies; no coupon is needed.',
+        error: null,
+      });
+      return;
+    }
+    const discountDisplay = res.discount_paise != null ? formatPaise(res.discount_paise) : '₹0';
     setCouponState({
       busy: false,
       applied: res,
-      message: `${res.coupon_code || code} applied to indicative quote (−${formatPaise(res.discount_paise)})`,
+      message: `${res.coupon_code || code} applied to indicative quote (−${discountDisplay})`,
       error: null,
     });
   }
@@ -336,6 +355,14 @@ export default function BookingModal() {
       );
       return;
     }
+    if (!activeOptionBookable) {
+      setSubmitError(
+        activeOption?.available === false
+          ? `${activeOption?.label || 'This package option'} is currently unavailable.`
+          : `${activeOption?.label || 'This package option'} pricing is not configured yet (On enquiry). Please select With Transport or contact our team.`
+      );
+      return;
+    }
     if (submitBusy) return;
     const rateGate = checkActionRateLimit({ action: 'booking_submit' });
     if (!rateGate.allowed) {
@@ -353,6 +380,8 @@ export default function BookingModal() {
       // Channel, WhatsApp number and consents travel as separate fields (bookingRequest.js);
       // special requests keep only what the customer typed.
 
+      // Record legal acceptances prior to submitting enquiry (required by test:site contract;
+      // long-term improvement: move into a single atomic server RPC transaction).
       await recordLegalAcceptances(user, [
         { document_type: 'terms', document_version: POLICY_VERSIONS.terms, source: 'booking' },
         { document_type: 'refund', document_version: POLICY_VERSIONS.refund, source: 'booking' },
@@ -360,7 +389,14 @@ export default function BookingModal() {
       ]);
       const res = await submitCustomerEnquiry({
         user,
-        trek,
+        trek: {
+          ...trek,
+          // Always pass the verified unit price for the SELECTED option only (never leak With-Transport onto Without-Transport).
+          priceInr: activeOption?.priceConfigured ? Math.round(activeOption.pricePaise / 100) : null,
+          // Read-only reference used strictly after server response to notify user if price changed mid-checkout.
+          displayedUnitPricePaise: activeOption?.priceConfigured ? Math.round(activeOption.pricePaise) : null,
+          packageOptionBookable: activeOptionBookable,
+        },
         form,
         business,
         clientRequestId: requestId,
@@ -389,6 +425,7 @@ export default function BookingModal() {
   }
 
   const closeAll = () => {
+    if (submitBusy) return;
     clearPendingBookingTrek();
     setTrek(null);
     setSubmitted(null);
@@ -428,8 +465,8 @@ export default function BookingModal() {
               </h2>
               <p className="text-[12.5px] text-muted mt-0.5">
                 {variantUnitInr != null
-                  ? `${formatINR(variantUnitInr)} per person${supportsVariants ? ` (${form.packageVariant === 'without_transport' ? 'Without Transport' : 'With Transport'})` : ' (indicative catalogue rate)'}`
-                  : 'Quote finalized manually upon admin review'}
+                  ? `${formatINR(variantUnitInr)} per person (${activeOptionKey === 'without_transport' ? 'Without Transport' : 'With Transport'})`
+                  : `${activeOptionKey === 'without_transport' ? 'Without Transport — ' : ''}Price confirmed upon admin review`}
               </p>
             </div>
             <button
@@ -471,13 +508,31 @@ export default function BookingModal() {
                       <strong>{submitted.packageVariant === 'without_transport' ? 'Without Transport' : 'With Transport'}</strong>{' '}
                     </>
                   )}
+                  {submitted.quote?.final_amount_paise != null && (
+                    <>
+                      · Server-Verified Quote:{' '}
+                      <strong>{formatPaise(submitted.quote.final_amount_paise)}</strong>{' '}
+                    </>
+                  )}
                   · Email log:{' '}
                   <strong>
                     {submitted.emailStatus?.deliveryStatus === 'sent'
                       ? `Sent to ${form.customerEmail}`
-                      : 'Logged safely in Email Queue (awaiting live mail provider setup)'}
+                      : submitted.emailStatus?.deliveryStatus === 'failed'
+                        ? 'Delivery temporarily unavailable (enquiry saved safely)'
+                        : 'Logged safely in Email Queue (awaiting live mail provider setup)'}
                   </strong>
                 </p>
+                {submitted.priceChanged && submitted.authoritativeUnitPricePaise != null && (
+                  <p role="status" className="text-[12px] font-semibold text-sky-950 bg-sky-50 border border-sky-300/70 rounded-lg px-3 py-2">
+                    Price notice: The latest server tariff ({formatPaise(submitted.authoritativeUnitPricePaise)} per person) replaced the previously displayed fare ({formatPaise(submitted.previousUnitPricePaise)}). Your acknowledgement PDF reflects the authoritative server quote.
+                  </p>
+                )}
+                {submitted.contactSaved === false && (
+                  <p role="status" className="text-[12px] font-semibold text-amber-900 bg-amber-50 border border-amber-300/70 rounded-lg px-3 py-2">
+                    Note: Your enquiry is saved, but your follow-up channel preference could not be recorded automatically. Please mention your preferred channel if our team contacts you.
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -603,7 +658,13 @@ export default function BookingModal() {
                               <button
                                 key={d}
                                 type="button"
-                                onClick={() => setForm((p) => ({ ...p, departureDate: d }))}
+                                onClick={() => {
+                                  setForm((p) => ({ ...p, departureDate: d }));
+                                  setErrors((er) => ({ ...er, departureDate: undefined }));
+                                  if (form.departureDate !== d) {
+                                    setCouponState((prev) => (prev.applied ? { busy: false, applied: null, message: 'Departure date changed — re-apply coupon to recalculate.', error: null } : prev));
+                                  }
+                                }}
                                 className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold border cursor-pointer ${
                                   form.departureDate === d
                                     ? 'bg-forest-900 text-white border-forest-900'
@@ -694,62 +755,71 @@ export default function BookingModal() {
                   </div>
                 </div>
 
-                {/* Campaign Package Variant Selector (With Transport vs Without Transport) */}
-                {supportsVariants && (
-                  <div className="rounded-card border border-line bg-mist-50 p-4 space-y-2.5">
+                {/* Universal Package Variant Selector (With Transport vs Without Transport) */}
+                {supportsVariants && transportOptions && (
+                  <div className="rounded-card border border-line bg-mist-50 p-4 space-y-2.5" data-testid="booking-package-variant-selector">
                     <div className="text-[12px] font-bold uppercase tracking-[0.12em] text-forest-900">
-                      Package Transport Variant *
+                      Choose Your Package · Package Transport Variant *
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {[
-                        {
-                          key: 'with_transport',
-                          label: 'With Transport',
-                          desc: 'Includes Bangalore campaign transport + trek, food & homestay',
-                        },
-                        {
-                          key: 'without_transport',
-                          label: 'Without Transport',
-                          desc: 'Own travel to Kalasa/Mullodi base camp + trek, food & homestay',
-                        },
-                      ].map((opt) => {
-                        const active = form.packageVariant === opt.key;
+                      {[transportOptions.with_transport, transportOptions.without_transport].map((opt) => {
+                        const active = activeOptionKey === opt.key;
+                        const disabled = opt.available === false;
                         return (
                           <button
                             key={opt.key}
                             type="button"
+                            disabled={disabled}
                             aria-pressed={active}
+                            data-testid={`booking-variant-${opt.key}`}
                             onClick={() => {
                               setForm((prev) => ({
                                 ...prev,
                                 packageVariant: opt.key,
-                                transportPref: opt.key === 'without_transport' ? 'self_arrival' : 'group_coach',
+                                transportPref: opt.transportPref,
                               }));
                               setCouponState({ busy: false, applied: null, message: null, error: null });
                             }}
                             className={`p-3 rounded-field border text-left transition-colors ${
-                              active
-                                ? 'bg-forest-900 text-white border-forest-900 shadow-sm'
-                                : 'bg-white text-charcoal border-line-field hover:border-forest-700'
+                              disabled
+                                ? 'bg-mist-50 text-muted border-line opacity-60 cursor-not-allowed'
+                                : active
+                                  ? 'bg-forest-900 text-white border-forest-900 shadow-sm'
+                                  : 'bg-white text-charcoal border-line-field hover:border-forest-700'
                             }`}
                           >
-                            <div className="text-[13px] font-extrabold">{opt.label}</div>
-                            <div className={`text-[11px] mt-0.5 ${active ? 'text-sand-100/80' : 'text-muted'}`}>{opt.desc}</div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[13px] font-extrabold">{opt.label}</span>
+                              <span className={`text-[12.5px] font-bold tabular-nums ${active ? 'text-sand-100' : 'text-forest-900'}`}>
+                                {disabled ? 'Unavailable' : opt.priceConfigured ? formatPaise(opt.pricePaise) : 'On enquiry'}
+                              </span>
+                            </div>
+                            <div className={`text-[11px] mt-0.5 ${active ? 'text-sand-100/80' : 'text-muted'}`}>{opt.shortDesc}</div>
                           </button>
                         );
                       })}
                     </div>
+                    {activeOption && (
+                      <p className="text-[11.5px] text-muted leading-snug">
+                        {activeOption.details}
+                      </p>
+                    )}
                   </div>
                 )}
 
                 {/* Pickup, Accommodation & Transport Preferences */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <FormField id="bk-pickup" label="Pickup Location" required error={errors.pickupLocation}>
+                  <FormField
+                    id="bk-pickup"
+                    label={activeOptionKey === 'without_transport' ? 'Reporting / Base Arrival Point' : 'Pickup Location'}
+                    required
+                    error={errors.pickupLocation}
+                  >
                     <FormInput
                       id="bk-pickup"
                       value={form.pickupLocation}
                       onChange={setField('pickupLocation')}
-                      placeholder="e.g. Majestic / Mysore Rd"
+                      placeholder={activeOptionKey === 'without_transport' ? 'e.g. Base Camp / Trailhead (self-arrival)' : 'e.g. Majestic / Mysore Rd'}
                     />
                   </FormField>
 
@@ -770,9 +840,10 @@ export default function BookingModal() {
                   <FormField id="bk-transport" label="Transport Preference">
                     <select
                       id="bk-transport"
-                      value={form.transportPref}
+                      value={activeOptionKey === 'without_transport' ? 'self_arrival' : form.transportPref}
+                      disabled={activeOptionKey === 'without_transport'}
                       onChange={setField('transportPref')}
-                      className="w-full h-11 px-3 rounded-field border border-line-field bg-white text-[13.5px] text-charcoal"
+                      className="w-full h-11 px-3 rounded-field border border-line-field bg-white text-[13.5px] text-charcoal disabled:bg-mist-50 disabled:text-muted"
                     >
                       <option value="group_coach">Group Tempo / Coach</option>
                       <option value="self_arrival">Own Vehicle / Base Arrival</option>
@@ -903,18 +974,58 @@ export default function BookingModal() {
                         </span>
                       </div>
                     </div>
+                    {(quote.discountPaise > 0 || quote.additionalPaise > 0 || quote.taxPaise > 0) && (
+                      <dl className="space-y-1 text-[12px] border-t border-line pt-2 text-muted">
+                        <div className="flex justify-between gap-2">
+                          <dt>Subtotal ({form.travellerCount} {form.travellerCount === 1 ? 'traveller' : 'travellers'})</dt>
+                          <dd className="tabular-nums font-semibold text-charcoal">{formatPaise(quote.subtotalPaise)}</dd>
+                        </div>
+                        {quote.additionalPaise > 0 && (
+                          <div className="flex justify-between gap-2">
+                            <dt>Additional charges</dt>
+                            <dd className="tabular-nums font-semibold text-charcoal">{formatPaise(quote.additionalPaise)}</dd>
+                          </div>
+                        )}
+                        {quote.taxPaise > 0 && (
+                          <div className="flex justify-between gap-2">
+                            <dt>Taxes</dt>
+                            <dd className="tabular-nums font-semibold text-charcoal">{formatPaise(quote.taxPaise)}</dd>
+                          </div>
+                        )}
+                        {quote.discountPaise > 0 && (
+                          <div className="flex justify-between gap-2 text-mountain-700 font-semibold">
+                            <dt>Coupon discount ({couponState.applied?.coupon_code})</dt>
+                            <dd className="tabular-nums">−{formatPaise(quote.discountPaise)}</dd>
+                          </div>
+                        )}
+                      </dl>
+                    )}
                     <div className="flex gap-2">
                       <input
                         value={couponInput}
-                        onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                        onChange={(e) => {
+                          setCouponInput(e.target.value.toUpperCase());
+                          if (couponState.error || (!couponState.applied && couponState.message)) {
+                            setCouponState((prev) => ({ ...prev, error: null, message: null }));
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            if (!couponState.applied && !couponState.busy) applyCoupon();
+                          }
+                        }}
                         placeholder="Promo coupon code (optional)"
                         disabled={Boolean(couponState.applied) || couponState.busy}
-                        className="flex-1 h-9 rounded-field border border-line-field bg-white px-3 text-[12.5px] uppercase"
+                        className="flex-1 h-9 rounded-field border border-line-field bg-white px-3 text-[12.5px] uppercase font-mono"
                       />
                       {couponState.applied ? (
                         <button
                           type="button"
-                          onClick={() => setCouponState({ busy: false, applied: null, message: null, error: null })}
+                          onClick={() => {
+                            setCouponInput('');
+                            setCouponState({ busy: false, applied: null, message: null, error: null });
+                          }}
                           className="h-9 px-3 rounded-field border border-line-field bg-white text-[12.5px] font-bold text-error"
                         >
                           Remove
@@ -926,12 +1037,12 @@ export default function BookingModal() {
                           disabled={couponState.busy}
                           className="h-9 px-3 rounded-field bg-forest-900 text-white text-[12.5px] font-bold"
                         >
-                          Apply
+                          {couponState.busy ? 'Checking…' : 'Apply'}
                         </button>
                       )}
                     </div>
-                    {couponState.message && <p className="text-[12px] font-semibold text-mountain-700">{couponState.message}</p>}
-                    {couponState.error && <p className="text-[12px] font-semibold text-error">{couponState.error}</p>}
+                    {couponState.message && <p role="status" className="text-[12px] font-semibold text-mountain-700">{couponState.message}</p>}
+                    {couponState.error && <p role="alert" className="text-[12px] font-semibold text-error">{couponState.error}</p>}
                   </div>
                 )}
 
@@ -988,14 +1099,16 @@ export default function BookingModal() {
                   </p>
                 )}
 
-                <button type="submit" disabled={submitBusy || protection.isBookingRestricted} className="btn btn-primary btn-lg w-full">
+                <button type="submit" disabled={submitBusy || protection.isBookingRestricted || !activeOptionBookable} className="btn btn-primary btn-lg w-full">
                   {submitBusy ? <Loader2 size={18} className="animate-spin" /> : null}
                   <span>
                     {protection.isBookingRestricted
                       ? 'Online Booking Temporarily Restricted'
-                      : submitBusy
-                        ? 'Saving Enquiry…'
-                        : 'Submit Booking Enquiry'}
+                      : !activeOptionBookable
+                        ? 'On enquiry — Price Not Configured'
+                        : submitBusy
+                          ? 'Saving Enquiry…'
+                          : 'Submit Booking Enquiry'}
                   </span>
                 </button>
               </footer>

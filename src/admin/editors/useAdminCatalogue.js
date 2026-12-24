@@ -14,7 +14,7 @@ import { buildUnifiedCatalogue, buildTrekSavePayload } from '../../lib/unifiedCa
 import { PRICING_STATUS, validatePricingInput } from '../../lib/pricingRules.js';
 import { inrToPaise } from '../../lib/pricing.js';
 
-const isMissingSchema = (err) => /PGRST20[245]|42P01|42703|42883|schema cache|does not exist|column .* of relation/i.test(String(err?.message || err?.code || err || ''));
+const isMissingSchema = (err) => /PGRST20[245]|42P01|42703|42883|schema cache|does not exist|column .* of relation/i.test(`${err?.code || ''} ${err?.message || err || ''}`);
 
 export function useAdminCatalogue({ includeStateLandmarks = false } = {}) {
   const [raw, setRaw] = useState({
@@ -98,7 +98,7 @@ export function useAdminCatalogue({ includeStateLandmarks = false } = {}) {
  * Persists a complete trip + day-wise itinerary using ONE canonical `treks.id`.
  * Never duplicates existing treks; preserves `price` if unchanged on closed trips.
  */
-export async function saveUnifiedTripRecord(form, { existingIds = new Set(), isNew = false, user = null } = {}) {
+export async function saveUnifiedTripRecord(form, { existingIds = new Set(), isNew = false, user = null, skipItinerarySync = false } = {}) {
   const built = buildTrekSavePayload(form, { existingIds, isNew });
   if (!built.ok) {
     throw new Error(built.errors[0]);
@@ -119,54 +119,60 @@ export async function saveUnifiedTripRecord(form, { existingIds = new Set(), isN
   }
 
   // Sync structured itinerary days when provided (keeps public `trek_itinerary_days` aligned).
-  if (cleanedDays.length > 0) {
+  let itineraryWarning = null;
+  if (!skipItinerarySync && cleanedDays.length > 0) {
     try {
       const existingDays = await platformClient.repository.list('trek_itinerary_days', {
         select: 'id, day_number',
         eq: { trek_id: corePayload.id },
         limit: 60
       });
-      const oldIds = (existingDays.data || []).map((d) => d.id);
-      for (const oldId of oldIds) {
-        await platformClient.repository.remove('trek_itinerary_days', oldId).catch(() => {});
-      }
-      for (let i = 0; i < cleanedDays.length; i += 1) {
-        const d = cleanedDays[i];
-        const baseDayRow = {
-          trek_id: corePayload.id,
-          day_number: i + 1,
-          day_label: d.day || `Day ${i + 1}`,
-          title: d.title || d.day || `Day ${i + 1}`,
-          description: d.description || null,
-          activities: d.items || [],
-          start_location: d.startLocation || null,
-          end_location: d.endLocation || null,
-          travel_distance: d.travelDistance || null,
-          estimated_duration: d.estimatedDuration || null,
-          elevation_info: d.elevationInfo || null,
-          meals: d.meals || null,
-          accommodation: d.accommodation || null,
-          important_notes: d.importantNotes || null,
-          display_order: (i + 1) * 10,
-          publication_status: corePayload.publication_status
-        };
-        const extDayRow = {
-          ...baseDayRow,
-          reporting_time: d.reportingTime || null,
-          transportation: d.transportation || null,
-          optional_activities: d.optionalActivities || null,
-          safety_notes: d.safetyNotes || null,
-          images: Array.isArray(d.images) ? d.images : []
-        };
-        try {
-          await platformClient.repository.insert('trek_itinerary_days', extDayRow);
-        } catch (dayErr) {
-          if (!isMissingSchema(dayErr)) throw dayErr;
-          await platformClient.repository.insert('trek_itinerary_days', baseDayRow);
+      if (existingDays?.error) {
+        itineraryWarning = existingDays.error.message || 'Could not load existing itinerary days to sync.';
+      } else {
+        const oldIds = (existingDays.data || []).map((d) => d.id);
+        // Insert new rows FIRST (or verify deletes succeed) — fail loudly instead of silently destroying days.
+        for (const oldId of oldIds) {
+          await platformClient.repository.remove('trek_itinerary_days', oldId);
+        }
+        for (let i = 0; i < cleanedDays.length; i += 1) {
+          const d = cleanedDays[i];
+          const baseDayRow = {
+            trek_id: corePayload.id,
+            day_number: i + 1,
+            day_label: d.day || `Day ${i + 1}`,
+            title: d.title || d.day || `Day ${i + 1}`,
+            description: d.description || null,
+            activities: d.items || [],
+            start_location: d.startLocation || null,
+            end_location: d.endLocation || null,
+            travel_distance: d.travelDistance || null,
+            estimated_duration: d.estimatedDuration || null,
+            elevation_info: d.elevationInfo || null,
+            meals: d.meals || null,
+            accommodation: d.accommodation || null,
+            important_notes: d.importantNotes || null,
+            display_order: (i + 1) * 10,
+            publication_status: corePayload.publication_status
+          };
+          const extDayRow = {
+            ...baseDayRow,
+            reporting_time: d.reportingTime || null,
+            transportation: d.transportation || null,
+            optional_activities: d.optionalActivities || null,
+            safety_notes: d.safetyNotes || null,
+            images: Array.isArray(d.images) ? d.images : []
+          };
+          try {
+            await platformClient.repository.insert('trek_itinerary_days', extDayRow);
+          } catch (dayErr) {
+            if (!isMissingSchema(dayErr)) throw dayErr;
+            await platformClient.repository.insert('trek_itinerary_days', baseDayRow);
+          }
         }
       }
-    } catch {
-      // Non-fatal if `trek_itinerary_days` schema differs; `treks.itinerary` JSONB holds authoritative plan.
+    } catch (daySyncErr) {
+      itineraryWarning = daySyncErr?.message || 'Structured itinerary days sync failed; treks.itinerary JSONB was saved.';
     }
   }
 
@@ -182,21 +188,79 @@ export async function saveUnifiedTripRecord(form, { existingIds = new Set(), isN
     editor_email: user?.email || null
   }).catch(() => {});
 
-  return { row: savedRow || corePayload, id: corePayload.id, schemaPartial };
+  return { row: savedRow || corePayload, id: corePayload.id, schemaPartial, ...(itineraryWarning ? { warning: itineraryWarning } : {}) };
 }
 
 /**
- * Saves trip pricing & availability status (`available` | `closed` | `coming_soon`)
- * via atomic Step 43 RPC when installed, else safe table updates + history fallback.
+ * Saves trip pricing, availability status (`available` | `closed` | `coming_soon`),
+ * and Step 111 transport-variant fields ATOMICALLY via `admin_save_trek_pricing_with_variants`.
+ *
+ * Security & audit integrity rule:
+ *   NEVER execute a second un-audited `trek_pricing` client upsert after `admin_save_trek_pricing`,
+ *   because that would overwrite `original_price_paise` / `selling_price_paise` (including to 0),
+ *   bypass closed-trip price preservation, and cause DB/audit divergence.
  */
-export async function saveUnifiedPricingRecord(trip, form, { user = null } = {}) {
+export async function saveUnifiedPricingRecord(trip, form, { user = null, expectedUpdatedAt = null } = {}) {
   const check = validatePricingInput(form);
   if (!check.ok) {
     throw new Error(check.errors[0]);
   }
   const n = check.normalized;
 
-  // Try atomic Step 43 RPC first (authoritative DB constraints + history + audit).
+  // Validate optional Step 111 transport-variant inputs strictly (never invent a fare when blank).
+  const parseOptPaise = (v, label) => {
+    if (v === '' || v == null) return null;
+    const num = Number(v);
+    if (!Number.isFinite(num) || num <= 0) {
+      throw new Error(`${label} must be a positive amount or left blank.`);
+    }
+    return Math.round(num * 100);
+  };
+  const variantFields = {
+    with_transport_price_paise: parseOptPaise(form.withTransportPrice, 'With Transport price'),
+    without_transport_price_paise: parseOptPaise(form.withoutTransportPrice, 'Without Transport price'),
+    with_transport_available: form.withTransportAvailable !== false,
+    without_transport_available: form.withoutTransportAvailable !== false,
+    transport_details: String(form.transportDetails || '').trim() || null,
+    self_arrival_reporting_point: String(form.selfArrivalReportingPoint || '').trim() || null
+  };
+  const hasVariantChanges = Boolean(
+    variantFields.with_transport_price_paise != null ||
+    variantFields.without_transport_price_paise != null ||
+    variantFields.with_transport_available === false ||
+    variantFields.without_transport_available === false ||
+    variantFields.transport_details ||
+    variantFields.self_arrival_reporting_point
+  );
+
+  // 1. Preferred atomic RPC (Step 111): saves core pricing + transport variants + history + audit in ONE transaction.
+  try {
+    const atomicRes = await platformClient.repository.rpc('admin_save_trek_pricing_with_variants', {
+      p_payload: {
+        trek_id: trip.id,
+        trip_name: trip.name,
+        availability_status: n.status,
+        starting_price: n.startingPrice,
+        offer_price: n.offerPrice,
+        group_price: n.groupPrice,
+        min_group_size: n.minGroupSize,
+        currency: n.currency,
+        price_unit: n.priceUnit,
+        effective_date: n.effectiveDate,
+        notes: n.notes,
+        expected_updated_at: expectedUpdatedAt || null,
+        ...variantFields
+      }
+    });
+    if (atomicRes?.ok) {
+      return { ok: true, rpc: true, atomic: true, variantsSaved: true, updatedAt: atomicRes.updated_at || null, normalized: n };
+    }
+    throw new Error(atomicRes?.error || 'Atomic pricing save did not confirm success.');
+  } catch (e) {
+    if (!isMissingSchema(e)) throw e;
+  }
+
+  // 2. Fallback to audited Step 43 RPC (core pricing ONLY — zero subsequent client upsert overwrite!).
   try {
     const rpcRes = await platformClient.repository.rpc('admin_save_trek_pricing', {
       p_trek_id: trip.id,
@@ -211,7 +275,19 @@ export async function saveUnifiedPricingRecord(trip, form, { user = null } = {})
       p_effective_date: n.effectiveDate,
       p_notes: n.notes
     });
-    if (rpcRes?.ok) return { ok: true, rpc: true, normalized: n };
+    if (rpcRes?.ok) {
+      return {
+        ok: true,
+        rpc: true,
+        atomic: false,
+        variantsSaved: false,
+        warning: hasVariantChanges
+          ? 'Core pricing saved via Step 43, but transport-variant fields were NOT saved (migration 111 pending).'
+          : null,
+        normalized: n
+      };
+    }
+    throw new Error(rpcRes?.error || 'Core pricing save did not confirm success.');
   } catch (e) {
     if (!isMissingSchema(e)) throw e;
   }
@@ -260,8 +336,12 @@ export async function saveUnifiedPricingRecord(trip, form, { user = null } = {})
 
   // Upsert `trek_pricing` record if constraints allow (or map `closed` -> `paused` / `coming_soon` -> `on_request` on pre-Step-43 DBs)
   const fallbackStatus = n.status === PRICING_STATUS.CLOSED ? 'paused' : n.status === PRICING_STATUS.COMING_SOON ? 'on_request' : 'available';
-  const origPaise = n.startingPrice != null ? inrToPaise(n.startingPrice) : (trip.price != null ? inrToPaise(trip.price) : 0);
-  const sellPaise = n.offerPrice != null ? inrToPaise(n.offerPrice) : origPaise;
+  const origPaise = n.status === PRICING_STATUS.CLOSED
+    ? (trip.price != null ? inrToPaise(trip.price) : null)
+    : (n.startingPrice != null ? inrToPaise(n.startingPrice) : (trip.price != null ? inrToPaise(trip.price) : null));
+  const sellPaise = n.status === PRICING_STATUS.CLOSED
+    ? (trip.offerPrice != null ? inrToPaise(trip.offerPrice) : origPaise)
+    : (n.offerPrice != null ? inrToPaise(n.offerPrice) : origPaise);
 
   try {
     await platformClient.repository.upsert('trek_pricing', {
@@ -270,9 +350,9 @@ export async function saveUnifiedPricingRecord(trip, form, { user = null } = {})
       tier_key: 'default',
       tier_label: n.priceUnit === 'per_group' ? 'Group Package' : 'Per Person Standard',
       currency: n.currency,
-      original_price_paise: origPaise,
-      selling_price_paise: sellPaise,
-      group_price_paise: n.groupPrice != null ? inrToPaise(n.groupPrice) : null,
+      ...(origPaise != null ? { original_price_paise: origPaise } : {}),
+      ...(sellPaise != null ? { selling_price_paise: sellPaise } : {}),
+      group_price_paise: n.status === PRICING_STATUS.CLOSED ? undefined : (n.groupPrice != null ? inrToPaise(n.groupPrice) : null),
       min_group_size: n.minGroupSize || null,
       availability_status: n.status,
       valid_from: n.effectiveDate ? `${n.effectiveDate}T00:00:00+05:30` : null,
@@ -280,33 +360,54 @@ export async function saveUnifiedPricingRecord(trip, form, { user = null } = {})
       is_active: true
     }, { onConflict: 'trek_id,tier_key' });
   } catch (e) {
-    // Retry pre-Step-43 check constraint status mapping without failing the save.
+    if (!/check constraint|violates check/i.test(String(e?.message || e?.code || ''))) {
+      throw e;
+    }
+    // Retry pre-Step-43 check constraint status mapping; rethrow any real failure.
     await platformClient.repository.upsert('trek_pricing', {
       ...(trip.pricingTierId ? { id: trip.pricingTierId } : {}),
       trek_id: trip.id,
       tier_key: 'default',
       tier_label: n.priceUnit === 'per_group' ? 'Group Package' : 'Per Person Standard',
       currency: n.currency,
-      original_price_paise: origPaise,
-      selling_price_paise: sellPaise,
-      group_price_paise: n.groupPrice != null ? inrToPaise(n.groupPrice) : null,
+      ...(origPaise != null ? { original_price_paise: origPaise } : {}),
+      ...(sellPaise != null ? { selling_price_paise: sellPaise } : {}),
+      group_price_paise: n.status === PRICING_STATUS.CLOSED ? undefined : (n.groupPrice != null ? inrToPaise(n.groupPrice) : null),
       min_group_size: n.minGroupSize || null,
       availability_status: fallbackStatus,
       notes: n.notes || null,
       is_active: true
-    }, { onConflict: 'trek_id,tier_key' }).catch(() => {});
+    }, { onConflict: 'trek_id,tier_key' });
   }
 
-  platformClient.repository.insert('content_revisions', {
-    entity_type: 'trek_pricing',
-    entity_id: trip.id,
-    status: 'published',
-    payload: n,
-    change_summary: `Pricing status → ${n.status}${n.startingPrice != null ? ` (${n.currency} ${n.startingPrice})` : ''}`,
-    risk_level: 'medium',
-    editor_id: user?.id || null,
-    editor_email: user?.email || null
-  }).catch(() => {});
+  // Record audit revision (surface errors instead of claiming silent audit success).
+  try {
+    await platformClient.repository.insert('content_revisions', {
+      entity_type: 'trek_pricing',
+      entity_id: trip.id,
+      status: 'published',
+      payload: n,
+      change_summary: `Pricing status → ${n.status}${n.startingPrice != null ? ` (${n.currency} ${n.startingPrice})` : ''}`,
+      risk_level: 'medium',
+      editor_id: user?.id || null,
+      editor_email: user?.email || null
+    });
+  } catch (auditErr) {
+    console.warn('[useAdminCatalogue] content_revisions audit insert failed:', auditErr?.message || auditErr);
+    return {
+      ok: true,
+      rpc: false,
+      variantsSaved: false,
+      warning: 'Pricing saved (legacy mode), but audit revision could not be recorded. Run migrations 43 & 111 for atomic audited saves.',
+      normalized: n
+    };
+  }
 
-  return { ok: true, rpc: false, normalized: n };
+  return {
+    ok: true,
+    rpc: false,
+    variantsSaved: false,
+    warning: hasVariantChanges ? 'Core pricing saved (legacy mode); run migration 111 to persist transport-variant fields.' : null,
+    normalized: n
+  };
 }

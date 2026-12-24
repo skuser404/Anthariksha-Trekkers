@@ -64,6 +64,13 @@ export function contactChoiceErrors(form, { serviceConsent = false } = {}) {
 export function buildBookingRequest({ trek, form, travellerDetails = [], clientRequestId, couponCode = null,
   serviceConsent = false, marketingConsent = false }) {
   const whatsapp = form.preferredChannel === 'whatsapp';
+  const rawVariant = form.packageVariant == null || form.packageVariant === ''
+    ? null
+    : String(form.packageVariant).trim().toLowerCase();
+  const packageVariant = rawVariant === 'with_transport' || rawVariant === 'without_transport' ? rawVariant : null;
+  const transportPref = packageVariant === 'without_transport'
+    ? 'self_arrival'
+    : (form.transportPref || 'group_coach');
   const wa = whatsapp || marketingConsent
     ? toE164(String(form.whatsappNumber || '').trim() || String(form.contactPhone || '').trim(), form.whatsappCountryCode || '+91')
     : { valid: false, e164: '' };
@@ -78,7 +85,8 @@ export function buildBookingRequest({ trek, form, travellerDetails = [], clientR
     traveller_details: travellerDetails,
     pickup_location: String(form.pickupLocation || '').trim() || null,
     accommodation_pref: form.accommodationPref || 'standard',
-    transport_pref: form.transportPref || 'group_coach',
+    transport_pref: transportPref,
+    package_variant: packageVariant,
     emergency_contact: String(form.emergencyContact || '').trim() || null,
     special_requests: String(form.specialRequests || '').trim() || null,
     terms_version: POLICY_VERSIONS.terms,

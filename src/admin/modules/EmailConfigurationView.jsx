@@ -71,7 +71,7 @@ export default function EmailConfigurationView() {
     <EditorShell
       title="Email Configuration — Verified Sender Management"
       subtitle="Manage approved sender identities, reply-to addresses, OAuth recommendations & branding without storing Gmail passwords."
-      actions={<LiveBadge />}
+      action={<LiveBadge />}
     >
       <div className="space-y-6 text-xs">
         <div className="rounded-2xl border border-moss/35 bg-moss/10 p-4 space-y-1.5 text-cream/90">

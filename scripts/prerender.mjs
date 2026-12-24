@@ -16,15 +16,17 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import {
   SITE_ORIGIN,
+  ORGANIZATION_ID,
+  WEBSITE_ID,
   STATE_GUIDES,
   GUIDE_PLACE_IDS,
   routeSeo
 } from '../src/config/seoRoutes.js';
 import { TREKS } from '../src/data/trekCatalog.js';
 import { TREK_LOCATIONS } from '../src/data/trekLocations.js';
-import { STATIC_PAGE_META, brandTitle, clampDescription, trekMeta, placeMeta, breadcrumbLd } from '../src/config/seoMeta.js';
+import { STATIC_PAGE_META, clampDescription, trekMeta, placeMeta, breadcrumbLd, stateDestinationSeo, stateItinerarySeo, stateLandingSeo, stateItinerariesSeo } from '../src/config/seoMeta.js';
 import { DESTINATION_GUIDES, destinationGuide } from '../src/data/destinationGuides.js';
-import { localVariants, HERO_SIZES } from '../src/lib/media.js';
+import { localVariants, wikimediaSrcSet, HERO_SIZES } from '../src/lib/media.js';
 import { getPathSync, getPlaceSync, isWithin, listChildrenSync, LEVEL_LABEL } from '../src/lib/geography.js';
 import { TAMIL_NADU_DESTINATIONS } from '../src/data/tamilNaduDestinations.js';
 import { TAMIL_NADU_ITINERARIES } from '../src/data/tamilNaduItineraries.js';
@@ -114,6 +116,29 @@ function navLinksHtml() {
     .join('')}</ul></nav>`;
 }
 
+/**
+ * Policy and contact links, as in the app footer (src/modules/design_team/footer/MainFooter.jsx).
+ * Sprint A A7: before this, no static page linked the legal pages. Only indexable pages are listed
+ * (not /account/privacy or /unsubscribe). React replaces the whole #root when it starts, so this
+ * never appears next to the app's own footer.
+ */
+export const STATIC_FOOTER_LINKS = [
+  ['/contact', 'Contact'],
+  ['/privacy-policy', 'Privacy Policy'],
+  ['/terms-and-conditions', 'Terms & Conditions'],
+  ['/cancellation-refund-policy', 'Cancellation & Refund Policy'],
+  ['/booking-policy', 'Booking Policy'],
+  ['/cookie-policy', 'Cookie Policy'],
+  ['/data-protection', 'Data Protection'],
+  ['/subprocessors', 'Subprocessors']
+];
+
+export function footerLinksHtml() {
+  return `<footer class="anth-prerender-footer"><nav aria-label="Policies and contact"><ul>${STATIC_FOOTER_LINKS
+    .map(([href, label]) => `<li><a href="${href}">${htmlEscape(label)}</a></li>`)
+    .join('')}</ul></nav></footer>`;
+}
+
 /** Page module for each fixed page, so the browser can fetch it while it reads the HTML. */
 const STATIC_CHUNKS = {
   '/experiences': 'ExperiencesPage',
@@ -130,21 +155,29 @@ const STATIC_CHUNKS = {
   '/contact': 'InfoPages'
 };
 
+/**
+ * Brand entity references (Sprint A A4). The brand's details live once, in the TravelAgency block
+ * of index.html (@id ORGANIZATION_ID), which every page carries; blocks here only point at it.
+ */
+const BRAND_REF = Object.freeze({ '@type': 'TravelAgency', '@id': ORGANIZATION_ID, name: 'Anthariksha Trekkers' });
+
 const WEBSITE_LD = {
   '@context': 'https://schema.org',
   '@type': 'WebSite',
+  '@id': WEBSITE_ID,
   name: 'Anthariksha Trekkers',
   url: `${SITE_ORIGIN}/`,
-  inLanguage: 'en-IN'
+  inLanguage: 'en-IN',
+  publisher: { '@id': ORGANIZATION_ID }
 };
-
-const HOME_PRELOAD = /\s*<link rel="preload" as="image" href="\/images\/web\/hero-sunrise-1600\.webp"[^>]*>/;
 
 /** Preload tag for the page's own main picture, matching what the app requests; '' when unknown. */
 function heroPreload(hero) {
   if (!hero) return '';
   const v = localVariants(hero);
   if (v) return `<link rel="preload" as="image" href="${v.src}" imagesrcset="${v.srcSet}" imagesizes="${HERO_SIZES}" fetchpriority="high" />`;
+  const wiki = wikimediaSrcSet(hero);
+  if (wiki) return `<link rel="preload" as="image" href="${htmlEscape(hero)}" imagesrcset="${htmlEscape(wiki)}" imagesizes="${HERO_SIZES}" fetchpriority="high" />`;
   return hero.startsWith('/') && !/\s/.test(hero) ? `<link rel="preload" as="image" href="${htmlEscape(hero)}" fetchpriority="high" />` : '';
 }
 
@@ -165,12 +198,25 @@ function arrangeBody(payload) {
   return body;
 }
 
+/**
+ * Priority destinations of the digital-growth plan (docs/digital-growth/28 §5). Sprint B1: the
+ * static "Featured Treks" list on fixed pages took the first 12 catalogue entries, so Kyatanamakki
+ * (entry 21) had 4 static inbound links against 47 for Kudremukh and Netravati. These are added
+ * after the first 12; no listed trek is displaced.
+ */
+export const PRIORITY_TREK_IDS = ['kudremukh', 'netravati', 'kyatanamakki'];
+export function featuredTreks() {
+  const first = TREKS.slice(0, 12);
+  const extra = PRIORITY_TREK_IDS.map((id) => TREKS.find((t) => t.id === id)).filter((t) => t && !first.includes(t));
+  return [...first, ...extra];
+}
+
 export function resolvePagePayload(pathname) {
   // 1. Fixed static pages (excluding '/')
   if (STATIC_PAGE_META[pathname]) {
     const m = STATIC_PAGE_META[pathname];
     // The listing page links every trek; other pages link a selection.
-    const trekLinks = TREKS.slice(0, pathname === '/experiences' ? TREKS.length : 12)
+    const trekLinks = (pathname === '/experiences' ? TREKS : featuredTreks())
       .map((t) => `<li><a href="/experiences/${htmlEscape(t.slug || t.id)}">${htmlEscape(t.name)} (${htmlEscape(t.region)})</a></li>`)
       .join('');
     const guideLinks = GUIDE_PLACE_IDS.map(
@@ -225,7 +271,7 @@ export function resolvePagePayload(pathname) {
         description: desc,
         url: `${SITE_ORIGIN}${pathname}`,
         image: absImg(trek.image),
-        provider: { '@type': 'TravelAgency', name: 'Anthariksha Trekkers', url: `${SITE_ORIGIN}/` }
+        provider: BRAND_REF
       };
       // No Offer block: price and dates come from the database at view time, so a price or an
       // "in stock" claim frozen at build time could contradict the page.
@@ -245,7 +291,7 @@ export function resolvePagePayload(pathname) {
         description: desc,
         image: absImg(trek.image),
         hero: trek.image,
-        chunk: 'ExperiencesPage',
+        chunk: 'TrekItineraryPage',
         schemas: [tripSchema],
         body: `<main>
           ${navLinksHtml()}
@@ -322,9 +368,8 @@ export function resolvePagePayload(pathname) {
   // 4. State tourism guides & child routes (/tamil-nadu, /kerala, /maharashtra, /andhra-pradesh)
   for (const [prefix, state] of Object.entries(STATE_BY_PREFIX)) {
     if (pathname === prefix) {
-      const desc = truncateDesc(
-        `Explore ${state.destinations.length} curated ${state.name} destinations and ${state.itineraries.length} geographically ordered multi-day circuits with Anthariksha Trekkers.`
-      );
+      const landingSeo = stateLandingSeo(state.name, state.destinations.length, state.itineraries.length);
+      const desc = landingSeo.description;
       const destLinks = state.destinations
         .slice(0, 36)
         .map((d) => `<li><a href="${prefix}/destinations/${htmlEscape(d.slug)}">${htmlEscape(d.name)} (${htmlEscape(d.district)})</a> — ${htmlEscape(d.short_summary || '')}</li>`)
@@ -333,7 +378,7 @@ export function resolvePagePayload(pathname) {
         .map((i) => `<li><a href="${prefix}/itineraries/${htmlEscape(i.slug)}">${htmlEscape(i.title)} (${i.duration_days} Days)</a></li>`)
         .join('');
       return {
-        title: brandTitle(`${state.name} Travel Guide & Itineraries`),
+        title: landingSeo.title,
         description: desc,
         schemas: [],
         body: `<main>
@@ -351,11 +396,10 @@ export function resolvePagePayload(pathname) {
     }
 
     if (pathname === `${prefix}/itineraries`) {
-      const desc = truncateDesc(
-        `Geographically ordered multi-day ${state.name} circuits spanning hills, heritage temples, coasts, and forest reserves by Anthariksha Trekkers.`
-      );
+      const indexSeo = stateItinerariesSeo(state.name);
+      const desc = indexSeo.description;
       return {
-        title: brandTitle(`${state.name} Itineraries`),
+        title: indexSeo.title,
         description: desc,
         schemas: [],
         body: `<main>
@@ -375,8 +419,15 @@ export function resolvePagePayload(pathname) {
       if (dest) {
         const imgs = (state.images[dest.id] || []).filter((img) => img?.image_url);
         const primaryImg = imgs.find((i) => i.is_primary) || imgs[0] || null;
-        const desc = truncateDesc(
-          `${dest.name} in ${dest.district}, ${state.name}: ${dest.short_summary || 'Travel guide, highlights, nearest airport/railhead, best season & permits.'}`
+        const destSeo = stateDestinationSeo(dest, state.name);
+        const desc = destSeo.description;
+        // The same related links as the app's sidebar (src/lib/stateTourism.js), so each guide is
+        // reachable from its neighbours, not only from the state landing page.
+        const nearby = (dest.nearby_slugs || []).map((s) => state.destinations.find((d) => d.slug === s)).filter(Boolean);
+        const covering = state.itineraries.filter(
+          (itn) =>
+            itn.primary_destination_slug === dest.slug ||
+            (itn.days || []).some((d) => (d.stops || []).some((st) => st.destination_slug === dest.slug))
         );
         const destSchema = {
           '@context': 'https://schema.org',
@@ -388,7 +439,7 @@ export function resolvePagePayload(pathname) {
         };
         const highlights = Array.isArray(dest.highlights) ? dest.highlights : [];
         return {
-          title: brandTitle(`${dest.name}, ${dest.district}`),
+          title: destSeo.title,
           leafName: dest.name,
           hero: primaryImg?.image_url || null,
           chunk: 'StateDestinationDetailPage',
@@ -398,12 +449,15 @@ export function resolvePagePayload(pathname) {
           body: `<main>
             ${navLinksHtml()}
             <article>
-              <h1>${htmlEscape(dest.name)} — ${htmlEscape(dest.district)}, ${htmlEscape(state.name)}</h1>
+              <h1>${htmlEscape(destSeo.h1)}</h1>
+              <p><strong>Location:</strong> ${htmlEscape(dest.district)}, ${htmlEscape(state.name)}</p>
               <p>${htmlEscape(dest.overview || dest.short_summary || desc)}</p>
               ${dest.best_season ? `<p><strong>Best Season:</strong> ${htmlEscape(dest.best_season)}</p>` : ''}
               ${dest.nearest_railhead ? `<p><strong>Nearest Railhead:</strong> ${htmlEscape(dest.nearest_railhead)}</p>` : ''}
               ${dest.nearest_airport ? `<p><strong>Nearest Airport:</strong> ${htmlEscape(dest.nearest_airport)}</p>` : ''}
               ${highlights.length ? `<h2>Key Highlights</h2><ul>${highlights.map((h) => `<li>${htmlEscape(h)}</li>`).join('')}</ul>` : ''}
+              ${covering.length ? `<h2>Itineraries Covering This Place</h2><ul>${covering.map((i) => `<li><a href="${prefix}/itineraries/${htmlEscape(i.slug)}">${htmlEscape(i.title)}</a></li>`).join('')}</ul>` : ''}
+              ${nearby.length ? `<h2>Nearby ${htmlEscape(state.name)} Stops</h2><ul>${nearby.map((n) => `<li><a href="${prefix}/destinations/${htmlEscape(n.slug)}">${htmlEscape(n.name)} (${htmlEscape(n.district)})</a></li>`).join('')}</ul>` : ''}
               <p><a href="${prefix}">All ${htmlEscape(state.name)} Destinations</a> · <a href="${prefix}/itineraries">Curated ${htmlEscape(state.name)} Circuits</a></p>
             </article>
           </main>`
@@ -415,20 +469,24 @@ export function resolvePagePayload(pathname) {
       const slug = pathname.slice(`${prefix}/itineraries/`.length);
       const itn = state.itineraries.find((i) => i.slug === slug);
       if (itn) {
-        const desc = truncateDesc(
-          `${itn.title} (${itn.duration_days}D/${itn.duration_nights}N ${state.name} itinerary): ${itn.subtitle || itn.overview || 'Day-by-day route and travel planning.'}`
-        );
+        const itnSeo = stateItinerarySeo(itn, state.name);
+        const desc = itnSeo.description;
+        const stopLink = (st) => {
+          const label = htmlEscape(st.stop_name || st.destination_slug || '');
+          const d = st.destination_slug && state.destinations.find((x) => x.slug === st.destination_slug);
+          return d ? `<a href="${prefix}/destinations/${htmlEscape(d.slug)}">${label}</a>` : label;
+        };
         const tripSchema = {
           '@context': 'https://schema.org',
           '@type': 'TouristTrip',
           name: itn.title,
           description: desc,
           url: `${SITE_ORIGIN}${pathname}`,
-          provider: { '@type': 'TravelAgency', name: 'Anthariksha Trekkers', url: `${SITE_ORIGIN}/` }
+          provider: BRAND_REF
         };
         const days = Array.isArray(itn.days) ? itn.days : [];
         return {
-          title: brandTitle(itn.title),
+          title: itnSeo.title,
           leafName: itn.title,
           chunk: 'StateItineraryDetailPage',
           description: desc,
@@ -439,7 +497,7 @@ export function resolvePagePayload(pathname) {
               <h1>${htmlEscape(itn.title)}</h1>
               <p><strong>Duration:</strong> ${itn.duration_days} Days / ${itn.duration_nights} Nights · <strong>Region:</strong> ${htmlEscape(state.name)}</p>
               <p>${htmlEscape(itn.overview || itn.subtitle || desc)}</p>
-              ${days.length ? `<h2>Day-by-Day Route</h2>${days.map((d) => `<section><h3>Day ${d.day_number}: ${htmlEscape(d.title || '')}</h3>${Array.isArray(d.stops) ? `<ul>${d.stops.map((s) => `<li>${htmlEscape(s.stop_name || s.destination_slug || '')}</li>`).join('')}</ul>` : ''}</section>`).join('')}` : ''}
+              ${days.length ? `<h2>Day-by-Day Route</h2>${days.map((d) => `<section><h3>Day ${d.day_number}: ${htmlEscape(d.title || '')}</h3>${Array.isArray(d.stops) ? `<ul>${d.stops.map((st) => `<li>${stopLink(st)}</li>`).join('')}</ul>` : ''}</section>`).join('')}` : ''}
               <p><a href="${prefix}/itineraries">All ${htmlEscape(state.name)} Itineraries</a> · <a href="${prefix}">Explore ${htmlEscape(state.name)}</a></p>
             </article>
           </main>`
@@ -451,6 +509,8 @@ export function resolvePagePayload(pathname) {
   return null;
 }
 
+// The text under the loading screen uses device fonts: when the web fonts arrived it re-wrapped and
+// moved the page (layout shift 0.34 on desktop). The app and the loading screen keep the brand fonts.
 const PRERENDER_CRITICAL_CSS = `<style id="anth-prerender-style">
       html,body{margin:0;background:#FAF8F4;color:#14251E;font-family:Manrope,system-ui,-apple-system,sans-serif;}
       .anth-boot-splash{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#FAF8F4;color:#14251E;text-align:center;padding:24px;}
@@ -464,25 +524,26 @@ const PRERENDER_CRITICAL_CSS = `<style id="anth-prerender-style">
       .anth-boot-splash{animation:anthSplashReveal 0.35s ease 5s forwards;}
       @media (scripting:none){.anth-boot-splash{display:none!important;}}
       @media (prefers-reduced-motion:reduce){.anth-boot-bar{animation:none;width:100%;opacity:0.65;}}
-      .anth-prerender{max-width:72rem;margin:0 auto;padding:5.5rem 1.25rem 3.5rem;color:#14251E;background:#FAF8F4;font-family:Manrope,system-ui,-apple-system,sans-serif;line-height:1.65;}
+      .anth-prerender{max-width:72rem;margin:0 auto;padding:5.5rem 1.25rem 3.5rem;color:#14251E;background:#FAF8F4;font-family:system-ui,-apple-system,sans-serif;line-height:1.65;}
       .anth-prerender main{display:flex;flex-direction:column;gap:1.75rem;}
-      .anth-prerender h1{margin:0;font-family:Fraunces,Georgia,serif;font-size:clamp(1.85rem,4vw,2.75rem);font-weight:500;line-height:1.12;letter-spacing:-0.02em;color:#14251E;}
-      .anth-prerender h2{margin:1rem 0 0.5rem;font-family:Fraunces,Georgia,serif;font-size:1.35rem;font-weight:500;color:#14251E;}
+      .anth-prerender h1{margin:0;font-family:Georgia,serif;font-size:clamp(1.85rem,4vw,2.75rem);font-weight:500;line-height:1.12;letter-spacing:-0.02em;color:#14251E;}
+      .anth-prerender h2{margin:1rem 0 0.5rem;font-family:Georgia,serif;font-size:1.35rem;font-weight:500;color:#14251E;}
       .anth-prerender p{margin:0.5rem 0 0;color:#4B5650;max-width:64ch;}
       .anth-prerender nav ul,.anth-prerender section ul{list-style:none;margin:0.5rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:0.5rem;}
       .anth-prerender nav a,.anth-prerender section li a{display:inline-block;padding:0.35rem 0.75rem;border:1px solid #E2DACB;border-radius:9999px;background:#FFFFFF;color:#14251E;text-decoration:none;font-size:0.875rem;}
       .anth-prerender nav a:hover,.anth-prerender section li a:hover{border-color:#B88E38;}
+      .anth-prerender-footer{margin-top:2.5rem;padding-top:1.25rem;border-top:1px solid #E2DACB;}
+      .anth-prerender-footer a{font-size:0.8125rem;}
     </style>`;
 
 function bootSplashHtml() {
   return `<div class="anth-boot-splash" role="status" aria-label="Anthariksha Trekkers"><img src="/images/web/logo-192.png" alt="Anthariksha Trekkers" width="64" height="64" class="anth-boot-logo" /><p class="anth-boot-name">Anthariksha Trekkers</p><p class="anth-boot-tagline">Born to Trek, Built to Explore</p><div class="anth-boot-track" aria-hidden="true"><span class="anth-boot-bar"></span></div></div>`;
 }
 
+const FONTS_LINK = '<link href="https://fonts.googleapis.com/css2';
+
 function injectHeadAndRoot(templateHtml, { pathname, payload, chunks = [] }) {
   let out = templateHtml;
-
-  // Only the homepage shows the sunrise picture: other pages preload their own or nothing.
-  if (pathname !== '/') out = out.replace(HOME_PRELOAD, () => (payload.hero ? `\n    ${heroPreload(payload.hero)}` : ''));
 
   // Replace <title>
   out = out.replace(/<title>[\s\S]*?<\/title>/, `<title>${htmlEscape(payload.title)}</title>`);
@@ -522,6 +583,14 @@ function injectHeadAndRoot(templateHtml, { pathname, payload, chunks = [] }) {
 
   const canonicalUrl = pathname === '/' ? `${SITE_ORIGIN}/` : `${SITE_ORIGIN}${pathname}`;
   const headExtras = [];
+  // The page's own main picture. Not on the homepage: its picture depends on the theme that is live
+  // when the visitor arrives, so one chosen at build time would usually be downloaded for nothing.
+  // It goes before the fonts and scripts: after them, phones showed it about half a second later.
+  const preload = pathname !== '/' && heroPreload(payload.hero);
+  if (preload) {
+    if (!out.includes(FONTS_LINK)) throw new Error('prerender: index.html has no web font link to place the picture preload before');
+    out = out.replace(FONTS_LINK, () => `${preload}\n    ${FONTS_LINK}`);
+  }
   headExtras.push(PRERENDER_CRITICAL_CSS);
   headExtras.push(`<link rel="canonical" href="${htmlEscape(canonicalUrl)}" />`);
   headExtras.push(`<meta property="og:url" content="${htmlEscape(canonicalUrl)}" />`);
@@ -539,10 +608,22 @@ function injectHeadAndRoot(templateHtml, { pathname, payload, chunks = [] }) {
 
   // Keep full semantic HTML inside <div id="root"> for search crawlers and no-JS visitors,
   // paired with a branded warm-ivory loading shell while the JS bundle initializes.
-  const semanticWrapper = `<div id="root">${bootSplashHtml()}<div class="anth-prerender" data-prerender="true">${pathname === '/' ? payload.body : arrangeBody(payload)}</div></div>`;
+  const semanticWrapper = `<div id="root">${bootSplashHtml()}<div class="anth-prerender" data-prerender="true">${pathname === '/' ? payload.body : arrangeBody(payload)}${footerLinksHtml()}</div></div>`;
   out = out.replace('<div id="root"></div>', semanticWrapper);
 
   return out;
+}
+
+/**
+ * The build's own index.html. Once the homepage text is in it, it must not be used again as the
+ * template: every page would also carry the homepage's text and canonical link.
+ */
+async function readTemplate(outDir) {
+  const html = await readFile(resolve(outDir, 'index.html'), 'utf8');
+  if (html.includes('data-prerender="true"')) {
+    throw new Error(`prerender: ${outDir}/index.html is already prerendered. Run a full build instead.`);
+  }
+  return html;
 }
 
 /**
@@ -550,14 +631,13 @@ function injectHeadAndRoot(templateHtml, { pathname, payload, chunks = [] }) {
  *   404.html        served by Vercel with HTTP 404 for unknown addresses;
  *   app-shell.html  served by the rewrites in vercel.json for app routes with no HTML file of
  *                   their own (sign-in, account, staff portals, unlisted trips and places).
- * Both start the app. They carry no homepage text, canonical or homepage picture preload.
+ * Both start the app. They carry no homepage text or canonical.
  */
 export async function writeUtilityShells({ outDir }) {
-  const template = await readFile(resolve(outDir, 'index.html'), 'utf8');
+  const template = await readTemplate(outDir);
   const make = (title, robots) => {
     const html = template
       .replace(/<title>[\s\S]*?<\/title>/, `<title>${htmlEscape(title)}</title>`)
-      .replace(HOME_PRELOAD, '')
       .replace('</head>', `  <meta name="robots" content="${robots}" />\n  </head>`);
     if (!html.includes('name="robots"')) throw new Error('prerender: utility page template has no </head>');
     return html;
@@ -572,7 +652,7 @@ export async function writeUtilityShells({ outDir }) {
  */
 export async function prerenderSitemapRoutes({ outDir, entries = [] }) {
   const indexPath = resolve(outDir, 'index.html');
-  const baseTemplate = await readFile(indexPath, 'utf8');
+  const baseTemplate = await readTemplate(outDir);
   let count = 0;
   const chunks = await readdir(join(outDir, 'assets')).catch(() => []);
 

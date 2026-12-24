@@ -70,7 +70,7 @@ function safeHttpsOrInternalUrl(raw: unknown, base: string): string {
   const s = String(raw || '').trim();
   if (!s) return base;
   if (/^https:\/\/[^\s"'<>\\()]+$/i.test(s)) return s;
-  if (/^\/[a-zA-Z0-9_\-/?=&.%#]*$/.test(s)) return `${base.replace(/\/+$/, '')}${s}`;
+  if (/^\/(?!\/)[a-zA-Z0-9_\-/?=&.%#]*$/.test(s)) return `${base.replace(/\/+$/, '')}${s}`;
   return base;
 }
 
@@ -88,7 +88,7 @@ export function resolveTemplateDefinition(
   vars: Record<string, string>,
   brand: BrandedEmailConfig = {}
 ): { subject: string; headline: string; textLines: string[]; ctaLabel?: string; ctaUrl?: string; badge?: string } {
-  const siteUrl = safeHttpsOrInternalUrl(vars.website_url || brand.websiteUrl || 'https://anthariksha-trekkers.vercel.app', 'https://anthariksha-trekkers.vercel.app');
+  const siteUrl = safeHttpsOrInternalUrl(vars.website_url || brand.websiteUrl || 'https://antharikshatrekkers.com', 'https://antharikshatrekkers.com');
   const supportPhone = vars.support_phone || brand.supportPhone || '+91 99027 04361';
 
   switch (templateKey) {
@@ -543,7 +543,7 @@ export function resolveTemplateDefinition(
           `Open Field Portal: ${vars.portal_url || `${siteUrl}/trek-lead`}`,
         ],
         ctaLabel: 'Open Trek Lead Portal',
-        ctaUrl: `${siteUrl}/trek-lead`,
+        ctaUrl: safeHttpsOrInternalUrl(vars.portal_url, `${siteUrl}/trek-lead`),
       };
 
     case 'lead_departure_changed':
@@ -625,14 +625,18 @@ export function buildBrandedEmail({
   customBody?: string | null;
   brand?: BrandedEmailConfig;
 }): RenderedEmail {
-  const siteUrl = safeHttpsOrInternalUrl(vars.website_url || brand.websiteUrl || 'https://anthariksha-trekkers.vercel.app', 'https://anthariksha-trekkers.vercel.app');
+  const siteUrl = safeHttpsOrInternalUrl(vars.website_url || brand.websiteUrl || 'https://antharikshatrekkers.com', 'https://antharikshatrekkers.com');
   const logoUrl = safeHttpsOrInternalUrl(brand.logoUrl || `${siteUrl}/images/logo.png`, `${siteUrl}/images/logo.png`);
   const brandName = brand.brandName || 'Anthariksha Trekkers';
   const supportPhone = vars.support_phone || brand.supportPhone || '+91 99027 04361';
-  const supportEmail = brand.supportEmail || 'support@anthariksha-trekkers.vercel.app';
+  const supportEmail = brand.supportEmail || '';
 
   const def = resolveTemplateDefinition(templateKey, vars, brand);
-  const subject = renderPlaceholderText(customSubject || def.subject, vars).slice(0, 180);
+  const subject = renderPlaceholderText(customSubject || def.subject, vars)
+    .replace(/[\r\n\0]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .slice(0, 180);
   const rawText = customBody
     ? renderPlaceholderText(customBody, vars)
     : def.textLines.map((line) => renderPlaceholderText(line, vars)).join('\n');

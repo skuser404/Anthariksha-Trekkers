@@ -5,16 +5,18 @@ import { TrekModal } from '../../../components/FeaturedTreks.jsx';
 import Modal from '../../../design/Modal.jsx';
 import { useCatalog, findExperience } from '../../../lib/catalog.js';
 import { performCloseExperience } from '../../../app/experienceNav.js';
+import { useTrekPageSeo } from '../../../app/useTrekPageSeo.js';
 
 /**
  * URL-driven TrekModal overlay rendered over the preserved background route in
  * PublicLayout whenever the user opens `/experiences/:slug` from inside the app.
  */
 export default function ExperienceModalOverlay({ slug, backgroundLocation }) {
-  const { experiences, loading } = useCatalog();
+  const { experiences, loading, isLive } = useCatalog();
   const navigate = useNavigate();
   const location = useLocation();
   const detail = slug ? findExperience(experiences, slug) : null;
+  useTrekPageSeo(slug, Boolean(detail), isLive);
   const closingRef = useRef(false);
 
   useEffect(() => {

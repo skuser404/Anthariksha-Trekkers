@@ -451,7 +451,7 @@ await test('Admin access stays fail-closed: RBAC, MFA and role checks unchanged;
   assert.ok(!/\.select\('role_key'\)\.limit\(0\)/.test(router), 'no anonymous admin-table probe');
   assert.match(router, /if \(!session\) return <AdminLogin linkMessage=\{linkMessage\} \/>;/);
   assert.match(router, /const diagnostic = adminEnvironmentDiagnostic\(runtimeEnvironment, access\);/, 'diagnostic shown at the role check');
-  assert.match(router, /auth\/v1\/health`, \{ method: 'GET', headers: \{ apikey: import\.meta\.env\.VITE_SUPABASE_ANON_KEY \} \}/, 'health check sends the public key');
+  assert.match(router, /auth\/v1\/health`[\s\S]{0,160}apikey:\s*import\.meta\.env\.VITE_SUPABASE_ANON_KEY/, 'health check sends the public key');
   // MFA: assurance level read from Supabase, enrol/challenge steps rendered, and the
   // server admin session only starts once no MFA step is outstanding.
   assert.match(router, /supabase\.auth\.mfa\.getAuthenticatorAssuranceLevel\(\)/, 'MFA assurance level is checked');

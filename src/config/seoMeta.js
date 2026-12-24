@@ -198,6 +198,74 @@ export function placeMeta(place, typeLabel, guide = null) {
   };
 }
 
+/*
+ * State travel guides (/tamil-nadu, /kerala, /maharashtra, /andhra-pradesh and their pages).
+ * Sprint B1: scripts/prerender.mjs and the state_tourism pages both call these builders, so the
+ * static HTML and the running app show the same title and description (before this, the app
+ * replaced each prerendered description with a different one after it loaded).
+ */
+const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+const mentions = (text, part) => Boolean(part) && norm(text).toLowerCase().includes(norm(part).toLowerCase());
+
+/** The first candidate within TITLE_MAX (branded when the brand still fits), else the shortest one. */
+function fitTitle(candidates) {
+  const list = [...new Set(candidates.map(norm).filter(Boolean))];
+  if (!list.length) return BRAND;
+  const fits = list.find((c) => c.length <= TITLE_MAX);
+  if (fits) return brandTitle(fits);
+  return list.reduce((a, b) => (b.length < a.length ? b : a));
+}
+
+/**
+ * A state destination page. The district is left out when the place name already contains it
+ * ("Madurai Meenakshi Temple & Historic Core, Madurai" → "…, Tamil Nadu"). h1 is the place name,
+ * as the app's page heading shows it.
+ */
+export function stateDestinationSeo(dest, stateName) {
+  const name = norm(dest?.name);
+  const district = norm(dest?.district);
+  const where = district && !mentions(name, district) ? district : '';
+  const title = fitTitle([
+    where ? `${name}, ${where}` : null,
+    stateName && !mentions(name, stateName) ? `${name}, ${stateName}` : null,
+    name
+  ]);
+  const place = [where, stateName].filter(Boolean).join(', ');
+  const summary = norm(dest?.short_summary) || 'Travel guide, highlights, nearest airport and railhead, best season and permits.';
+  return { title, h1: name, description: clampDescription(`${name}${place ? ` in ${place}` : ''}: ${summary}`) };
+}
+
+/** A state itinerary page. */
+export function stateItinerarySeo(itn, stateName) {
+  const t = norm(itn?.title);
+  const span = itn?.duration_days ? `${itn.duration_days}D/${itn.duration_nights ?? Math.max(0, itn.duration_days - 1)}N ` : '';
+  const summary = norm(itn?.subtitle || itn?.overview) || 'Day-by-day route and travel planning.';
+  return {
+    title: fitTitle([t]),
+    description: clampDescription(`${t} (${span}${stateName} itinerary): ${summary}`)
+  };
+}
+
+/** A state landing page. Counts come from the published static catalogue, as the sitemap does. */
+export function stateLandingSeo(stateName, destinationCount, itineraryCount) {
+  return {
+    title: fitTitle([`${stateName} Travel Guide & Itineraries`]),
+    description: clampDescription(
+      `Explore ${destinationCount} ${stateName} destinations and ${itineraryCount} multi-day itineraries: how to get there, best season, permits and custom trip planning from Bangalore.`
+    )
+  };
+}
+
+/** A state itinerary index page. */
+export function stateItinerariesSeo(stateName) {
+  return {
+    title: fitTitle([`${stateName} Itineraries`]),
+    description: clampDescription(
+      `Browse geographically ordered multi-day ${stateName} circuits, district stops and trek itineraries, with custom trip planning from Bangalore.`
+    )
+  };
+}
+
 const humanize = (seg) => decodeURIComponent(seg).replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 const STATIC_NAMES = {
   '/experiences': 'Treks & Trips',

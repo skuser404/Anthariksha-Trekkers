@@ -127,29 +127,37 @@ async function handleCustomer(req, deps) {
   const cfg = paymentConfig(deps.getEnv);
   const auth = req.headers.get('Authorization') || '';
   if (!auth.startsWith('Bearer ')) return json({ error: 'Sign in to continue.' }, 401);
+  let rawBody;
+  try {
+    rawBody = await req.text();
+  } catch {
+    return json({ error: 'Invalid request body.' }, 400);
+  }
+  if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY) return json({ error: 'Payload too large.' }, 413);
   let body;
   try {
-    body = await req.json();
+    body = JSON.parse(rawBody);
   } catch {
     return json({ error: 'Invalid JSON body.' }, 400);
   }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'JSON object body required.' }, 400);
 
   const action = String(body.action || '');
-  if (action === 'config') {
-    // The Razorpay Key ID is a publishable identifier used by the checkout widget; the secret is never returned.
-    return json({ configured: cfg.checkoutReady, provider: cfg.checkoutReady ? cfg.provider : null, key_id: cfg.checkoutReady ? cfg.keyId : null });
-  }
-  if (action !== 'create_order' && action !== 'verify_checkout') return json({ error: 'Unknown action.' }, 400);
-  if (!cfg.checkoutReady) return json({ configured: false, code: 'payments_not_configured', error: 'Online payment is not available yet. Our team will share payment details.' }, 503);
+  if (action !== 'config' && action !== 'create_order' && action !== 'verify_checkout') return json({ error: 'Unknown action.' }, 400);
 
   const supabaseUrl = deps.getEnv('SUPABASE_URL') || '';
   const anonKey = deps.getEnv('SUPABASE_ANON_KEY') || '';
   const token = auth.slice(7).trim();
   const userClient = deps.createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } });
   const { data: userData, error: userErr } = await userClient.auth.getUser(token);
-  const user = userData?.user;
-  if (userErr || !user?.id) return json({ error: 'Sign in to continue.' }, 401);
+  if (userErr || !userData?.user?.id) return json({ error: 'Sign in to continue.' }, 401);
+
+  if (action === 'config') {
+    // The Razorpay Key ID is a publishable identifier used by the checkout widget; the secret is never returned.
+    return json({ configured: cfg.checkoutReady, provider: cfg.checkoutReady ? cfg.provider : null, key_id: cfg.checkoutReady ? cfg.keyId : null });
+  }
+  if (!cfg.checkoutReady) return json({ configured: false, code: 'payments_not_configured', error: 'Online payment is not available yet. Our team will share payment details.' }, 503);
+  const user = userData.user;
   if (deps.checkRateLimit && !deps.checkRateLimit(`pay:${user.id}`, 10, 60_000)) return json({ error: 'Too many requests. Try again in a minute.' }, 429);
 
   const admin = serviceClient(deps);
@@ -187,7 +195,10 @@ async function handleCustomer(req, deps) {
       const { data: att, error: attErr } = await admin.rpc('svc_payment_attach_provider_order', {
         p_order_id: prep.order_id, p_provider_order_id: order.id, p_amount_paise: order.amount, p_currency: order.currency
       });
-      if (attErr || !att?.ok) return json({ error: 'The payment could not be prepared. Our team has been notified.' }, 409);
+      if (attErr || !att?.ok) {
+        console.error('[payment-gateway] orphan provider order attach failed', { order_id: prep.order_id, provider_order_id: order.id, code: attErr?.code || att?.code || 'attach_failed' });
+        return json({ error: 'The payment order could not be linked to your booking. Please contact support before retrying.' }, 409);
+      }
       providerOrderId = order.id;
     }
     return json({
@@ -203,7 +214,8 @@ async function handleCustomer(req, deps) {
   if (!(await razorpay.verifyCheckoutSignature(orderId, paymentId, signature, cfg.keySecret))) {
     return json({ verified: false, error: 'Payment could not be verified.' }, 400);
   }
-  const { data: own } = await admin.from('payment_gateway_orders').select('user_id').eq('provider_order_id', orderId).maybeSingle();
+  const { data: own, error: ownErr } = await admin.from('payment_gateway_orders').select('user_id').eq('provider_order_id', orderId).maybeSingle();
+  if (ownErr) return json({ verified: false, error: 'Payment lookup failed temporarily. Please retry.' }, 503);
   if (!own || own.user_id !== user.id) return json({ verified: false, error: 'Payment not found.' }, 404);
   let pay;
   try {
@@ -212,6 +224,9 @@ async function handleCustomer(req, deps) {
     return json({ verified: true, status: 'pending', message: 'Payment received by the provider; confirmation will follow shortly.' }, 202);
   }
   if (pay.order_id !== orderId) return json({ verified: false, error: 'Payment does not belong to this order.' }, 400);
+  if (!Number.isInteger(pay.amount) || pay.amount <= 0 || !pay.currency) {
+    return json({ verified: false, error: 'Payment amount or currency missing from provider response.' }, 400);
+  }
   if (pay.status !== 'captured') {
     return json({ verified: true, status: 'pending', message: 'Payment is being confirmed by the provider.' }, 202);
   }
@@ -235,7 +250,7 @@ async function handleWebhook(req, deps) {
   if (!cfg.webhookSecret) return json({ error: 'Webhook not configured.' }, 503);
   if (Number(req.headers.get('Content-Length') || 0) > MAX_BODY) return json({ error: 'Payload too large.' }, 413);
   const raw = await req.text();
-  if (raw.length > MAX_BODY) return json({ error: 'Payload too large.' }, 413);
+  if (new TextEncoder().encode(raw).byteLength > MAX_BODY) return json({ error: 'Payload too large.' }, 413);
 
   const signature = req.headers.get('X-Razorpay-Signature') || '';
   if (!(await razorpay.verifyWebhookSignature(raw, signature, cfg.webhookSecret))) {

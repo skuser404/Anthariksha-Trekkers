@@ -17,8 +17,8 @@ const INLINE_RX = /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\[[^\]]+\]\([^)]+\))/g;
 
 function isSafeURL(url) {
   const lower = String(url || '').trim().toLowerCase();
+  if (!lower || lower.startsWith('//')) return false;
   return (
-    lower.startsWith('http://') ||
     lower.startsWith('https://') ||
     lower.startsWith('mailto:') ||
     lower.startsWith('tel:') ||
@@ -41,7 +41,7 @@ function renderInline(text) {
     if (link) {
       const [, label, url] = link;
       if (!isSafeURL(url)) return <span key={i}>{label}</span>;
-      const external = /^https?:/.test(url);
+      const external = /^https?:/i.test(url);
       return (
         <a
           key={i}

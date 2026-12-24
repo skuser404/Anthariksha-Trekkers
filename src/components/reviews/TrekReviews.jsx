@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, Loader2, MessageSquareText, RefreshCw } from 'lucide-react';
-import { fetchPublicReviews, subscribeReviewsRealtime, useTrekRatingSummaries } from '../../lib/reviews.js';
+import { fetchPublicReviews, subscribePublicReviewInvalidation, subscribeReviewsRealtime, useTrekRatingSummaries } from '../../lib/reviews.js';
 import { resolvePublicReviewerName } from '../../lib/reviewCompliance.js';
 import { platformClient } from '../../services/platform/platformClient.js';
 import { StarDisplay } from './StarRating.jsx';
@@ -50,7 +50,8 @@ export default function TrekReviews({ trekId, trekName }) {
   useEffect(() => {
     load();
     const unsub = subscribeReviewsRealtime(`trek-reviews-${trekId}`, () => { load(); });
-    return () => { unsub?.(); };
+    const unsubLocal = subscribePublicReviewInvalidation(() => { load(); });
+    return () => { unsub?.(); unsubLocal?.(); };
   }, [load]);
 
   async function more() {

@@ -209,7 +209,7 @@ export function EditorShell({ title, subtitle, action, previewHref, children }) 
             <a
               href={previewHref}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="mt-3 inline-flex items-center gap-1.5 text-xs text-ember link-underline"
             >
               View on site ↗

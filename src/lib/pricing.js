@@ -141,6 +141,8 @@ function isRpcMissingError(err) {
   );
 }
 
+const COUPON_SYNTAX_RE = /^[A-Z0-9_-]{3,32}$/;
+
 /**
  * Authoritative server-side coupon validation & price preview via `preview_booking_pricing_variant`
  * (or fallback to `preview_booking_pricing` before Step 84 is installed).
@@ -156,6 +158,13 @@ export async function validateCouponServer({
   const code = String(couponCode || '').trim().toUpperCase();
   if (!code) {
     return { valid: false, reason: 'empty', message: 'Enter a coupon code first.' };
+  }
+  if (!COUPON_SYNTAX_RE.test(code)) {
+    return {
+      valid: false,
+      reason: 'invalid_format',
+      message: 'Coupon codes must be 3–32 letters, numbers, hyphens, or underscores with no spaces.'
+    };
   }
   if (!supabaseEnabled || !supabase) {
     return {
@@ -175,6 +184,14 @@ export async function validateCouponServer({
   });
 
   if (error && isRpcMissingError(error)) {
+    if (variant === 'without_transport') {
+      return {
+        valid: false,
+        reason: 'migration_pending',
+        rpcMissing: true,
+        message: 'Coupon preview for Without Transport requires database migration 111.'
+      };
+    }
     ({ data, error } = await supabase.rpc('preview_booking_pricing', {
       p_trek_id: trekId,
       p_party_size: partySize,
@@ -195,7 +212,29 @@ export async function validateCouponServer({
     return { valid: false, reason: 'rpc_error', message: error.message || 'Could not validate coupon.' };
   }
 
-  return data || { valid: false, message: 'Invalid coupon code.' };
+  if (!data || typeof data !== 'object') {
+    return { valid: false, reason: 'invalid_coupon', message: 'Invalid coupon code.' };
+  }
+
+  // Fail closed if a pre-111 Step-90 database ignored `p_variant='without_transport'` and quoted With Transport.
+  if (variant === 'without_transport' && data.valid && data.package_variant !== 'without_transport') {
+    return {
+      valid: false,
+      reason: 'migration_pending',
+      message: 'Without Transport coupon calculation requires database migration 111. Please verify your final quote with our team.'
+    };
+  }
+
+  // Preserve explicit nulls (never coerce missing totals to 0)
+  const numOrNull = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+  return {
+    ...data,
+    subtotal_paise: numOrNull(data.subtotal_paise),
+    discount_paise: numOrNull(data.discount_paise),
+    additional_charges_paise: numOrNull(data.additional_charges_paise),
+    tax_paise: numOrNull(data.tax_paise),
+    final_amount_paise: numOrNull(data.final_amount_paise)
+  };
 }
 
 /**

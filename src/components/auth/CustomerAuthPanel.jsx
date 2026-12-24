@@ -125,8 +125,13 @@ export default function CustomerAuthPanel({
   const [focusedField, setFocusedField] = useState('none'); // 'none' | 'email' | 'password'
   const lock = useRef(false);
   const mounted = useRef(true);
+  const timers = useRef([]);
 
-  useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(() => () => {
+    mounted.current = false;
+    timers.current.forEach((id) => window.clearTimeout(id));
+    timers.current = [];
+  }, []);
   useEffect(() => { setModeState(normaliseMode(initialMode)); }, [initialMode]);
   useEffect(() => { onModeChange?.(mode); }, [mode, onModeChange]);
 
@@ -169,7 +174,9 @@ export default function CustomerAuthPanel({
     setBusy(null);
     setDone(true);
     // The session already exists; this short pause only lets the confirmation show.
-    window.setTimeout(() => onAuthenticated?.({ via }), 450);
+    timers.current.push(window.setTimeout(() => {
+      if (mounted.current) onAuthenticated?.({ via });
+    }, 450));
   }
 
   function consentProblems() {
@@ -196,11 +203,11 @@ export default function CustomerAuthPanel({
       await signInWithGoogle(returnPath);
       // The browser is now leaving for Google. If it has not left after a while
       // (blocked navigation), let the customer try again.
-      window.setTimeout(() => {
+      timers.current.push(window.setTimeout(() => {
         if (!mounted.current || document.visibilityState === 'hidden') return;
         lock.current = false;
         setBusy((b) => (b === 'google' ? null : b));
-      }, 15000);
+      }, 15000));
     } catch (err) {
       finish();
       setError(describeAuthError(err, 'google').message);
@@ -556,8 +563,8 @@ export default function CustomerAuthPanel({
                       <input type="checkbox" checked={legalAccepted} disabled={locked} onChange={(e) => { setLegalAccepted(e.target.checked); setErrors((er) => ({ ...er, legal: undefined })); }} className="mt-0.5 h-4 w-4 rounded border-line-field accent-forest-900 shrink-0" />
                       <span>
                         I have read and agree to the{' '}
-                        <Link to="/terms-and-conditions" target="_blank" className="font-semibold text-sky-700 hover:underline">Terms &amp; Conditions</Link>{' '}and{' '}
-                        <Link to="/privacy-policy" target="_blank" className="font-semibold text-sky-700 hover:underline">Privacy Policy</Link>. <span className="text-error">*</span>
+                        <Link to="/terms-and-conditions" target="_blank" rel="noopener noreferrer" className="font-semibold text-sky-700 hover:underline">Terms &amp; Conditions</Link>{' '}and{' '}
+                        <Link to="/privacy-policy" target="_blank" rel="noopener noreferrer" className="font-semibold text-sky-700 hover:underline">Privacy Policy</Link>. <span className="text-error">*</span>
                       </span>
                     </label>
                     {errors.legal && <p className="mt-1 text-[12.5px] font-semibold text-error">{errors.legal}</p>}

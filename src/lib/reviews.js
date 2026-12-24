@@ -145,11 +145,35 @@ export function subscribeReviewsRealtime(channelName, onChange) {
 let summaryPromise = null;
 let summaryCache = null;
 const listeners = new Set();
+const publicReviewInvalidationListeners = new Set();
+
+/** Notify mounted public review lists (homepage Testimonials & TrekReviews) to refetch immediately. */
+export function invalidatePublicReviews() {
+  publicReviewInvalidationListeners.forEach((fn) => {
+    try { fn(); } catch { /* ignore listener errors */ }
+  });
+}
+
+export function subscribePublicReviewInvalidation(onInvalidate) {
+  if (typeof onInvalidate !== 'function') return () => {};
+  publicReviewInvalidationListeners.add(onInvalidate);
+  return () => { publicReviewInvalidationListeners.delete(onInvalidate); };
+}
+
+export const DELETE_REVIEW_REASONS = [
+  'Test review',
+  'Duplicate review',
+  'Spam or misleading content',
+  'Inappropriate content',
+  'Customer-requested removal',
+  'Other'
+];
 
 export function invalidateRatingSummaries() {
   summaryPromise = null;
   summaryCache = null;
   loadSummaries();
+  invalidatePublicReviews();
 }
 
 function loadSummaries() {
@@ -184,9 +208,23 @@ export async function fetchMyReviewEligibility() {
   return Array.isArray(rows) ? rows : [];
 }
 
-/** The signed-in user's own reviews (RLS: testimonials_self_read). */
+/**
+ * The signed-in user's own reviews.
+ * Prefers SECURITY DEFINER RPC get_my_reviews() (01_PROD / Step 104) so direct
+ * testimonials_self_read can be dropped without exposing internal_moderation_notes.
+ * Falls back to explicit safe-column read ONLY when the RPC is not yet deployed.
+ */
 export async function fetchMyReviews(userId) {
   if (!userId) return [];
+  if (!platformClient.isConfigured()) throw new Error('Reviews are unavailable while the site is offline.');
+  try {
+    const rows = await platformClient.repository.rpc('get_my_reviews', {});
+    return Array.isArray(rows) ? rows : [];
+  } catch (err) {
+    const msg = String(err?.message || '');
+    const isMissingRpc = /function .* does not exist|PGRST202|Could not find the function/i.test(msg);
+    if (!isMissingRpc) throw friendly(err, 'Could not load your reviews.');
+  }
   const { data, error } = await platformClient.repository.list('testimonials', {
     select: 'id, booking_id, trek_id, rating, body, moderation_status, moderation_reason, is_published, permission_granted, submitted_at, updated_at',
     eq: { user_id: userId },
@@ -227,12 +265,14 @@ export async function updateMyReview({ reviewId, rating, body }) {
 export async function setMyReviewPermission(reviewId, granted) {
   const res = await rpc('set_my_review_permission', { p_review_id: reviewId, p_granted: Boolean(granted) }, 'Could not change publication permission.');
   if (!res?.ok) throw new Error('The server did not confirm the permission change.');
+  invalidateRatingSummaries();
   return res;
 }
 
 export async function deleteMyReview(reviewId) {
   const res = await rpc('delete_my_trek_review', { p_review_id: reviewId }, 'Your review could not be deleted.');
   if (!res?.deleted) throw new Error('The server did not confirm deletion.');
+  invalidateRatingSummaries();
   return res;
 }
 
@@ -253,17 +293,33 @@ export const MODERATION_DECISIONS = {
 
 export async function fetchReviewSubmissionPolicy() {
   if (!platformClient.isConfigured()) {
-    return { require_customer_login_for_reviews: false, server_configured: false };
+    return {
+      require_customer_login_for_reviews: false,
+      server_configured: false,
+      unavailable_reason: 'offline'
+    };
   }
   try {
     const res = await rpc('get_review_submission_policy', {}, 'Could not load review policy.');
+    const submissionAvailable = res?.submission_available === undefined
+      ? true
+      : Boolean(res.submission_available);
     return {
       require_customer_login_for_reviews: Boolean(res?.require_customer_login_for_reviews),
       updated_at: res?.updated_at || null,
-      server_configured: true
+      schema_version: res?.schema_version || null,
+      server_configured: submissionAvailable,
+      unavailable_reason: submissionAvailable ? null : 'migration_pending'
     };
-  } catch {
-    return { require_customer_login_for_reviews: false, server_configured: false };
+  } catch (err) {
+    const msg = String(err?.message || '');
+    const isMigrationPending = /database migration pending|does not exist|PGRST202|Could not find the function/i.test(msg);
+    return {
+      require_customer_login_for_reviews: false,
+      server_configured: false,
+      unavailable_reason: isMigrationPending ? 'migration_pending' : 'unreachable',
+      error: msg || 'Could not reach the review service.'
+    };
   }
 }
 
@@ -359,8 +415,79 @@ export async function setReviewTrek(reviewId, trekId, reason) {
 }
 
 export async function adminDeleteReview(reviewId, reason) {
-  const res = await rpc('admin_delete_trek_review', { p_review_id: reviewId, p_reason: String(reason || '').trim() }, 'Delete failed.');
-  if (!res?.deleted) throw new Error('The server did not confirm deletion.');
+  if (!reviewId) throw new Error('Missing review identifier — refresh the list and try again.');
+  const cleanReason = String(reason || '').trim();
+  if (cleanReason.length < 5 || cleanReason.length > 500) {
+    throw new Error('A deletion reason of 5–500 characters is required.');
+  }
+  try {
+    const res = await rpc('admin_delete_trek_review', { p_review_id: reviewId, p_reason: cleanReason }, 'Delete failed.');
+    if (!res?.deleted) throw new Error('The server did not confirm deletion.');
+    invalidateRatingSummaries();
+    return res;
+  } catch (err) {
+    const msg = String(err?.message || '');
+    if (/review not found|P0002|0 rows|unavailable/i.test(msg)) {
+      const wrapped = new Error('This review is no longer available (it may have already been deleted or updated in another session). The list has been refreshed.');
+      wrapped.code = 'REVIEW_NOT_FOUND';
+      throw wrapped;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Fetch deleted reviews audit history (authorized moderators only).
+ * Prefers Step 110 RPC `admin_get_deleted_reviews()`; falls back cleanly to
+ * `audit_log` rows (`entity='testimonials'`, `action='review_deleted'`) when
+ * Step 110 soft-delete columns are not yet deployed.
+ */
+export async function fetchDeletedReviewsAudit() {
+  if (!platformClient.isConfigured()) return [];
+  try {
+    const rows = await platformClient.repository.rpc('admin_get_deleted_reviews', {});
+    return Array.isArray(rows) ? rows : [];
+  } catch (err) {
+    const msg = String(err?.message || '');
+    const missing = /function .* does not exist|PGRST202|Could not find the function/i.test(msg);
+    if (!missing) throw friendly(err, 'Could not load deleted reviews history.');
+  }
+  const { data, error } = await platformClient.repository.list('audit_log', {
+    select: 'id, actor, action, entity, entity_id, meta, created_at',
+    eq: { entity: 'testimonials', action: 'review_deleted' },
+    orderBy: 'created_at',
+    ascending: false,
+    limit: 100
+  });
+  if (error) throw friendly(error, 'Could not load deletion audit log.');
+  return (Array.isArray(data) ? data : []).map((row) => ({
+    review_id: row.entity_id,
+    deleted_at: row.created_at,
+    deleted_by: row.actor,
+    trek_id: row.meta?.trek_id || null,
+    source: row.meta?.source || null,
+    deletion_reason: row.meta?.reason || 'Recorded in audit log',
+    deletion_comment: null,
+    mode: 'hard_deleted_audit'
+  }));
+}
+
+/** Add an editorial testimonial via audited, MFA-enforced RPC (no direct table INSERT). */
+export async function adminAddEditorialTestimonial({ reviewerName, trekId = null, rating, body, reviewDate = null }) {
+  const problem = validateReviewInput({ rating: Number(rating), body, requireBody: true });
+  if (problem) throw new Error(problem);
+  const cleanName = sanitizeReviewText(reviewerName, 60);
+  if (cleanName.length < 2) throw new Error('Reviewer name is required.');
+  const res = await rpc('admin_add_editorial_testimonial', {
+    p_payload: {
+      reviewer_name: cleanName,
+      trek_id: trekId || null,
+      rating: Number(rating),
+      body: sanitizeReviewText(body, REVIEW_MAX_CHARS),
+      review_date: reviewDate || null
+    }
+  }, 'Could not add editorial testimonial.');
+  if (!res?.ok || !res?.review_id) throw new Error('The server did not confirm the editorial testimonial.');
   invalidateRatingSummaries();
   return res;
 }
@@ -368,13 +495,15 @@ export async function adminDeleteReview(reviewId, reason) {
 export async function uploadReviewPhoto({ userId, file }) {
   if (!userId) throw new Error('Sign in before uploading photos.');
   if (!platformClient.isConfigured()) throw new Error('Photo upload unavailable offline.');
-  const { ext } = await validateImageFile(file);
+  const { ext, mime } = await validateImageFile(file);
   const uidSeg = safePathSegment(String(userId), 'user');
   const fileId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const path = `reviews/${uidSeg}/${fileId}.${ext}`;
-  const res = await platformClient.storage.uploadImage(REVIEW_BUCKET, path, file);
+  const res = typeof platformClient.storage.uploadToPath === 'function'
+    ? await platformClient.storage.uploadToPath(REVIEW_BUCKET, path, file, mime)
+    : await platformClient.storage.uploadImage(REVIEW_BUCKET, `reviews/${uidSeg}`, file);
   if (res?.error) throw new Error(res.error.message || 'Could not upload review photo.');
-  return path;
+  return res?.path || path;
 }
 
 export async function submitDetailedReview(payload) {

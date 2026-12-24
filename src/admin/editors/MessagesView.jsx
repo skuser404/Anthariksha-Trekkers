@@ -46,7 +46,7 @@ export default function MessagesView() {
                 {m.phone && (
                   <a
                     href={`https://wa.me/${m.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`Hi ${m.full_name}! Anthariksha Trekkers here — about your message: "${(m.subject || m.message).slice(0, 60)}"…`)}`}
-                    target="_blank" rel="noreferrer"
+                    target="_blank" rel="noopener noreferrer"
                     className="text-xs rounded-full bg-ember text-cream px-3.5 py-1.5 font-medium hover:bg-cream hover:text-ink transition-colors"
                   >Reply on WhatsApp</a>
                 )}

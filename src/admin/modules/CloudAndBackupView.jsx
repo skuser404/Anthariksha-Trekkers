@@ -123,20 +123,41 @@ export default function CloudAndBackupView({ initialTab = 'cloud' }) {
     setBusy(true);
     try {
       await requestStepUp('database_backup_export');
+      const PAGE = 1000;
+      const MAX_ROWS = 50000;
       const bundle = {};
       const rowCounts = {};
+      const truncatedTables = [];
       for (const t of ANTHARIKSHA_CORE_TABLES) {
-        const res = await platformClient.repository.list(t, { limit: 1000 });
-        if (res.error) {
-          throw new Error(`Backup aborted: could not read "${t}" (${res.error.message || 'error'}).`);
+        const rows = [];
+        let offset = 0;
+        while (offset < MAX_ROWS) {
+          const res = await platformClient.repository.list(t, { limit: PAGE, offset });
+          if (res.error) {
+            throw new Error(`Backup aborted: could not read "${t}" (${res.error.message || 'error'}).`);
+          }
+          const page = res.data || [];
+          rows.push(...page);
+          if (page.length < PAGE) break;
+          offset += PAGE;
         }
-        bundle[t] = res.data || [];
-        rowCounts[t] = bundle[t].length;
+        if (rows.length >= MAX_ROWS) truncatedTables.push(t);
+        bundle[t] = rows;
+        rowCounts[t] = rows.length;
       }
 
       const content = format === 'json'
-        ? JSON.stringify({ exportedAt: new Date().toISOString(), scope: 'anthariksha_core', rowCounts, data: bundle }, null, 2)
-        : Object.entries(bundle).map(([tbl, rows]) => `# TABLE ${tbl} (${rows.length} rows)\n${JSON.stringify(rows)}`).join('\n\n');
+        ? JSON.stringify({
+            exportedAt: new Date().toISOString(),
+            scope: 'anthariksha_core',
+            truncatedTables,
+            rowCounts,
+            data: bundle
+          }, null, 2)
+        : [
+            ...(truncatedTables.length ? [`# WARNING TRUNCATED TABLES (>= ${MAX_ROWS} rows): ${truncatedTables.join(', ')}`] : []),
+            ...Object.entries(bundle).map(([tbl, rows]) => `# TABLE ${tbl} (${rows.length} rows)\n${JSON.stringify(rows)}`)
+          ].join('\n\n');
 
       const checksum = await sha256Hex(content);
       const blob = new Blob([content], { type: format === 'json' ? 'application/json' : 'text/plain' });
@@ -147,10 +168,11 @@ export default function CloudAndBackupView({ initialTab = 'cloud' }) {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
 
+      let auditWarning = '';
       try {
-        await platformClient.repository.insert('backup_records', {
+        const ins = await platformClient.repository.insert('backup_records', {
           export_format: format === 'json' ? 'json' : 'csv',
           scope: 'anthariksha_tables',
           row_counts: rowCounts,
@@ -158,10 +180,17 @@ export default function CloudAndBackupView({ initialTab = 'cloud' }) {
           size_bytes: content.length,
           created_by: user?.id || null
         });
-        backups.reload();
-      } catch {}
+        if (ins?.error) auditWarning = ' (backup record could not be logged)';
+        else backups.reload();
+      } catch {
+        auditWarning = ' (backup record could not be logged)';
+      }
 
-      toast(`Verified export downloaded (SHA-256: ${checksum.slice(0, 12)}…)`);
+      if (truncatedTables.length) {
+        toast(`Export downloaded with truncation warning on: ${truncatedTables.join(', ')}${auditWarning}`, 'error');
+      } else {
+        toast(`Verified export downloaded (SHA-256: ${checksum.slice(0, 12)}…)${auditWarning}`);
+      }
     } catch (err) {
       toast(err?.message || 'Backup export cancelled or failed.', 'error');
     } finally {
@@ -180,14 +209,20 @@ export default function CloudAndBackupView({ initialTab = 'cloud' }) {
       });
       if (!data?.ok) throw new Error(data?.error || 'Server encryption failed');
 
+      const encVer = data.encryptionVersion === 2 ? 2 : 1;
       const envelope = JSON.stringify({
-        format: 'anthariksha-aes256gcm-v1',
+        format: encVer === 2 ? 'anthariksha-aes256gcm-v2' : 'anthariksha-aes256gcm-v1',
+        encryptionVersion: encVer,
+        kdf: data.kdf || (encVer === 2 ? 'HKDF-SHA256' : 'SHA-256'),
         algorithm: data.algorithm,
         scope: data.scope,
+        ...(data.saltHex ? { saltHex: data.saltHex } : {}),
+        ...(data.aad ? { aad: data.aad } : {}),
         ivHex: data.ivHex,
         sha256Checksum: data.sha256Checksum,
         sizeBytes: data.sizeBytes,
         rowCounts: data.rowCounts,
+        restorableVerified: Boolean(data.restorableVerified),
         encryptedPayloadBase64: data.encryptedPayloadBase64
       }, null, 2);
 
@@ -199,9 +234,9 @@ export default function CloudAndBackupView({ initialTab = 'cloud' }) {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       backups.reload();
-      toast(`Encrypted AES-256-GCM archive downloaded (SHA-256: ${String(data.sha256Checksum || '').slice(0, 12)}…)`);
+      toast(`Encrypted AES-256-GCM v${encVer} archive downloaded (SHA-256: ${String(data.sha256Checksum || '').slice(0, 12)}…)`);
     } catch (err) {
       toast(err?.message || 'Deploy Edge Function `admin-secure-ops` with BACKUP_ENCRYPTION_KEY for encrypted server exports.', 'error');
     } finally {
@@ -212,6 +247,8 @@ export default function CloudAndBackupView({ initialTab = 'cloud' }) {
   async function saveBackupPolicy(e) {
     e.preventDefault();
     if (!canMutate()) return toast('Read-only auditor cannot modify DR policies.', 'error');
+    if (busy) return;
+    setBusy(true);
     try {
       await requestStepUp('backup_policy_update');
       await platformClient.repository.upsert('backup_policies', {
@@ -225,6 +262,8 @@ export default function CloudAndBackupView({ initialTab = 'cloud' }) {
       policies.reload();
     } catch (err) {
       toast(err?.message || 'Could not save policy.', 'error');
+    } finally {
+      setBusy(false);
     }
   }
 

@@ -73,14 +73,40 @@ export function parseCsvText(text) {
   return rows;
 }
 
-async function inflateRawBytes(compressedBytes) {
+const MAX_ZIP_ENTRY_BYTES = 15 * 1024 * 1024;
+const MAX_ZIP_TOTAL_BYTES = 30 * 1024 * 1024;
+
+async function inflateRawBytes(compressedBytes, maxBytes = MAX_ZIP_ENTRY_BYTES) {
   if (typeof DecompressionStream === 'function') {
     const ds = new DecompressionStream('deflate-raw');
     const writer = ds.writable.getWriter();
-    writer.write(compressedBytes);
-    writer.close();
-    const out = await new Response(ds.readable).arrayBuffer();
-    return new Uint8Array(out);
+    const writePromise = writer.write(compressedBytes).then(() => writer.close());
+    const reader = ds.readable.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel('zip_entry_limit_exceeded').catch(() => {});
+          throw new Error('Rejected XLSX entry: decompressed XML exceeds safety limit.');
+        }
+        chunks.push(value);
+      }
+      await writePromise;
+    } catch (err) {
+      await reader.cancel().catch(() => {});
+      throw err;
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return merged;
   }
   throw new Error('Deflate decompression is not supported in this runtime.');
 }
@@ -108,6 +134,7 @@ async function extractZipEntries(uint8) {
 
   const entries = new Map();
   let ptr = cdOffset;
+  let totalDecompressed = 0;
   const decoder = new TextDecoder('utf-8');
 
   for (let i = 0; i < totalEntries; i += 1) {
@@ -122,29 +149,44 @@ async function extractZipEntries(uint8) {
     const commentLen = view.getUint16(ptr + 32, true);
     const localHeaderOffset = view.getUint32(ptr + 42, true);
 
-    if (uncompressedSize > 15 * 1024 * 1024) {
+    if (uncompressedSize > MAX_ZIP_ENTRY_BYTES) {
       throw new Error('Rejected XLSX entry: uncompressed XML exceeds safety limit.');
+    }
+    if (ptr + 46 + nameLen + extraLen + commentLen > uint8.length) {
+      throw new Error('Corrupted XLSX central directory bounds.');
     }
 
     const name = decoder.decode(uint8.subarray(ptr + 46, ptr + 46 + nameLen));
     ptr += 46 + nameLen + extraLen + commentLen;
 
     if (!name.startsWith('xl/')) continue;
-    if (view.getUint32(localHeaderOffset, true) !== 0x04034b50) continue;
+    if (localHeaderOffset + 30 > uint8.length || view.getUint32(localHeaderOffset, true) !== 0x04034b50) continue;
 
     const lNameLen = view.getUint16(localHeaderOffset + 26, true);
     const lExtraLen = view.getUint16(localHeaderOffset + 28, true);
     const dataStart = localHeaderOffset + 30 + lNameLen + lExtraLen;
+    if (dataStart > uint8.length || compressedSize > uint8.length - dataStart) {
+      throw new Error('Corrupted XLSX local entry bounds.');
+    }
     const rawSlice = uint8.subarray(dataStart, dataStart + compressedSize);
 
     let fileBytes;
+    const remainingBudget = MAX_ZIP_TOTAL_BYTES - totalDecompressed;
+    if (remainingBudget <= 0) {
+      throw new Error('Rejected XLSX workbook: total decompressed size exceeds safety limit.');
+    }
+    const entryBudget = Math.min(MAX_ZIP_ENTRY_BYTES, remainingBudget);
     if (method === 0) {
+      if (rawSlice.byteLength > entryBudget) {
+        throw new Error('Rejected XLSX entry: uncompressed XML exceeds safety limit.');
+      }
       fileBytes = rawSlice;
     } else if (method === 8) {
-      fileBytes = await inflateRawBytes(rawSlice);
+      fileBytes = await inflateRawBytes(rawSlice, entryBudget);
     } else {
       throw new Error(`Unsupported XLSX compression method (${method}).`);
     }
+    totalDecompressed += fileBytes.byteLength;
     entries.set(name, decoder.decode(fileBytes));
   }
   return entries;

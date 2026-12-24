@@ -11,7 +11,7 @@ export default function WhatsAppFloat() {
     <motion.a
       href="https://wa.me/919902704361"
       target="_blank"
-      rel="noreferrer"
+      rel="noopener noreferrer"
       aria-label="Chat on WhatsApp +91 9902704361"
       initial={{ scale: 0, opacity: 0 }}
       animate={{ scale: 1, opacity: 1 }}

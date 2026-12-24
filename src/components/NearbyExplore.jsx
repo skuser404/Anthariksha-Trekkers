@@ -36,7 +36,6 @@ export default function NearbyExplore({ trekId, trek = null }) {
               <DriveImage
                 src={p.image}
                 alt={p.name}
-                loading="eager"
                 width={800}
                 sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 320px"
                 className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1000ms] group-hover:scale-[1.06]"

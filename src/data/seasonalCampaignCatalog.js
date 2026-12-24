@@ -55,7 +55,7 @@ export const SEASONAL_EXPERIENCES = [
       'Celebration vibe & New Year bonfire arrangement applies exclusively to New Year 2027 campaign departures (normal Kudremukh trek price & itinerary remain separate).'
     ],
     itinerary: KUDREMUKH_BASE.itinerary || [],
-    inclusions: KUDREMUKH_BASE.included || ['Transport (With Transport variant)', 'Meals', 'Mullodi Homestay', 'Permits', 'Trek Lead'],
+    inclusions: KUDREMUKH_BASE.included || [],
     exclusions: ['Personal expenses', 'Round-trip transit excluded when choosing Without Transport variant'],
     supportsTransportVariants: true
   },

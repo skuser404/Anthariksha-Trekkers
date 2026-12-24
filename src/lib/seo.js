@@ -1,5 +1,56 @@
-import { routeSeo, SITE_ORIGIN } from '../config/seoRoutes.js';
-import { STATIC_PAGE_META } from '../config/seoMeta.js';
+import { routeSeo, experienceSlugOf, SITE_ORIGIN } from '../config/seoRoutes.js';
+import { STATIC_PAGE_META, breadcrumbLd } from '../config/seoMeta.js';
+import { TREKS } from '../data/trekCatalog.js';
+
+/*
+ * Trek detail pages (/experiences/<slug>) — Sprint A A5.
+ * The build writes a page only for listed treks; every other slug gets the app shell, which says
+ * "noindex, follow". The app must not lift that until the trek is known to exist:
+ *   - "listed"  (the catalogue has the trek, including database-only trips) → indexable;
+ *   - "missing" (the live catalogue loaded and has no such trek)          → noindex, follow;
+ *   - no verdict yet → indexable only for a published static-catalogue slug, or when the page
+ *     was prerendered for this address (build-verified); otherwise noindex, follow.
+ */
+const STATIC_TREK_SLUGS = new Set(
+  TREKS.filter((t) => !t.publicationStatus || t.publicationStatus === 'published').map((t) => t.slug || t.id)
+);
+const UNCONFIRMED_TREK_SEO = Object.freeze({ kind: 'unconfirmed-trek', index: false, canonical: null, robots: 'noindex, follow' });
+const trekPageVerdicts = new Map();
+
+const pathKeyOf = (pathname) => String(pathname || '/').replace(/\/+$/, '') || '/';
+
+/** Records whether the catalogue lists the trek at this address. Returns true when it changed. */
+export function setTrekPageVerdict(pathname, verdict) {
+  const key = pathKeyOf(pathname);
+  if (!experienceSlugOf(key)) return false;
+  const next = verdict === 'listed' || verdict === 'missing' ? verdict : null;
+  if ((trekPageVerdicts.get(key) || null) === next) return false;
+  if (next) trekPageVerdicts.set(key, next);
+  else trekPageVerdicts.delete(key);
+  return true;
+}
+
+/** Test helper: forget all verdicts. */
+export function resetTrekPageVerdicts() {
+  trekPageVerdicts.clear();
+}
+
+function prerenderedFor(doc, path) {
+  // Slugs match SLUG_PATTERN ([a-z0-9-]), so the path is safe inside the attribute selector.
+  return Boolean(doc?.head?.querySelector?.(`script[type="application/ld+json"][data-seo-path="${path}"]`));
+}
+
+/** routeSeo() plus the runtime trek check above. */
+export function resolveRouteSeo(doc, pathname, search = '') {
+  const seo = routeSeo(pathname, search);
+  const path = pathKeyOf(pathname);
+  const slug = experienceSlugOf(path);
+  if (!seo.index || !slug) return seo;
+  const verdict = trekPageVerdicts.get(path);
+  if (verdict === 'listed') return seo;
+  if (verdict === 'missing') return UNCONFIRMED_TREK_SEO;
+  return STATIC_TREK_SLUGS.has(slug) || prerenderedFor(doc, path) ? seo : UNCONFIRMED_TREK_SEO;
+}
 
 function headElement(doc, selector, create) {
   let el = doc.head.querySelector(selector);
@@ -30,7 +81,7 @@ function setMetaAttr(doc, attrKey, attrVal, content) {
  */
 export function applyRouteSeo(doc, pathname, search = '', metaOverride = null) {
   if (!doc?.head) return null;
-  const seo = routeSeo(pathname, search);
+  const seo = resolveRouteSeo(doc, pathname, search);
   const pathKey = seo.canonical ? seo.canonical.slice(SITE_ORIGIN.length) || '/' : null;
   const fallbackMeta = (pathKey && STATIC_PAGE_META[pathKey]) || null;
 
@@ -61,6 +112,7 @@ export function applyRouteSeo(doc, pathname, search = '', metaOverride = null) {
     ogUrl.setAttribute('content', seo.canonical);
   } else {
     canonicalNodes.forEach((node) => node.remove());
+    doc.head.querySelectorAll('meta[property="og:url"]').forEach((node) => node.remove());
   }
 
   if (resolvedDesc) {
@@ -89,5 +141,50 @@ export function applyRouteSeo(doc, pathname, search = '', metaOverride = null) {
   } else {
     robotsNodes.forEach((node) => node.remove());
   }
+  return seo;
+}
+
+/**
+ * Keeps page-level structured data in step with the route. The build writes these blocks with
+ * data-seo-path; a block for another path is removed, so nothing from the first page stays behind
+ * after in-site navigation, and a prerendered breadcrumb is never repeated.
+ */
+function syncStructuredData(doc, pathname, canonical) {
+  const path = pathKeyOf(pathname);
+  doc.head.querySelectorAll('script[type="application/ld+json"][data-seo-path]').forEach((node) => {
+    if (!canonical || node.getAttribute('data-seo-path') !== path) node.remove();
+  });
+  if (!canonical || doc.head.querySelector('#anth-breadcrumb-ld')) return;
+  const data = breadcrumbLd(path);
+  if (!data) return;
+  const el = doc.createElement('script');
+  el.type = 'application/ld+json';
+  el.id = 'anth-breadcrumb-ld';
+  el.setAttribute('data-seo-path', path);
+  el.textContent = JSON.stringify(data);
+  doc.head.appendChild(el);
+}
+
+/**
+ * Everything SeoManager applies on a route change: canonical, og:url, robots, hreflang="en-IN"
+ * and page structured data. Also called when the trek catalogue settles (useTrekPageSeo).
+ */
+export function syncRouteSeo(doc, pathname, search = '') {
+  if (!doc?.head) return null;
+  const seo = applyRouteSeo(doc, pathname, search);
+  const altNode = doc.head.querySelector('link[rel="alternate"][hreflang="en-IN"]');
+  if (seo?.canonical) {
+    const link = altNode || (() => {
+      const el = doc.createElement('link');
+      el.setAttribute('rel', 'alternate');
+      el.setAttribute('hreflang', 'en-IN');
+      doc.head.appendChild(el);
+      return el;
+    })();
+    link.setAttribute('href', seo.canonical);
+  } else {
+    altNode?.remove();
+  }
+  syncStructuredData(doc, pathname, seo?.canonical);
   return seo;
 }

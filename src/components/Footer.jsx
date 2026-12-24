@@ -41,7 +41,7 @@ export default function Footer() {
     }
     load();
     const channel = supabase
-      .channel('realtime:social_links')
+      .channel(`realtime:social_links:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'social_links' }, load)
       .subscribe();
     return () => { cancelled = true; supabase.removeChannel(channel); };
@@ -88,7 +88,7 @@ export default function Footer() {
                     <a
                       href={l.url}
                       target={l.url.startsWith('http') ? '_blank' : undefined}
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-3 link-underline"
                     >
                       <Icon size={16} /> {l.handle || l.label}
@@ -101,7 +101,7 @@ export default function Footer() {
             <a
               href="https://wa.me/919902704361"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="btn-pill btn-solid mt-10"
             >
               WhatsApp Us <span className="arrow">→</span>

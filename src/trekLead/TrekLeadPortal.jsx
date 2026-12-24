@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
 import { formatPaise, inrToPaise } from '../lib/pricing.js';
+import { validateImageFile } from '../lib/imageValidation.js';
 import {
   OPS_PERMISSIONS_MATRIX,
   TREK_LOCATION_OPTIONS,
@@ -122,14 +123,21 @@ export default function TrekLeadPortal() {
       setAuthReady(true);
       return;
     }
+    let cancelled = false;
     supabase.auth.getSession().then(({ data }) => {
+      if (cancelled) return;
       setSession(data?.session || null);
       setAuthReady(true);
+    }).catch(() => {
+      if (!cancelled) setAuthReady(true);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_evt, s) => {
-      setSession(s || null);
+      if (!cancelled) setSession(s || null);
     });
-    return () => sub?.subscription?.unsubscribe();
+    return () => {
+      cancelled = true;
+      sub?.subscription?.unsubscribe();
+    };
   }, []);
 
   const loadPlanDetails = useCallback(async (planId) => {
@@ -144,6 +152,10 @@ export default function TrekLeadPortal() {
     ]);
 
     const paxList = paRes.data || [];
+    const detailErr = gRes.error || paRes.error || aRes.error || cRes.error || rRes.error || eRes.error;
+    if (detailErr) {
+      setErrMsg('Some plan details could not be loaded. Please refresh and try again.');
+    }
     setPlanGuides(gRes.data || []);
     setPlanParticipants(paxList);
     setAttendanceLogs(aRes.data || []);
@@ -151,9 +163,9 @@ export default function TrekLeadPortal() {
     setCompletionReport(rRes.data || null);
     setEvidencePhotos(eRes.data || []);
 
-    if (paxList.length > 0 && !selectedParticipantId) {
-      setSelectedParticipantId(paxList[0].id);
-      setColForm((c) => ({ ...c, participant_id: paxList[0].id }));
+    if (paxList.length > 0) {
+      setSelectedParticipantId((prev) => prev || paxList[0].id);
+      setColForm((c) => (c.participant_id ? c : { ...c, participant_id: paxList[0].id }));
     }
 
     if (rRes.data?.id) {
@@ -180,7 +192,7 @@ export default function TrekLeadPortal() {
     } else {
       setSignedEvidenceUrls({});
     }
-  }, [selectedParticipantId]);
+  }, []);
 
   const loadLeadWorkspace = useCallback(async (userId) => {
     if (!supabaseEnabled || !supabase || !userId) return;
@@ -245,8 +257,12 @@ export default function TrekLeadPortal() {
     setPlans(fetchedPlans);
     const chosenPlan = selectedPlanId || fetchedPlans[0]?.id || '';
     if (chosenPlan) {
-      if (!selectedPlanId) setSelectedPlanId(chosenPlan);
-      await loadPlanDetails(chosenPlan);
+      if (!selectedPlanId) {
+        // Setting selectedPlanId triggers the effect below once, avoiding a duplicate initial load.
+        setSelectedPlanId(chosenPlan);
+      } else {
+        await loadPlanDetails(chosenPlan);
+      }
     }
   }, [selectedPlanId, loadPlanDetails]);
 
@@ -263,11 +279,32 @@ export default function TrekLeadPortal() {
   async function handleSignIn(e) {
     e.preventDefault();
     setAuthErr('');
+    const now = Date.now();
+    let failCount = 0;
+    let lockUntil = 0;
+    try {
+      const raw = JSON.parse(sessionStorage.getItem('anth_lead_login_guard') || '{}');
+      failCount = Number(raw.fails || 0);
+      lockUntil = Number(raw.lockUntil || 0);
+    } catch { /* ignore storage errors */ }
+    if (lockUntil > now) {
+      setAuthErr(`Too many failed attempts. Wait ${Math.ceil((lockUntil - now) / 1000)}s before retrying.`);
+      return;
+    }
     const { error } = await supabase.auth.signInWithPassword({
       email: loginForm.email.trim(),
       password: loginForm.password
     });
-    if (error) setAuthErr(error.message || 'Sign in failed.');
+    if (error) {
+      const nextFails = failCount + 1;
+      const nextLock = nextFails >= 5 ? now + 60_000 : 0;
+      try {
+        sessionStorage.setItem('anth_lead_login_guard', JSON.stringify({ fails: nextLock ? 0 : nextFails, lockUntil: nextLock }));
+      } catch { /* ignore */ }
+      setAuthErr(nextLock ? 'Too many failed attempts. Please wait 60 seconds before trying again.' : 'Invalid email or password.');
+      return;
+    }
+    try { sessionStorage.removeItem('anth_lead_login_guard'); } catch { /* ignore */ }
   }
 
   const today = new Date().toISOString().slice(0, 10);
@@ -530,10 +567,12 @@ export default function TrekLeadPortal() {
 
     setSubmitting(true);
     try {
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-').slice(-60);
-      const storagePath = `plans/${activePlan.id}/${Date.now()}-${safeName}`;
+      const meta = await validateImageFile(file, { maxBytes: MAX_EVIDENCE_BYTES });
+      const ext = meta.mime === 'image/png' ? 'png' : meta.mime === 'image/webp' ? 'webp' : 'jpg';
+      const rand = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const storagePath = `plans/${activePlan.id}/${rand}.${ext}`;
       const { error: upErr } = await supabase.storage.from('ops-evidence').upload(storagePath, file, {
-        contentType: file.type,
+        contentType: meta.mime,
         upsert: false
       });
       if (upErr) throw upErr;

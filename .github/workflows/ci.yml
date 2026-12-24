@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  quality-and-security:
+    runs-on: ubuntu-latest
+    env:
+      SITEMAP_OFFLINE: '1'
+      VITE_APP_ENV: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Secret scan
+        run: npm run scan:secrets
+
+      - name: SQL static validation
+        run: npm run validate:sql
+
+      - name: RPC contract check (src vs SQL)
+        run: node scripts/check_rpc_contracts.mjs
+
+      - name: Platform security & hygiene audit
+        run: node scripts/audit_platform_health.mjs
+
+      - name: Core verification suites
+        run: |
+          npm run test:p0
+          npm run test:iam
+          npm run test:security
+          npm run test:auth
+          npm run test:reviews
+          npm run test:hardening
+          npm run test:catalogue
+          npm run test:destinations
+          npm run test:site
+          npm run test:festival
+          node scripts/test_phase4_open_reviews.mjs
+          node scripts/test_enterprise_review_system.mjs
+          node scripts/test_payment_gateway.mjs
+          node scripts/test_whatsapp_messaging.mjs
+          node scripts/test_email_and_leads.mjs
+          node scripts/test_phase5_trek_lead_suite.mjs
+          node scripts/test_tech_completion_fixes.mjs
+          node scripts/test_cto_remediation.mjs
+          node scripts/test_booking_payment_journey.mjs
+          node scripts/test_itinerary_and_coupon.mjs
+          node scripts/test_phase2_hardening.mjs
+          node scripts/backup_verify_local.mjs
+
+      - name: Staging Vite build check (offline sitemap)
+        env:
+          VITE_APP_ENV: staging
+          SITEMAP_OFFLINE: '1'
+        run: npm run build:staging
+
+      - name: Dependency vulnerability report (non-blocking until major upgrades land)
+        continue-on-error: true
+        run: npm audit --audit-level=high

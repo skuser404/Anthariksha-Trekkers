@@ -98,7 +98,7 @@ export default function GokarnaNewYearCampaignBanner({ experience, compact = fal
             <div className="lg:col-span-7 p-5 sm:p-6 lg:p-7 flex flex-col justify-between">
               <div>
                 <div className="flex items-center gap-2.5">
-                  <BrandLogo size="sm" light showTagline={false} />
+                  <BrandLogo size="sm" tone="light" />
                   <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-amber-300">
                     Beachfront Celebration
                   </span>

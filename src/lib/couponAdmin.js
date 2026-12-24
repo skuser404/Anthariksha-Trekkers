@@ -100,10 +100,15 @@ export function validateCouponForm(form) {
   const value = toInt(form.discount_value);
   if (!Number.isFinite(value) || value < 1) return 'Discount value must be a whole number of at least 1.';
   if (form.discount_type === 'percentage' && value > 100) return 'A percentage discount cannot exceed 100.';
-  for (const [key, label] of [['min_booking_inr', 'Minimum booking amount'], ['max_discount_inr', 'Maximum discount'], ['usage_limit', 'Usage limit'], ['per_user_limit', 'Per-customer limit']]) {
+  for (const [key, label, min] of [
+    ['min_booking_inr', 'Minimum booking amount', 0],
+    ['max_discount_inr', 'Maximum discount', 1],
+    ['usage_limit', 'Usage limit', 1],
+    ['per_user_limit', 'Per-customer limit', 1]
+  ]) {
     const n = toInt(form[key]);
     if (Number.isNaN(n)) return `${label} must be a whole number.`;
-    if (n != null && n < 0) return `${label} cannot be negative.`;
+    if (n != null && n < min) return min === 0 ? `${label} cannot be negative.` : `${label} must be at least 1.`;
   }
   const starts = toIso(form.starts_at);
   const expires = toIso(form.expires_at);

@@ -12,7 +12,7 @@
 import { createContext, createElement, useContext, useEffect, useMemo, useState } from 'react';
 import { supabase, supabaseEnabled } from './supabase.js';
 import { contactChannels } from './contactChannels.js';
-import { fetchPublicReviews, subscribeReviewsRealtime } from './reviews.js';
+import { fetchPublicReviews, subscribePublicReviewInvalidation, subscribeReviewsRealtime } from './reviews.js';
 
 export const DEFAULT_SITE_SETTINGS = {
   brand_name: 'Anthariksha Trekkers',
@@ -186,8 +186,11 @@ export function CmsProvider({ children }) {
 
       const pricingByTrekId = {};
       if (Array.isArray(pricingRes)) {
+        const rank = (row) => (row?.tier_key === 'default' ? 2 : row?.tier_key === 'standard' ? 1 : 0);
         for (const p of pricingRes) {
-          if (!pricingByTrekId[p.trek_id] || p.tier_key === 'standard') {
+          if (!p?.trek_id) continue;
+          const cur = pricingByTrekId[p.trek_id];
+          if (!cur || rank(p) > rank(cur) || (rank(p) === rank(cur) && String(p.updated_at || '') > String(cur.updated_at || ''))) {
             pricingByTrekId[p.trek_id] = p;
           }
         }
@@ -263,7 +266,7 @@ export function CmsProvider({ children }) {
     loadAll();
 
     let refreshTimer = null;
-    const unsubscribeReviews = subscribeReviewsRealtime('cms-public-reviews', () => {
+    const refreshPublicReviews = () => {
       if (cancelled) return;
       clearTimeout(refreshTimer);
       refreshTimer = setTimeout(async () => {
@@ -276,13 +279,16 @@ export function CmsProvider({ children }) {
           approvedReviews: nextApproved,
           hasLiveReviews: nextApproved.length > 0
         }));
-      }, 300);
-    });
+      }, 200);
+    };
+    const unsubscribeReviews = subscribeReviewsRealtime('cms-public-reviews', refreshPublicReviews);
+    const unsubscribeLocal = subscribePublicReviewInvalidation(refreshPublicReviews);
 
     return () => {
       cancelled = true;
       clearTimeout(refreshTimer);
       unsubscribeReviews?.();
+      unsubscribeLocal?.();
     };
   }, []);
 

@@ -146,8 +146,9 @@ export default function AdminLogin({ linkMessage = null }) {
           </div>
         )}
 
-        <label className="block text-xs uppercase tracking-[0.2em] text-cream/60">Email</label>
+        <label htmlFor="admin-login-email" className="block text-xs uppercase tracking-[0.2em] text-cream/60">Email</label>
         <input
+          id="admin-login-email"
           type="email"
           autoComplete="username"
           required
@@ -157,8 +158,9 @@ export default function AdminLogin({ linkMessage = null }) {
           className="mt-2 w-full bg-transparent border-b border-cream/20 focus:border-ember outline-none py-2 text-cream"
         />
 
-        <label className="block text-xs uppercase tracking-[0.2em] text-cream/60 mt-6">Password</label>
+        <label htmlFor="admin-login-password" className="block text-xs uppercase tracking-[0.2em] text-cream/60 mt-6">Password</label>
         <input
+          id="admin-login-password"
           type="password"
           autoComplete="current-password"
           required

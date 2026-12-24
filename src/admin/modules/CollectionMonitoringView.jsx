@@ -9,7 +9,8 @@ import { generateBookingPdfDocument, generateOperationsSummaryPdf, triggerPdfDow
 import { fetchBusinessBillingConfig, uploadPrivateBookingPdf } from '../../lib/bookingService.js';
 
 export default function CollectionMonitoringView() {
-  const { user, canAccess, canMutate } = useAdminControl();
+  const { user, canAccess, canMutate: canMutateFn } = useAdminControl();
+  const canMutate = canMutateFn();
   const [reports, setReports] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [leads, setLeads] = useState([]);
@@ -244,59 +245,11 @@ export default function CollectionMonitoringView() {
     triggerCsvDownload(buildSanitizedCsv(headers, rows), `departure-bus-pickup-roster-${new Date().toISOString().slice(0, 10)}.csv`);
   }
 
-  function exportReconciliationPdf() {
-    const pdf = generateOperationsSummaryPdf({
-      title: 'Collection Reconciliation & Ledger Report',
-      subtitle: `Filtered Reports: ${filteredReports.length}`,
-      summaryLines: [
-        `Awaiting Verification: ${awaitingCount} | Rejected/Correction: ${rejectedCount}`,
-        `Cash Verified: ${formatPaise(cashVerifiedPaise)} | UPI Verified: ${formatPaise(upiVerifiedPaise)}`,
-        `Total Outstanding Balance: ${formatPaise(totalOutstandingPaise)}`,
-      ],
-      columns: ['Booking ID', 'Customer', 'Lead', 'Method', 'Amount', 'Status'],
-      rows: filteredReports.map((r) => {
-        const bk = bookings.find((b) => b.id === r.booking_id);
-        const ld = leads.find((l) => l.id === r.lead_id);
-        return [
-          bk?.booking_code || bk?.booking_ref || String(r.booking_id).slice(0, 8),
-          bk?.full_name || '',
-          ld?.lead_name || '',
-          String(r.collection_method).toUpperCase(),
-          formatPaise(r.amount_paise),
-          r.verification_status,
-        ];
-      }),
-    });
-    triggerPdfDownload(pdf);
-  }
-
-  function exportRosterPdf() {
-    const pdf = generateOperationsSummaryPdf({
-      title: 'Departure, Pickup & Bus Allocation Roster',
-      subtitle: `Assigned Passengers: ${paxAssigns.length}`,
-      columns: ['Booking ID', 'Customer', 'Pax', 'Pickup Point', 'Bus', 'Status'],
-      rows: paxAssigns.map((pa) => {
-        const bk = bookings.find((b) => b.id === pa.booking_id);
-        const pk = pickups.find((p) => p.id === pa.pickup_point_id);
-        const bus = buses.find((b) => b.id === pa.bus_id);
-        return [
-          bk?.booking_code || bk?.booking_ref || String(pa.booking_id).slice(0, 8),
-          bk?.full_name || '',
-          bk?.party_size || 1,
-          pk?.location_name || 'Unassigned',
-          bus?.bus_name || 'Unassigned',
-          pa.pickup_status,
-        ];
-      }),
-    });
-    triggerPdfDownload(pdf);
-  }
-
   return (
     <EditorShell
       title="Admin Collection Monitoring & Operations Reports"
       subtitle="Verify Trek Lead Cash/UPI collection reports before updating authoritative balances, and export sanitized reconciliation & roster reports."
-      actions={
+      action={
         <div className="flex items-center gap-2">
           <LiveBadge />
           <button type="button" onClick={loadAll} className="px-3 py-1 rounded-full border border-cream/15 text-xs inline-flex items-center gap-1">
@@ -361,55 +314,7 @@ export default function CollectionMonitoringView() {
                 const ld = leads.find((l) => l.id === r.lead_id);
                 const pending = r.verification_status === 'awaiting_verification' || r.verification_status === 'submitted';
                 const selfBlocked = ld?.user_id === user?.id;
-                function exportReconciliationPdf() {
-    const pdf = generateOperationsSummaryPdf({
-      title: 'Collection Reconciliation & Ledger Report',
-      subtitle: `Filtered Reports: ${filteredReports.length}`,
-      summaryLines: [
-        `Awaiting Verification: ${awaitingCount} | Rejected/Correction: ${rejectedCount}`,
-        `Cash Verified: ${formatPaise(cashVerifiedPaise)} | UPI Verified: ${formatPaise(upiVerifiedPaise)}`,
-        `Total Outstanding Balance: ${formatPaise(totalOutstandingPaise)}`,
-      ],
-      columns: ['Booking ID', 'Customer', 'Lead', 'Method', 'Amount', 'Status'],
-      rows: filteredReports.map((r) => {
-        const bk = bookings.find((b) => b.id === r.booking_id);
-        const ld = leads.find((l) => l.id === r.lead_id);
-        return [
-          bk?.booking_code || bk?.booking_ref || String(r.booking_id).slice(0, 8),
-          bk?.full_name || '',
-          ld?.lead_name || '',
-          String(r.collection_method).toUpperCase(),
-          formatPaise(r.amount_paise),
-          r.verification_status,
-        ];
-      }),
-    });
-    triggerPdfDownload(pdf);
-  }
-
-  function exportRosterPdf() {
-    const pdf = generateOperationsSummaryPdf({
-      title: 'Departure, Pickup & Bus Allocation Roster',
-      subtitle: `Assigned Passengers: ${paxAssigns.length}`,
-      columns: ['Booking ID', 'Customer', 'Pax', 'Pickup Point', 'Bus', 'Status'],
-      rows: paxAssigns.map((pa) => {
-        const bk = bookings.find((b) => b.id === pa.booking_id);
-        const pk = pickups.find((p) => p.id === pa.pickup_point_id);
-        const bus = buses.find((b) => b.id === pa.bus_id);
-        return [
-          bk?.booking_code || bk?.booking_ref || String(pa.booking_id).slice(0, 8),
-          bk?.full_name || '',
-          bk?.party_size || 1,
-          pk?.location_name || 'Unassigned',
-          bus?.bus_name || 'Unassigned',
-          pa.pickup_status,
-        ];
-      }),
-    });
-    triggerPdfDownload(pdf);
-  }
-
-  return (
+                return (
                   <div key={r.id} className="rounded-xl border border-cream/15 bg-base p-4 space-y-2.5">
                     <div className="flex flex-wrap justify-between gap-2">
                       <div>
@@ -462,54 +367,6 @@ export default function CollectionMonitoringView() {
 }
 
 function Stat({ label, value, tone = 'text-cream' }) {
-  function exportReconciliationPdf() {
-    const pdf = generateOperationsSummaryPdf({
-      title: 'Collection Reconciliation & Ledger Report',
-      subtitle: `Filtered Reports: ${filteredReports.length}`,
-      summaryLines: [
-        `Awaiting Verification: ${awaitingCount} | Rejected/Correction: ${rejectedCount}`,
-        `Cash Verified: ${formatPaise(cashVerifiedPaise)} | UPI Verified: ${formatPaise(upiVerifiedPaise)}`,
-        `Total Outstanding Balance: ${formatPaise(totalOutstandingPaise)}`,
-      ],
-      columns: ['Booking ID', 'Customer', 'Lead', 'Method', 'Amount', 'Status'],
-      rows: filteredReports.map((r) => {
-        const bk = bookings.find((b) => b.id === r.booking_id);
-        const ld = leads.find((l) => l.id === r.lead_id);
-        return [
-          bk?.booking_code || bk?.booking_ref || String(r.booking_id).slice(0, 8),
-          bk?.full_name || '',
-          ld?.lead_name || '',
-          String(r.collection_method).toUpperCase(),
-          formatPaise(r.amount_paise),
-          r.verification_status,
-        ];
-      }),
-    });
-    triggerPdfDownload(pdf);
-  }
-
-  function exportRosterPdf() {
-    const pdf = generateOperationsSummaryPdf({
-      title: 'Departure, Pickup & Bus Allocation Roster',
-      subtitle: `Assigned Passengers: ${paxAssigns.length}`,
-      columns: ['Booking ID', 'Customer', 'Pax', 'Pickup Point', 'Bus', 'Status'],
-      rows: paxAssigns.map((pa) => {
-        const bk = bookings.find((b) => b.id === pa.booking_id);
-        const pk = pickups.find((p) => p.id === pa.pickup_point_id);
-        const bus = buses.find((b) => b.id === pa.bus_id);
-        return [
-          bk?.booking_code || bk?.booking_ref || String(pa.booking_id).slice(0, 8),
-          bk?.full_name || '',
-          bk?.party_size || 1,
-          pk?.location_name || 'Unassigned',
-          bus?.bus_name || 'Unassigned',
-          pa.pickup_status,
-        ];
-      }),
-    });
-    triggerPdfDownload(pdf);
-  }
-
   return (
     <div className="rounded-xl border border-cream/10 bg-cream/[0.03] px-4 py-3">
       <div className="text-[10px] uppercase tracking-wider text-cream/55">{label}</div>

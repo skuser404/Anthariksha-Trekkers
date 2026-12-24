@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { experienceModalLinkState } from '../../../app/experienceNav.js';
+import { Link } from 'react-router-dom';
 import { Home, MapPin, BedDouble, Utensils, ShieldCheck, ArrowRight, Handshake, Compass } from 'lucide-react';
 import { PageHero, Container, SectionHeader, ButtonLink, CardSkeleton, EmptyState } from '../../../design/primitives.jsx';
 import DriveImage from '../../../components/DriveImage.jsx';
@@ -25,17 +24,13 @@ function amenitiesFor(exp) {
     });
   }
   if (!list.length) {
-    list.push('Local village homestay accommodation');
-    if (/meal|breakfast|dinner/i.test(exp?.text || '')) list.push('Traditional trail meals included');
-    list.push('Guided trek coordination');
+    list.push('Stay & meal inclusions confirmed on enquiry');
   }
   return list.slice(0, 4);
 }
 
 export default function HomestaysPage() {
   usePageTitle('Homestays & Mountain Stays');
-  const location = useLocation();
-  const modalState = experienceModalLinkState(location);
   const { experiences, loading } = useCatalog();
   const { homestays: dbHomestays, loading: staysLoading } = usePublicHomestays();
   const [regionFilter, setRegionFilter] = useState('All');
@@ -299,7 +294,7 @@ export default function HomestaysPage() {
                           )}
                         </div>
                         <div className="flex items-center gap-2">
-                          <Link to={`/experiences/${exp.slug}`} state={modalState} className="btn btn-secondary btn-sm">
+                          <Link to={`/experiences/${exp.slug}`} className="btn btn-secondary btn-sm">
                             Details
                           </Link>
                           {pricing.bookingAllowed ? (

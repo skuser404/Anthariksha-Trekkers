@@ -19,6 +19,20 @@ if (typeof window !== 'undefined') {
   }
 }
 
+// Recover gracefully from post-deploy chunk-skew preload errors (max 1 reload per session)
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    const key = 'anth.preload_reload_attempted';
+    try {
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, '1');
+        event.preventDefault();
+        window.location.reload();
+      }
+    } catch { /* ignore storage errors */ }
+  });
+}
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <App />

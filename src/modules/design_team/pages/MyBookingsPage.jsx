@@ -155,6 +155,11 @@ export default function MyBookingsPage() {
     const bkPayments = state.payments.filter(
       (p) => p.booking_id === booking.id && p.verification_status === 'verified'
     );
+    const variantLabel = booking.package_variant === 'without_transport'
+      ? 'Without Transport'
+      : booking.package_variant === 'with_transport'
+        ? 'With Transport'
+        : (booking.package_label || null);
     const pdf = generateBookingPdfDocument({
       documentKind: kindOverride || inv?.document_kind || ((booking.payment_status === 'paid' || booking.payment_status === 'fully_paid') ? 'final_receipt' : booking.total_paid_paise > 0 ? 'advance_receipt' : 'booking_confirmation'),
       bookingCode: booking.booking_code || booking.booking_ref || booking.id.slice(0, 8),
@@ -163,6 +168,7 @@ export default function MyBookingsPage() {
       customerEmail: booking.customer_email || user?.email || '',
       contactPhone: booking.phone,
       trekName: booking.trek_name || booking.trek_id,
+      packageVariantLabel: variantLabel,
       departureDate: booking.trek_date,
       returnDate: booking.return_date,
       travellerCount: booking.party_size || 1,
@@ -179,6 +185,11 @@ export default function MyBookingsPage() {
   }
 
   function downloadEnquiryPdf(enq) {
+    const variantLabel = enq.package_variant === 'without_transport'
+      ? 'Without Transport'
+      : enq.package_variant === 'with_transport'
+        ? 'With Transport'
+        : (enq.package_label || null);
     const pdf = generateBookingPdfDocument({
       documentKind: 'enquiry_ack',
       enquiryRef: enq.enquiry_ref,
@@ -186,11 +197,13 @@ export default function MyBookingsPage() {
       customerEmail: enq.customer_email,
       contactPhone: enq.contact_phone,
       trekName: enq.trek_name,
+      packageVariantLabel: variantLabel,
       departureDate: enq.departure_date,
       travellerCount: enq.traveller_count,
       pickupLocation: enq.pickup_location,
       accommodationPref: enq.accommodation_pref,
       transportPref: enq.transport_pref,
+      totalAmountPaise: enq.quote_final_paise != null ? Number(enq.quote_final_paise) : 0,
       paymentStatus: 'unpaid',
       business,
     });
@@ -334,7 +347,14 @@ export default function MyBookingsPage() {
                         <li key={enq.id} className="surface-card p-5 space-y-3">
                           <div className="flex items-start justify-between gap-2">
                             <div>
-                              <div className="text-[12px] font-mono font-bold text-mountain-700">{enq.enquiry_ref}</div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-[12px] font-mono font-bold text-mountain-700">{enq.enquiry_ref}</span>
+                                {enq.package_variant && (
+                                  <Badge tone="neutral">
+                                    {enq.package_variant === 'without_transport' ? 'Without Transport' : 'With Transport'}
+                                  </Badge>
+                                )}
+                              </div>
                               <h3 className="serif text-[20px] font-medium text-forest-900">{enq.trek_name}</h3>
                             </div>
                             <Badge tone={sm.tone}>{sm.label}</Badge>
@@ -342,6 +362,9 @@ export default function MyBookingsPage() {
                           <div className="grid grid-cols-2 gap-2 text-[13px] text-charcoal">
                             <div>Departure: <strong>{fmtDate(enq.departure_date)}</strong></div>
                             <div>Travellers: <strong>{enq.traveller_count}</strong></div>
+                            {enq.quote_final_paise != null && (
+                              <div className="col-span-2">Server Quote: <strong>{formatPaise(enq.quote_final_paise)}</strong></div>
+                            )}
                             <div className="col-span-2 text-muted text-[12px]">Submitted on {fmtCreated(enq.created_at)} · Unpaid Enquiry</div>
                           </div>
                           <div className="pt-2 border-t border-line flex flex-wrap gap-2">
@@ -552,6 +575,9 @@ export default function MyBookingsPage() {
               <div><span className="text-muted block text-[11px] uppercase">Phone</span><strong>{selected.customer_phone || selected.phone}</strong></div>
               <div><span className="text-muted block text-[11px] uppercase">Departure / Return</span><strong>{fmtDate(selected.trek_date)}{selected.return_date ? ` → ${fmtDate(selected.return_date)}` : ''}</strong></div>
               <div><span className="text-muted block text-[11px] uppercase">Pickup</span><strong className="inline-flex items-center gap-1"><MapPin size={12} /> {selected.pickup_location || 'To be confirmed'}</strong></div>
+              {selected.package_variant && (
+                <div><span className="text-muted block text-[11px] uppercase">Package Option</span><strong>{selected.package_variant === 'without_transport' ? 'Without Transport' : 'With Transport'}</strong></div>
+              )}
             </div>
 
             <div className="rounded-card border border-line p-4 space-y-2 text-[13px]">
@@ -564,7 +590,7 @@ export default function MyBookingsPage() {
                     .filter((p) => p.booking_id === selected.id)
                     .map((p) => (
                       <div key={p.id} className="flex justify-between items-center border-b border-line pb-1 last:border-none">
-                        <span>{fmtDate(p.payment_date)} · {p.payment_method.toUpperCase()} ({p.payment_reference})</span>
+                        <span>{fmtDate(p.payment_date)} · {String(p.payment_method || 'recorded').toUpperCase()} ({p.payment_reference || '—'})</span>
                         <strong className="font-mono text-forest-900">{formatPaise(p.amount_paise)}</strong>
                       </div>
                     ))}

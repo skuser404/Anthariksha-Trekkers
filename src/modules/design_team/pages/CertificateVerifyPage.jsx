@@ -3,6 +3,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import { Award, CheckCircle2, Search, XCircle, ShieldAlert } from 'lucide-react';
 import { PageHero, Container } from '../../../design/primitives.jsx';
 import { supabase, supabaseEnabled } from '../../../lib/supabase.js';
+import { sanitizeUserErrorMessage } from '../../../lib/resilience.js';
 import { usePageTitle } from '../../../app/usePageTitle.js';
 
 export default function CertificateVerifyPage() {
@@ -36,13 +37,13 @@ export default function CertificateVerifyPage() {
         if (rpcErr.code === 'PGRST202' || /could not find the function/i.test(rpcErr.message || '')) {
           setError('Certificate verification is not available yet on this site.');
         } else {
-          setError(rpcErr.message || 'Verification lookup failed.');
+          setError(sanitizeUserErrorMessage(rpcErr, 'Verification lookup failed. Please try again.'));
         }
       } else {
         setResult(data || { valid: false });
       }
     } catch (err) {
-      setError(err?.message || 'Verification check failed.');
+      setError(sanitizeUserErrorMessage(err, 'Verification check failed. Please try again.'));
     } finally {
       setBusy(false);
     }

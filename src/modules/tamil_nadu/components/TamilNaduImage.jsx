@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Camera, ExternalLink, ImageOff } from 'lucide-react';
 import { formatAttributionLine } from '../../../lib/stateTourism.js';
+import { HERO_SIZES, wikimediaSrcSet } from '../../../lib/media.js';
 
 /**
  * Copyright-safe state tourism destination photograph renderer.
@@ -48,8 +49,11 @@ export default function TamilNaduImage({
     <div className={`relative ${aspect} w-full overflow-hidden bg-surface-stone group ${className}`}>
       <img
         src={src}
+        srcSet={wikimediaSrcSet(src)}
+        sizes={wikimediaSrcSet(src) ? (eager ? HERO_SIZES : '(max-width: 640px) 260px, (max-width: 1024px) 50vw, 33vw') : undefined}
         alt={resolvedAlt}
         loading={eager ? 'eager' : 'lazy'}
+        fetchpriority={eager ? 'high' : undefined}
         decoding="async"
         onError={() => setFailed(true)}
         onClick={onClick}

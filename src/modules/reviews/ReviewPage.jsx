@@ -469,7 +469,12 @@ export default function ReviewPage() {
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
-  const [policy, setPolicy] = useState({ require_customer_login_for_reviews: false, server_configured: false });
+  const [policy, setPolicy] = useState({
+    require_customer_login_for_reviews: false,
+    server_configured: false,
+    unavailable_reason: null
+  });
+  const [policyChecked, setPolicyChecked] = useState(false);
   const [showOptionalSignIn, setShowOptionalSignIn] = useState(false);
 
   const [bookings, setBookings] = useState([]);
@@ -612,7 +617,8 @@ export default function ReviewPage() {
         fetchPublicTrekLeaders(),
         qrTokenParam ? resolveReviewQrToken(qrTokenParam) : Promise.resolve({ valid: false })
       ]);
-      setPolicy(policyRes || { require_customer_login_for_reviews: false, server_configured: false });
+      setPolicy(policyRes || { require_customer_login_for_reviews: false, server_configured: false, unavailable_reason: 'unreachable' });
+      setPolicyChecked(true);
       if (Array.isArray(leaderRows) && leaderRows.length) {
         setLeaders(leaderRows);
       }
@@ -710,6 +716,16 @@ export default function ReviewPage() {
   async function handleSubmit(e) {
     e.preventDefault();
     if (submitting || submittedResult) return;
+    if (!policyChecked || !policy?.server_configured) {
+      setSubmitError(
+        policy?.unavailable_reason === 'offline'
+          ? 'Review submission is unavailable while the site is running without a database connection.'
+          : policy?.unavailable_reason === 'migration_pending'
+            ? 'Reviews are not available yet on this environment (database migration pending).'
+            : (policy?.error || 'Could not verify review service availability. Please try again in a moment.')
+      );
+      return;
+    }
     setSubmitError(null);
 
     const effectiveTrekId = trekId === '__other__' ? 'custom-trek' : trekId;
@@ -814,6 +830,8 @@ export default function ReviewPage() {
     setSubmitError(null);
   }
 
+  const backendReady = policyChecked && Boolean(policy?.server_configured);
+  const backendUnavailable = policyChecked && !policy?.server_configured;
   const loginGateRequired = Boolean(policy?.require_customer_login_for_reviews && !user);
   const selectedTrekTitle = useMemo(
     () =>
@@ -1585,6 +1603,23 @@ export default function ReviewPage() {
                   </div>
                 </div>
 
+                {backendUnavailable && (
+                  <div
+                    className="rounded-xl border border-[#E6D09B] bg-[#FDF8EC] px-4 py-3.5 text-[13px] font-medium text-[#6B4E12] flex items-start gap-2.5"
+                    role="status"
+                    data-testid="review-backend-unavailable"
+                  >
+                    <AlertCircle size={17} className="shrink-0 mt-0.5" aria-hidden />
+                    <span>
+                      {policy?.unavailable_reason === 'offline'
+                        ? 'Reviews are unavailable while this environment is running without a database connection.'
+                        : policy?.unavailable_reason === 'migration_pending'
+                          ? 'Reviews are not available yet on this environment (database migration pending).'
+                          : 'Review submission could not verify backend availability right now. Please refresh and try again.'}
+                    </span>
+                  </div>
+                )}
+
                 {submitError && (
                   <div className="rounded-xl border border-[#E8C4C4] bg-[#FCF2F2] px-4 py-3.5 text-[13px] font-medium text-[#8E2F2F] flex items-start gap-2.5" role="alert">
                     <AlertCircle size={17} className="shrink-0 mt-0.5" aria-hidden />
@@ -1608,11 +1643,11 @@ export default function ReviewPage() {
                   </div>
                   <button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || !backendReady}
                     className="btn btn-primary h-12 px-8 text-[14.5px] font-semibold shadow-[0_10px_24px_-12px_rgba(20,37,30,0.45)] focus-visible:ring-4 focus-visible:ring-[#C59B43]/30"
                   >
                     {submitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} aria-hidden />}
-                    {submitting ? 'Submitting Review...' : 'Submit Trek Review'}
+                    {submitting ? 'Submitting Review...' : !policyChecked ? 'Checking Availability...' : 'Submit Trek Review'}
                   </button>
                 </div>
               </fieldset>

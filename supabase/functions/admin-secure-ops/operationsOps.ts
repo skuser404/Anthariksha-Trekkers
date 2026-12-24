@@ -61,6 +61,31 @@ function resolveCampaignBrandedKey(rawKey: unknown): string {
 
 export const LEAD_OPS_ACTIONS = new Set(['ops_notify_collection_submitted']);
 
+const CANONICAL_SITE_URL = 'https://antharikshatrekkers.com';
+const ALLOWED_PROVIDER_TYPES = new Set(['resend', 'smtp', 'google_oauth_gmail']);
+const WHATSAPP_URL_RE = /^https:\/\/(chat\.whatsapp\.com|wa\.me)\/[A-Za-z0-9_/?=&%-]+$/;
+
+function safeWhatsappUrl(raw: unknown): string {
+  const s = String(raw || '').trim();
+  return WHATSAPP_URL_RE.test(s) ? s : '';
+}
+
+function sanitizeHeaderText(raw: unknown, maxLen = 120): string {
+  return String(raw || '').replace(/[\r\n\0]+/g, ' ').trim().slice(0, maxLen);
+}
+
+/**
+ * PostgrestBuilder in @supabase/postgrest-js@2.x does NOT implement `.catch()`.
+ * Always wrap non-critical audit/event writes in try/await instead of `.catch()`.
+ */
+async function safeAwait<T = any>(promiseLike: PromiseLike<T>): Promise<T | { data: null; error: unknown }> {
+  try {
+    return await promiseLike;
+  } catch (err) {
+    return { data: null, error: err };
+  }
+}
+
 function maskEmail(email: string) {
   const [local, domain] = String(email || '').split('@');
   if (!local || !domain) return '***';
@@ -106,6 +131,9 @@ export async function handleLeadOpsAction({
   if (!leadProfile || !leadProfile.is_active) {
     return json({ ok: false, error: 'Forbidden: active trek lead required.' }, 403);
   }
+  if (leadProfile.access_expires_at && new Date(leadProfile.access_expires_at).getTime() <= Date.now()) {
+    return json({ ok: false, error: 'Forbidden: trek lead access has expired.' }, 403);
+  }
 
   const { data: report } = await adminClient
     .from('collection_reports')
@@ -132,9 +160,10 @@ export async function handleLeadOpsAction({
   }
 
   const adminEmail = smtpRow?.sender_email && EMAIL_RE.test(smtpRow.sender_email) ? smtpRow.sender_email : 'admin-inbox@pending.local';
-  const subject = `[Collection Awaiting Verification] Lead ${leadProfile.lead_name} reported INR ${(Number(report.amount_paise) / 100).toFixed(2)}`;
+  const safeLeadName = sanitizeHeaderText(leadProfile.lead_name, 80);
+  const subject = `[Collection Awaiting Verification] Lead ${safeLeadName} reported INR ${(Number(report.amount_paise) / 100).toFixed(2)}`;
   const bodyText = [
-    `Trek Lead ${leadProfile.lead_name} submitted a ${report.collection_method.toUpperCase()} collection report.`,
+    `Trek Lead ${safeLeadName} submitted a ${String(report.collection_method || 'unknown').toUpperCase()} collection report.`,
     `Report ID: ${report.id}`,
     `Booking ID: ${report.booking_id}`,
     `Amount Reported: INR ${(Number(report.amount_paise) / 100).toFixed(2)}`,
@@ -187,6 +216,7 @@ export async function handleAdminOpsAction({
   body,
   actorId,
   adminClient,
+  userClient = null,
   deps,
   validateTrustedSmtpConfig,
   json,
@@ -207,7 +237,10 @@ export async function handleAdminOpsAction({
     const senderName = String(body.sender_name || '').trim();
     const senderEmail = String(body.sender_email || '').trim().toLowerCase();
     const replyTo = body.reply_to_email ? String(body.reply_to_email).trim().toLowerCase() : null;
-    const providerType = String(body.provider_type || 'resend').trim();
+    const providerType = String(body.provider_type || 'resend').trim().toLowerCase();
+    if (!ALLOWED_PROVIDER_TYPES.has(providerType)) {
+      return json({ ok: false, error: 'Unsupported email provider type.' }, 400);
+    }
     const isDefault = Boolean(body.is_default);
 
     if (senderName.length < 2 || HEADER_INJECTION_RE.test(senderName)) {
@@ -232,10 +265,11 @@ export async function handleAdminOpsAction({
           sender_email: senderEmail,
           reply_to_email: replyTo,
           provider_type: providerType,
-          verification_status: body.verification_status === 'verified' ? 'verified' : 'pending_verification',
+          // Verification status must be proven by provider DNS/API check — never self-marked by client
+          verification_status: 'pending_verification',
           is_default: isDefault,
           oauth_scopes: body.oauth_scopes || null,
-          oauth_consent_status: providerType === 'google_oauth_gmail' ? body.oauth_consent_status || 'pending_oauth' : 'not_applicable',
+          oauth_consent_status: providerType === 'google_oauth_gmail' ? 'pending_oauth' : 'not_applicable',
           updated_by: actorId,
           updated_at: new Date().toISOString(),
         },
@@ -245,7 +279,7 @@ export async function handleAdminOpsAction({
       .single();
 
     if (saveErr) {
-      return json({ ok: false, error: saveErr.message || 'Failed to save sender identity.' }, 500);
+      return json({ ok: false, error: 'Failed to save sender identity.' }, 500);
     }
 
     await adminClient.from('audit_log').insert({
@@ -291,7 +325,7 @@ export async function handleAdminOpsAction({
         customer_name: 'Preview Explorer',
         trek_name: String(body.trek_name || ''),
         departure_date: String(body.departure_date || ''),
-        whatsapp_url: String(body.whatsapp_url || '')
+        whatsapp_url: safeWhatsappUrl(body.whatsapp_url)
       }
     });
 
@@ -341,20 +375,45 @@ export async function handleAdminOpsAction({
       return json({ ok: false, error: 'Explicit bulk-send confirmation is required before processing.' }, 400);
     }
 
-    const { data: queueRows } = await adminClient
+    if (HEADER_INJECTION_RE.test(String(camp.subject || ''))) {
+      return json({ ok: false, error: 'Campaign subject contains prohibited header characters.' }, 400);
+    }
+
+    const { data: queueRows, error: queueErr } = await adminClient
       .from('email_campaign_recipients')
       .select('*')
       .eq('campaign_id', campaignId)
       .in('delivery_status', ['queued', 'failed'])
+      .lt('attempt_count', 5)
       .limit(batchSize);
+    if (queueErr) {
+      return json({ ok: false, error: 'Failed to read campaign recipient queue.' }, 500);
+    }
 
     const transport = await resolveTransport({ adminClient, deps, validateTrustedSmtpConfig });
+    // Read marketing flag strictly from persisted campaign row (never trust caller body.is_marketing)
+    const isMarketingCampaign = camp.is_marketing === true || String(camp.category || '').toLowerCase() === 'marketing';
     let batchSent = 0;
     let batchPendingConfig = 0;
     let batchSkippedInvalid = 0;
     let batchFailed = 0;
+    let batchClaimed = 0;
 
     for (const r of queueRows || []) {
+      // Atomic claim: prevent concurrent batch workers from double-sending the same row
+      const { data: claimed, error: claimErr } = await adminClient
+        .from('email_campaign_recipients')
+        .update({ delivery_status: 'processing', updated_at: new Date().toISOString() })
+        .eq('id', r.id)
+        .in('delivery_status', ['queued', 'failed'])
+        .select('id')
+        .maybeSingle();
+      if (claimErr) {
+        return json({ ok: false, error: 'Campaign claim failed; apply pending Staging SQL 109 to allow recipient processing status.' }, 500);
+      }
+      if (!claimed) continue;
+      batchClaimed += 1;
+
       if (r.validation_status !== 'valid' || !EMAIL_RE.test(String(r.recipient_email || ''))) {
         await adminClient
           .from('email_campaign_recipients')
@@ -370,23 +429,69 @@ export async function handleAdminOpsAction({
         .select('id, status')
         .eq('idempotency_key', r.idempotency_key)
         .maybeSingle();
-      if (dupEv && dupEv.status === 'sent') {
-        await adminClient.from('email_campaign_recipients').update({ delivery_status: 'sent' }).eq('id', r.id);
+      if (dupEv && (dupEv.status === 'sent' || dupEv.status === 'delivered')) {
+        await adminClient.from('email_campaign_recipients').update({ delivery_status: dupEv.status }).eq('id', r.id);
         batchSent += 1;
         continue;
       }
 
-      // Check suppression / marketing consent boundary if optional marketing category
-      if (body.is_marketing === true) {
-        const { data: pref } = await adminClient
-          .from('communication_preferences')
-          .select('unsubscribed')
-          .eq('email', r.recipient_email)
-          .maybeSingle();
-        if (pref?.unsubscribed) {
+      // Check unified suppression / marketing consent boundary for marketing campaigns (fail-closed)
+      if (isMarketingCampaign) {
+        const cleanAddr = String(r.recipient_email || '').trim().toLowerCase();
+        const suppRes = await safeAwait(
+          adminClient.from('marketing_suppression_list').select('email').eq('email', cleanAddr).maybeSingle()
+        );
+        const profRes = await safeAwait(
+          adminClient.from('profiles').select('id').eq('email', cleanAddr).maybeSingle()
+        );
+        if ((suppRes as any)?.error || (profRes as any)?.error) {
+          await safeAwait(adminClient
+            .from('email_campaign_recipients')
+            .update({ delivery_status: 'failed', last_error: 'Could not verify marketing suppression status (fail-closed).' })
+            .eq('id', r.id));
+          batchFailed += 1;
+          continue;
+        }
+        let optedOut = Boolean((suppRes as any)?.data?.email);
+        const profId = (profRes as any)?.data?.id;
+        // Fail-closed: marketing emails require a verified profile with explicit opt-in === true.
+        if (!optedOut && !profId) {
+          optedOut = true;
+        } else if (!optedOut && profId) {
+          const prefRes = await safeAwait(
+            adminClient
+              .from('user_marketing_preferences')
+              .select('unsubscribed, promotional_emails, trekking_offers, travel_updates, newsletters')
+              .eq('user_id', profId)
+              .maybeSingle()
+          );
+          if ((prefRes as any)?.error) {
+            await safeAwait(adminClient
+              .from('email_campaign_recipients')
+              .update({ delivery_status: 'failed', last_error: 'Could not verify marketing preferences (fail-closed).' })
+              .eq('id', r.id));
+            batchFailed += 1;
+            continue;
+          }
+          const pref = (prefRes as any)?.data;
+          const hasExplicitOptIn = Boolean(
+            pref &&
+            pref.unsubscribed !== true &&
+            (
+              pref.promotional_emails === true ||
+              pref.trekking_offers === true ||
+              pref.travel_updates === true ||
+              pref.newsletters === true
+            )
+          );
+          if (!hasExplicitOptIn) {
+            optedOut = true;
+          }
+        }
+        if (optedOut) {
           await adminClient
             .from('email_campaign_recipients')
-            .update({ delivery_status: 'unsubscribed', last_error: 'Recipient opted out of optional marketing messages.' })
+            .update({ delivery_status: 'unsubscribed', last_error: 'Recipient suppressed or missing explicit marketing opt-in.' })
             .eq('id', r.id);
           batchSkippedInvalid += 1;
           continue;
@@ -405,20 +510,20 @@ export async function handleAdminOpsAction({
       try {
         const cfg = transport.config;
         const from = cfg.senderName ? `${cfg.senderName} <${cfg.senderEmail}>` : cfg.senderEmail;
-        const personalizedBody = camp.body_text
-          .replace(/\{\{\s*customer_name\s*\}\}/g, r.customer_name)
-          .replace(/\{\{\s*trek_name\s*\}\}/g, camp.trek_name)
-          .replace(/\{\{\s*departure_date\s*\}\}/g, String(camp.departure_date || ''));
+        const personalizedBody = String(camp.body_text || '')
+          .replace(/\{\{\s*customer_name\s*\}\}/g, () => String(r.customer_name || ''))
+          .replace(/\{\{\s*trek_name\s*\}\}/g, () => String(camp.trek_name || ''))
+          .replace(/\{\{\s*departure_date\s*\}\}/g, () => String(camp.departure_date || ''));
 
         const rendered = buildBrandedEmail({
           templateKey: resolveCampaignBrandedKey(camp.template_key),
-          customSubject: camp.subject,
+          customSubject: sanitizeHeaderText(camp.subject, 180),
           customBody: personalizedBody,
           vars: {
             customer_name: r.customer_name,
             trek_name: camp.trek_name,
             departure_date: String(camp.departure_date || ''),
-            whatsapp_url: camp.whatsapp_invite_url || '',
+            whatsapp_url: safeWhatsappUrl(camp.whatsapp_group_link || camp.whatsapp_invite_url),
           },
         });
 
@@ -438,7 +543,7 @@ export async function handleAdminOpsAction({
                 html: rendered.html,
               });
 
-        await adminClient
+        const { error: recErr } = await adminClient
           .from('email_campaign_recipients')
           .update({
             delivery_status: 'sent',
@@ -449,54 +554,68 @@ export async function handleAdminOpsAction({
           })
           .eq('id', r.id);
 
-        await adminClient.from('email_events').insert({
-          idempotency_key: r.idempotency_key,
-          event_type: camp.template_key || 'group_update',
-          booking_id: r.booking_id,
-          recipient_masked: r.recipient_masked,
-          template_key: camp.template_key || 'group_update',
-          subject: camp.subject,
-          status: 'sent',
-          provider_message_id: res?.providerMessageId || null,
-          sent_at: new Date().toISOString(),
-        });
-
-        batchSent += 1;
+        if (!recErr) {
+          await safeAwait(adminClient.from('email_events').insert({
+            idempotency_key: r.idempotency_key,
+            event_type: camp.template_key || 'group_update',
+            booking_id: r.booking_id,
+            recipient_masked: r.recipient_masked,
+            template_key: camp.template_key || 'group_update',
+            subject: sanitizeHeaderText(rendered.subject, 180),
+            status: 'sent',
+            provider_message_id: res?.providerMessageId || null,
+            sent_at: new Date().toISOString(),
+          }));
+          batchSent += 1;
+        } else {
+          batchFailed += 1;
+        }
       } catch {
-        await adminClient
+        await safeAwait(adminClient
           .from('email_campaign_recipients')
           .update({
             delivery_status: 'failed',
             attempt_count: Number(r.attempt_count || 0) + 1,
             last_error: 'Provider transport rejected dispatch.',
           })
-          .eq('id', r.id);
+          .eq('id', r.id));
         batchFailed += 1;
       }
     }
 
-    const finalStatus =
-      batchPendingConfig > 0 || batchFailed > 0 ? 'completed_with_errors' : 'completed';
+    const { data: remainingRows, error: remErr } = await adminClient
+      .from('email_campaign_recipients')
+      .select('id')
+      .eq('campaign_id', campaignId)
+      .in('delivery_status', ['queued', 'processing'])
+      .limit(1);
+    const hasMoreQueued = Boolean(remErr) || (Array.isArray(remainingRows) && remainingRows.length > 0);
+    const finalStatus = hasMoreQueued
+      ? 'processing'
+      : batchPendingConfig > 0 || batchFailed > 0
+        ? 'completed_with_errors'
+        : 'completed';
 
-    await adminClient
+    await safeAwait(adminClient
       .from('group_communication_campaigns')
       .update({
         status: finalStatus,
         sent_count: Number(camp.sent_count || 0) + batchSent,
         failed_count: Number(camp.failed_count || 0) + batchFailed,
-        pending_count: Math.max(0, Number(camp.pending_count || 0) - batchSent - batchSkippedInvalid - batchFailed),
+        pending_count: Math.max(0, Number(camp.pending_count || 0) - batchSent - batchSkippedInvalid - batchPendingConfig),
         updated_at: new Date().toISOString(),
       })
-      .eq('id', campaignId);
+      .eq('id', campaignId));
 
     return json({
       ok: true,
       campaignId,
-      processed: (queueRows || []).length,
+      processed: batchClaimed,
       batchSent,
       batchPendingConfig,
       batchSkippedInvalid,
       batchFailed,
+      hasMoreQueued,
       campaignStatus: finalStatus,
     });
   }
@@ -505,16 +624,31 @@ export async function handleAdminOpsAction({
     const leadEmail = String(body.lead_email || '').trim().toLowerCase();
     const leadName = String(body.lead_name || '').trim();
     const leadPhone = String(body.lead_phone || '').trim() || null;
-    const accessExpiresAt = body.access_expires_at ? new Date(String(body.access_expires_at)).toISOString() : null;
+    let accessExpiresAt: string | null = null;
+    if (body.access_expires_at) {
+      const parsedExp = new Date(String(body.access_expires_at));
+      if (Number.isNaN(parsedExp.getTime())) {
+        return json({ ok: false, error: 'Invalid access_expires_at date.' }, 400);
+      }
+      accessExpiresAt = parsedExp.toISOString();
+    }
     if (!EMAIL_RE.test(leadEmail) || HEADER_INJECTION_RE.test(leadEmail) || leadName.length < 2) {
       return json({ ok: false, error: 'Valid trek lead name and email are required.' }, 400);
     }
 
-    const portalBase = String(deps.getEnv('PUBLIC_SITE_URL') || 'https://anthariksha-trekkers.vercel.app').replace(/\/+$/, '');
+    const portalBase = String(deps.getEnv('PUBLIC_SITE_URL') || CANONICAL_SITE_URL).replace(/\/+$/, '');
     const portalRedirect = `${portalBase}/trek-lead`;
 
     let userId = String(body.user_id || '').trim() || null;
     let inviteStatus = 'existing_user_linked';
+    if (userId && adminClient.auth?.admin?.getUserById) {
+      // Never trust client-supplied user_id without confirming it matches leadEmail in Auth
+      const { data: verifiedUser, error: vuErr } = await adminClient.auth.admin.getUserById(userId);
+      const authEmail = String(verifiedUser?.user?.email || '').trim().toLowerCase();
+      if (vuErr || !authEmail || authEmail !== leadEmail) {
+        return json({ ok: false, error: 'Provided user_id does not match the supplied Trek Lead email.' }, 400);
+      }
+    }
     if (!userId && adminClient.auth?.admin) {
       // Short-lived single-use invite via Supabase Auth Admin API — NEVER emails a password!
       const { data: invited, error: invErr } = await adminClient.auth.admin.inviteUserByEmail(leadEmail, {
@@ -553,7 +687,7 @@ export async function handleAdminOpsAction({
       .single();
 
     if (upsertErr || !leadProfile) {
-      return json({ ok: false, error: upsertErr?.message || 'Failed to save Trek Lead profile.' }, 500);
+      return json({ ok: false, error: 'Failed to save Trek Lead profile.' }, 500);
     }
 
     const transport = await resolveTransport({ adminClient, deps, validateTrustedSmtpConfig });
@@ -583,7 +717,7 @@ export async function handleAdminOpsAction({
       }
     }
 
-    await adminClient.from('email_events').insert({
+    await safeAwait(adminClient.from('email_events').insert({
       idempotency_key: idempKey,
       event_type: 'lead_invited',
       recipient_masked: maskEmail(leadEmail),
@@ -592,15 +726,15 @@ export async function handleAdminOpsAction({
       subject: rendered.subject,
       status: deliveryStatus,
       provider_message_id: msgId,
-    }).catch(() => {});
+    }));
 
-    await adminClient.from('audit_log').insert({
+    await safeAwait(adminClient.from('audit_log').insert({
       actor: actorId,
       action: 'ops.trek_lead_invited',
       entity: 'trek_lead_profiles',
       entity_id: leadProfile.id,
       meta: { lead_email: maskEmail(leadEmail), inviteStatus, deliveryStatus },
-    }).catch(() => {});
+    }));
 
     return json({ ok: true, leadProfile, inviteStatus, deliveryStatus });
   }
@@ -633,11 +767,18 @@ export async function handleAdminOpsAction({
         .eq('lead_id', leadId)
         .select('*')
         .maybeSingle();
-      if (cancelErr) return json({ ok: false, error: cancelErr.message }, 500);
+      if (cancelErr) return json({ ok: false, error: 'Failed to cancel assignment.' }, 500);
       assignmentRow = cancelledRow;
     } else {
       const permittedIds = Array.isArray(body.assigned_pickup_ids) ? body.assigned_pickup_ids : [];
-      const expiresIso = body.access_expires_at ? new Date(String(body.access_expires_at)).toISOString() : null;
+      let expiresIso = null;
+      if (body.access_expires_at) {
+        const expDate = new Date(String(body.access_expires_at));
+        if (!Number.isFinite(expDate.getTime())) {
+          return json({ ok: false, error: 'access_expires_at must be a valid date.' }, 400);
+        }
+        expiresIso = expDate.toISOString();
+      }
       const { data: savedRow, error: upErr } = await adminClient
         .from('trek_lead_assignments')
         .upsert(
@@ -657,20 +798,23 @@ export async function handleAdminOpsAction({
         )
         .select('*')
         .single();
-      if (upErr || !savedRow) return json({ ok: false, error: upErr?.message || 'Failed to save assignment.' }, 500);
+      if (upErr || !savedRow) return json({ ok: false, error: 'Failed to save assignment.' }, 500);
       assignmentRow = savedRow;
 
       // Immediately revoke previous lead when reassigning on the backend
       if (replaceLeadId && replaceLeadId !== leadId) {
-        await adminClient
+        const { error: revErr } = await adminClient
           .from('trek_lead_assignments')
           .update({ is_active: false, updated_at: new Date().toISOString() })
           .eq('departure_id', departureId)
           .eq('lead_id', replaceLeadId);
+        if (revErr) {
+          return json({ ok: false, error: 'New lead assigned, but revoking the previous lead failed. Refresh and verify assignments.' }, 500);
+        }
       }
     }
 
-    const portalBase = String(deps.getEnv('PUBLIC_SITE_URL') || 'https://anthariksha-trekkers.vercel.app').replace(/\/+$/, '');
+    const portalBase = String(deps.getEnv('PUBLIC_SITE_URL') || CANONICAL_SITE_URL).replace(/\/+$/, '');
     const { data: tr } = await adminClient.from('treks').select('name').eq('id', dep.trek_id).maybeSingle();
     const trekName = tr?.name || dep.trek_id || '';
     const transport = await resolveTransport({ adminClient, deps, validateTrustedSmtpConfig });
@@ -720,7 +864,7 @@ export async function handleAdminOpsAction({
           status = 'failed';
         }
       }
-      await adminClient.from('email_events').insert({
+      await safeAwait(adminClient.from('email_events').insert({
         idempotency_key: `${tplKey}:${targetLead.id}:${departureId}:${new Date().toISOString().slice(0, 16)}`,
         event_type: tplKey,
         recipient_masked: maskEmail(targetLead.lead_email),
@@ -729,7 +873,7 @@ export async function handleAdminOpsAction({
         subject: rendered.subject,
         status,
         provider_message_id: msgId,
-      }).catch(() => {});
+      }));
       return status;
     }
 
@@ -740,13 +884,13 @@ export async function handleAdminOpsAction({
       if (oldLead) previousLeadStatus = await sendAndLogLeadMail(oldLead, 'lead_assignment_cancelled');
     }
 
-    await adminClient.from('audit_log').insert({
+    await safeAwait(adminClient.from('audit_log').insert({
       actor: actorId,
       action: `ops.${notifyEvent}`,
       entity: 'trek_lead_assignments',
       entity_id: assignmentRow?.id || leadId,
       meta: { departure_id: departureId, lead_id: leadId, replace_lead_id: replaceLeadId, deliveryStatus, previousLeadStatus },
-    }).catch(() => {});
+    }));
 
     return json({ ok: true, assignment: assignmentRow, eventType: notifyEvent, deliveryStatus, previousLeadStatus });
   }
@@ -754,8 +898,8 @@ export async function handleAdminOpsAction({
   if (action === 'ops_expire_lead_assignments' || action === 'ops_process_lead_outbox') {
     let revokeResult = null;
     if (action === 'ops_expire_lead_assignments' && typeof adminClient.rpc === 'function') {
-      const { data } = await adminClient.rpc('revoke_expired_trek_lead_assignments', { p_now: new Date().toISOString() }).catch(() => ({ data: null }));
-      revokeResult = data;
+      const res: any = await safeAwait(adminClient.rpc('revoke_expired_trek_lead_assignments', { p_now: new Date().toISOString() }));
+      revokeResult = res?.data ?? null;
     }
     const { data: queuedRows } = await adminClient
       .from('email_events')
@@ -772,7 +916,7 @@ export async function handleAdminOpsAction({
       .limit(25);
 
     const transport = await resolveTransport({ adminClient, deps, validateTrustedSmtpConfig });
-    const portalBase = String(deps.getEnv('PUBLIC_SITE_URL') || 'https://anthariksha-trekkers.vercel.app').replace(/\/+$/, '');
+    const portalBase = String(deps.getEnv('PUBLIC_SITE_URL') || CANONICAL_SITE_URL).replace(/\/+$/, '');
     let processed = 0;
     let sent = 0;
     let pendingConfig = 0;
@@ -859,7 +1003,7 @@ export async function handleAdminOpsAction({
       }
     }
 
-    const portalBase = String(deps.getEnv('PUBLIC_SITE_URL') || 'https://anthariksha-trekkers.vercel.app').replace(/\/+$/, '');
+    const portalBase = String(deps.getEnv('PUBLIC_SITE_URL') || CANONICAL_SITE_URL).replace(/\/+$/, '');
     const rendered = buildBrandedEmail({
       templateKey: eventType,
       vars: {
@@ -897,7 +1041,7 @@ export async function handleAdminOpsAction({
       }
     }
 
-    await adminClient.from('email_events').insert({
+    await safeAwait(adminClient.from('email_events').insert({
       idempotency_key: idempKey,
       event_type: eventType,
       recipient_masked: maskEmail(leadProfile.lead_email),
@@ -906,15 +1050,15 @@ export async function handleAdminOpsAction({
       subject: rendered.subject,
       status: deliveryStatus,
       provider_message_id: msgId,
-    }).catch(() => {});
+    }));
 
-    await adminClient.from('audit_log').insert({
+    await safeAwait(adminClient.from('audit_log').insert({
       actor: actorId,
       action: `ops.${eventType}`,
       entity: 'trek_lead_assignments',
       entity_id: leadProfile.id,
       meta: { departure_id: departureId, deliveryStatus },
-    }).catch(() => {});
+    }));
 
     return json({ ok: true, eventType, deliveryStatus, recipientMasked: maskEmail(leadProfile.lead_email) });
   }
@@ -925,7 +1069,10 @@ export async function handleAdminOpsAction({
         return json({ ok: false, error: `Secret key "${k}" is forbidden from client payloads; set it in Edge Secrets.` }, 400);
       }
     }
-    const { data, error } = await adminClient.rpc('admin_save_google_integration_metadata', {
+    if (!userClient) {
+      return json({ ok: false, error: 'Authenticated user session required.' }, 401);
+    }
+    const { data, error } = await userClient.rpc('admin_save_google_integration_metadata', {
       p_payload: {
         oauth_client_id: body.oauth_client_id || null,
         google_workspace_domain: body.google_workspace_domain || null,
@@ -934,7 +1081,10 @@ export async function handleAdminOpsAction({
         enabled_scopes: Array.isArray(body.enabled_scopes) ? body.enabled_scopes : [],
       },
     });
-    if (error) return json({ ok: false, error: error.message }, 400);
+    if (error) {
+      const status = error.code === '42501' ? 403 : 400;
+      return json({ ok: false, code: error.code || 'rpc_error', error: error.message || 'Could not save Google integration metadata.' }, status);
+    }
     return json({ ok: true, ...(data || {}) });
   }
 
@@ -952,10 +1102,16 @@ export async function handleAdminOpsAction({
   if (action === 'ops_retry_failed_campaign_emails') {
     const campaignId = String(body.campaign_id || '').trim();
     if (!campaignId) return json({ ok: false, error: 'campaign_id is required.' }, 400);
-    const { data: retryData, error: retryErr } = await adminClient.rpc('admin_retry_failed_campaign_emails', {
+    if (!userClient) {
+      return json({ ok: false, error: 'Authenticated user session required.' }, 401);
+    }
+    const { data: retryData, error: retryErr } = await userClient.rpc('admin_retry_failed_campaign_emails', {
       p_campaign_id: campaignId,
     });
-    if (retryErr) return json({ ok: false, error: retryErr.message }, 400);
+    if (retryErr) {
+      const status = retryErr.code === '42501' ? 403 : 400;
+      return json({ ok: false, code: retryErr.code || 'rpc_error', error: retryErr.message || 'Could not retry failed campaign emails.' }, status);
+    }
     return json({ ok: true, ...(retryData || {}) });
   }
 
@@ -987,7 +1143,17 @@ export async function handleAdminOpsAction({
 
     for (const item of list) {
       const toEmail = String(item.recipient_email || '').trim().toLowerCase();
-      if (!EMAIL_RE.test(toEmail)) continue;
+      if (!EMAIL_RE.test(toEmail) || HEADER_INJECTION_RE.test(toEmail)) continue;
+
+      // Atomically claim queued item to prevent duplicate emails on concurrent dispatch calls
+      const { data: claimed } = await adminClient
+        .from('certificate_batch_items')
+        .update({ email_status: 'processing', updated_at: new Date().toISOString() })
+        .eq('id', item.id)
+        .eq('email_status', 'queued')
+        .select('id')
+        .maybeSingle();
+      if (!claimed) continue;
 
       const verifyUrl = item.certificate_ref
         ? `${siteBase}/verify-certificate?ref=${encodeURIComponent(item.certificate_ref)}`
@@ -1013,16 +1179,17 @@ export async function handleAdminOpsAction({
         try {
           const cfg = transport.config;
           const from = cfg.senderName ? `${cfg.senderName} <${cfg.senderEmail}>` : cfg.senderEmail;
+          const certSubject = sanitizeHeaderText(`Completion Certificate Ready: ${item.trek_name} — ${item.certificate_ref || 'Verified'}`, 180);
           const res =
             cfg.providerType === 'resend'
-              ? await deps.sendViaResend({ apiKey: transport.smtpSecret, from, to: toEmail, subject: `Completion Certificate Ready: ${item.trek_name} — ${item.certificate_ref || 'Verified'}`, text: rendered.text, html: rendered.html })
-              : await deps.sendViaSmtp({ host: cfg.smtpHost, port: cfg.smtpPort, encryption: cfg.encryption, username: cfg.smtpUsername, password: transport.smtpSecret, from, to: toEmail, subject: `Completion Certificate Ready: ${item.trek_name} — ${item.certificate_ref || 'Verified'}`, text: rendered.text, html: rendered.html });
+              ? await deps.sendViaResend({ apiKey: transport.smtpSecret, from, to: toEmail, subject: certSubject, text: rendered.text, html: rendered.html })
+              : await deps.sendViaSmtp({ host: cfg.smtpHost, port: cfg.smtpPort, encryption: cfg.encryption, username: cfg.smtpUsername, password: transport.smtpSecret, from, to: toEmail, subject: certSubject, text: rendered.text, html: rendered.html });
           deliveryStatus = 'sent';
           msgId = res?.providerMessageId || null;
           sent += 1;
-        } catch (err: any) {
+        } catch {
           deliveryStatus = 'failed';
-          errText = err?.message || 'Send error';
+          errText = 'Mail provider rejected dispatch.';
           failedCount += 1;
         }
       } else {
@@ -1039,7 +1206,7 @@ export async function handleAdminOpsAction({
         })
         .eq('id', item.id);
 
-      await adminClient.from('email_events').insert({
+      await safeAwait(adminClient.from('email_events').insert({
         idempotency_key: item.idempotency_key || `certbatch:${batchId}:${item.id}`,
         event_type: 'certificate_issued_notification',
         recipient_masked: maskEmail(toEmail),
@@ -1047,31 +1214,39 @@ export async function handleAdminOpsAction({
         subject: `Completion Certificate: ${item.trek_name}`,
         status: deliveryStatus,
         provider_message_id: msgId,
-      }).catch(() => {});
+      }));
     }
 
-    if (sent > 0 && failedCount === 0 && pendingConfig === 0) {
+    const { data: remainingUnsent, error: remCertErr } = await adminClient
+      .from('certificate_batch_items')
+      .select('id')
+      .eq('batch_id', batchId)
+      .eq('approval_selected', true)
+      .not('email_status', 'in', '(sent,delivered)')
+      .limit(1);
+    if (!remCertErr && sent > 0 && failedCount === 0 && pendingConfig === 0 && (!remainingUnsent || remainingUnsent.length === 0)) {
       await adminClient
         .from('certificate_batches')
         .update({ status: 'dispatched', dispatched_at: new Date().toISOString(), updated_at: new Date().toISOString() })
         .eq('id', batchId);
     }
 
-    await adminClient.from('audit_log').insert({
+    await safeAwait(adminClient.from('audit_log').insert({
       actor: actorId,
       action: 'certificates.batch_dispatched',
       entity: 'certificate_batches',
       entity_id: batchId,
       meta: { sent, pendingConfig, failedCount },
-    }).catch(() => {});
+    }));
 
-    return json({ ok: true, batch_id: batchId, sent, pendingConfig, failedCount });
+    return json({ ok: true, batch_id: batchId, sent, pendingConfig, failedCount, hasMoreQueued: Boolean(remainingUnsent?.length) });
   }
 
   if (action === 'ops_send_lead_plan_assignment') {
     const planId = String(body.plan_id || '').trim();
     const leadId = String(body.lead_id || '').trim();
-    const ttlHours = Math.max(1, Math.min(720, Number(body.expires_in_hours || 168)));
+    const rawHours = Number(body.expires_in_hours);
+    const ttlHours = Number.isFinite(rawHours) ? Math.max(1, Math.min(720, rawHours)) : 168;
     if (!planId || !leadId) {
       return json({ ok: false, error: 'plan_id and lead_id are required.' }, 400);
     }
@@ -1096,29 +1271,30 @@ export async function handleAdminOpsAction({
     const tokenHash = Array.from(new Uint8Array(hashBuf), (b) => b.toString(16).padStart(2, '0')).join('');
     const expiresAt = new Date(Date.now() + ttlHours * 3600_000).toISOString();
 
+    // Insert the new active token BEFORE revoking prior tokens so an insert error never locks out the lead.
+    const { data: insertedTok, error: tokErr } = await adminClient
+      .from('trek_lead_plan_tokens')
+      .insert({
+        plan_id: planId,
+        lead_id: leadId,
+        token_hash: tokenHash,
+        token_prefix: rawToken.slice(0, 8),
+        expires_at: expiresAt,
+        created_by: actorId,
+      })
+      .select('id')
+      .maybeSingle();
+    if (tokErr || !insertedTok?.id) return json({ ok: false, error: 'Failed to store plan verification token.' }, 500);
+
     await adminClient
       .from('trek_lead_plan_tokens')
       .update({ revoked_at: new Date().toISOString() })
       .eq('plan_id', planId)
       .eq('lead_id', leadId)
-      .is('revoked_at', null);
+      .is('revoked_at', null)
+      .neq('id', insertedTok.id);
 
-    const { error: tokErr } = await adminClient.from('trek_lead_plan_tokens').insert({
-      plan_id: planId,
-      lead_id: leadId,
-      token_hash: tokenHash,
-      token_prefix: rawToken.slice(0, 8),
-      expires_at: expiresAt,
-      created_by: actorId,
-    });
-    if (tokErr) return json({ ok: false, error: tokErr.message }, 500);
-
-    await adminClient
-      .from('trek_lead_plans')
-      .update({ assignment_sent_at: new Date().toISOString(), assigned_lead_id: leadId })
-      .eq('id', planId);
-
-    const portalBase = String(deps.getEnv('PUBLIC_SITE_URL') || 'https://anthariksha-trekkers.vercel.app').replace(/\/+$/, '');
+    const portalBase = String(deps.getEnv('PUBLIC_SITE_URL') || CANONICAL_SITE_URL).replace(/\/+$/, '');
     const portalUrl = `${portalBase}/trek-lead?plan=${encodeURIComponent(planId)}&token=${encodeURIComponent(rawToken)}`;
 
     const rendered = buildBrandedEmail({
@@ -1139,7 +1315,7 @@ export async function handleAdminOpsAction({
       },
     });
 
-    const idempKey = `lead_plan_assignment:${planId}:${leadId}:${Date.now()}`;
+    const idempKey = `lead_plan_assignment:${planId}:${leadId}:${tokenHash.slice(0, 12)}`;
     const transport = await resolveTransport({ adminClient, deps, validateTrustedSmtpConfig });
     let deliveryStatus = 'pending_provider_config';
     let msgId: string | null = null;
@@ -1158,7 +1334,14 @@ export async function handleAdminOpsAction({
       }
     }
 
-    await adminClient.from('email_events').insert({
+    if (deliveryStatus !== 'failed') {
+      await safeAwait(adminClient
+        .from('trek_lead_plans')
+        .update({ assignment_sent_at: new Date().toISOString(), assigned_lead_id: leadId })
+        .eq('id', planId));
+    }
+
+    await safeAwait(adminClient.from('email_events').insert({
       idempotency_key: idempKey,
       event_type: 'lead_departure_assigned',
       recipient_masked: maskEmail(leadProfile.lead_email),
@@ -1167,15 +1350,15 @@ export async function handleAdminOpsAction({
       subject: rendered.subject,
       status: deliveryStatus,
       provider_message_id: msgId,
-    }).catch(() => {});
+    }));
 
-    await adminClient.from('audit_log').insert({
+    await safeAwait(adminClient.from('audit_log').insert({
       actor: actorId,
       action: 'ops.send_lead_plan_assignment',
       entity: 'trek_lead_plans',
       entity_id: planId,
       meta: { lead_id: leadId, expires_at: expiresAt, deliveryStatus },
-    }).catch(() => {});
+    }));
 
     return json({
       ok: true,

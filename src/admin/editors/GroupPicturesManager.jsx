@@ -16,7 +16,7 @@ import ImageLightbox from '../../components/ImageLightbox.jsx';
 import AdminDialog from './AdminDialog.jsx';
 import { useTable, EditorShell, Field, TextInput, TextArea, Select, Button, EmptyState, Toggle, toast } from './_shared.jsx';
 
-const MANAGER_ROLES = ['super_admin', 'content_admin'];
+const MANAGER_ROLES = ['super_admin', 'admin', 'content_admin'];
 const STATUS_FILTERS = [
   { value: 'all', label: 'All pictures' },
   { value: 'pending', label: 'Awaiting review' },
@@ -77,7 +77,7 @@ export default function GroupPicturesManager() {
   const { roleKey } = useAdminControl();
   const canManage = MANAGER_ROLES.includes(roleKey);
   const treks = useTable('treks', { select: 'id, name', order: 'name' });
-  const batches = useTable('batches', { select: 'id, trek_id, start_date, end_date, date_label', order: 'start_date', ascending: false });
+  const batches = useTable('batches', { select: 'id, trek_id, batch_code, start_date, end_date, date_label', order: 'start_date', ascending: false });
 
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);

@@ -219,9 +219,13 @@ export function buildUnifiedCatalogue({
 } = {}) {
   const dbTrekById = new Map((dbTreks || []).map((r) => [r.id, r]));
   const pricingByTrekId = new Map();
+  const tierRank = (row) => (row?.tier_key === 'default' ? 2 : row?.tier_key === 'standard' ? 1 : 0);
   for (const p of dbPricing || []) {
     if (!p?.trek_id) continue;
-    if (!pricingByTrekId.has(p.trek_id) || p.tier_key === 'default') pricingByTrekId.set(p.trek_id, p);
+    const cur = pricingByTrekId.get(p.trek_id);
+    if (!cur || tierRank(p) > tierRank(cur) || (tierRank(p) === tierRank(cur) && String(p.updated_at || '') > String(cur.updated_at || ''))) {
+      pricingByTrekId.set(p.trek_id, p);
+    }
   }
   const daysByTrekId = {};
   for (const d of dbItineraryDays || []) {

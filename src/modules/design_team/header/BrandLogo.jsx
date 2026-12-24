@@ -1,16 +1,25 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { LOGO_SRC } from '../../../lib/media.js';
+import { handleHomeLinkClick } from '../../../app/scrollToTop.js';
 
 /**
  * Anthariksha Trekkers lockup: round mark + Fraunces wordmark.
- * tone="dark" (default) for white surfaces · tone="light" for the forest footer.
+ * Props (the only supported ones): tone, onClick, size.
+ * tone="dark" (default) for light surfaces · tone="light" for dark surfaces (footer, dark cards).
+ * size="md" (default) | "sm".
+ * Click: from any page → homepage; already on the homepage → back to the top.
  */
 export default function BrandLogo({ tone = 'dark', onClick, size = 'md' }) {
   const onDark = tone === 'light';
+  const location = useLocation();
+  const handleClick = (event) => {
+    onClick?.(event);
+    handleHomeLinkClick(event, location);
+  };
   return (
     <Link
       to="/"
-      onClick={onClick}
+      onClick={handleClick}
       className="group flex items-center gap-2.5 shrink-0 rounded-full outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30"
       aria-label="Anthariksha Trekkers — home"
     >

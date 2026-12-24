@@ -32,6 +32,7 @@ import { EASE_EDITORIAL } from '../../design/motion.jsx';
 import { FestivalIcon, FestivalParticles } from './festival/ornaments.jsx';
 import { heroTreatment } from './festival/sceneColours.js';
 import { festivalDesignById } from '../../lib/festivalDesigns.js';
+import { localVariants } from '../../lib/media.js';
 import { computeCountdownParts, isSafeThemeImageUrl } from '../../lib/themeCore.js';
 
 const TRUST = [
@@ -157,11 +158,14 @@ export default function FestivalSceneHero({ theme, category, onCategoryChange })
       >
         <img
           src={photoSrc}
+          srcSet={localVariants(photoSrc)?.srcSet}
+          sizes="100vw"
           alt={`${theme?.name || 'Festival'} panoramic mountain landscape`}
           fetchpriority="high"
           onError={(e) => {
             if (!e.currentTarget.dataset.fallbackApplied) {
               e.currentTarget.dataset.fallbackApplied = '1';
+              e.currentTarget.removeAttribute('srcset');
               e.currentTarget.src = '/images/web/ridge-peak-1600.webp';
             }
           }}

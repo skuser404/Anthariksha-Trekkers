@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { experienceModalLinkState } from '../../../app/experienceNav.js';
+import { Link } from 'react-router-dom';
 import { Phone, MessageCircle, ChevronDown, MapPin } from 'lucide-react';
 import TermsModal from '../../../components/TermsModal.jsx';
 import { openCookieSettings } from '../../../lib/consent.js';
@@ -32,13 +31,11 @@ const FOOTER_INDIAN_STATES = [
   { label: 'Himachal Pradesh', to: '/destinations?place=in-hp' },
   { label: 'Uttarakhand', to: '/destinations?place=in-uk' },
   { label: 'Rajasthan', to: '/contact?destination=Rajasthan#plan' },
-  { label: 'Meghalaya', to: '/experiences/meghalaya' },
+  { label: 'Meghalaya', to: '/contact?destination=Meghalaya#plan' },
   { label: 'Sikkim', to: '/contact?destination=Sikkim#plan' }
 ];
 
 export default function MainFooter() {
-  const location = useLocation();
-  const modalState = experienceModalLinkState(location);
   const links = useSocialLinks();
   const settings = useSiteSettings();
   const { destinationsById, sectionsByKey } = useCms();
@@ -157,7 +154,6 @@ export default function MainFooter() {
                         <li key={st.label}>
                           <Link
                             to={st.to}
-                            state={st.to?.startsWith('/experiences/') ? modalState : undefined}
                             onClick={() => setStatesOpenMobile(false)}
                             className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium text-white/90 hover:bg-white/10 hover:text-white"
                           >
@@ -199,7 +195,6 @@ export default function MainFooter() {
                           <li key={st.label}>
                             <Link
                               to={st.to}
-                              state={st.to?.startsWith('/experiences/') ? modalState : undefined}
                               onClick={() => setStatesOpenDesktop(false)}
                               className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[12.5px] font-medium text-white/90 hover:bg-white/15 hover:text-white transition-colors"
                             >

@@ -161,7 +161,7 @@ export default function TrekManagementView() {
   async function quickStatus(trip, pubStatus) {
     if (!canEdit) return toast('Read-only roles cannot change publication status.', 'error');
     try {
-      await saveUnifiedTripRecord({ ...trip, publicationStatus: pubStatus }, { existingIds: allTripIds, isNew: false, user });
+      await saveUnifiedTripRecord({ ...trip, publicationStatus: pubStatus }, { existingIds: allTripIds, isNew: false, user, skipItinerarySync: true });
       toast(`${trip.name} → ${pubStatus}`);
       await reload();
     } catch (e) {
@@ -393,7 +393,7 @@ export default function TrekManagementView() {
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap text-xs space-x-2">
                         {t.publicRoute && (
-                          <a href={t.publicRoute} target="_blank" rel="noreferrer" className="inline-flex items-center text-cream/65 hover:text-cream" title="View on site">
+                          <a href={t.publicRoute} target="_blank" rel="noopener noreferrer" className="inline-flex items-center text-cream/65 hover:text-cream" title="View on site">
                             <ExternalLink size={13} />
                           </a>
                         )}

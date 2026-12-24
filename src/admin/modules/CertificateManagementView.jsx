@@ -32,7 +32,8 @@ function newBatchCode(trekId) {
 }
 
 export default function CertificateManagementView() {
-  const { user, canAccess, canMutate, requestStepUp } = useAdminControl();
+  const { user, canAccess, canMutate: canMutateFn, requestStepUp } = useAdminControl();
+  const canMutate = canMutateFn();
   const [tab, setTab] = useState('management');
   const [treks, setTreks] = useState([]);
   const [bookings, setBookings] = useState([]);
@@ -333,7 +334,7 @@ export default function CertificateManagementView() {
     <EditorShell
       title="Certificate Automation & Batch Approval Centre"
       subtitle="Stage completed-trek & review-verified participants, prevent duplicate issuance, approve batches before bulk emailing & export Colab-ready sheets."
-      actions={
+      action={
         <div className="flex items-center gap-2">
           <LiveBadge />
           <button type="button" onClick={loadAll} className="px-3 py-1 rounded-full border border-cream/15 text-xs inline-flex items-center gap-1">

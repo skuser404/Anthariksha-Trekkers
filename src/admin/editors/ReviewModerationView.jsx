@@ -17,12 +17,13 @@ import {
   Star,
   Utensils
 } from 'lucide-react';
-import { platformClient } from '../../services/platform/platformClient.js';
 import { useAdminControl } from '../adminSessionContext.jsx';
 import {
   DEFAULT_TREK_LEADERS,
+  DELETE_REVIEW_REASONS,
   MODERATION_DECISIONS,
   NOT_PUBLIC_REASONS,
+  adminAddEditorialTestimonial,
   adminDeleteReview,
   adminSetReviewLoginRequirement,
   adminUpdateReviewCertificateDetails,
@@ -30,6 +31,7 @@ import {
   attachAdminReviewPhotoUrls,
   describeModerationResult,
   fetchAdminReviewOverview,
+  fetchDeletedReviewsAudit,
   fetchPublicTrekLeaders,
   fetchReviewSubmissionPolicy,
   moderateReview,
@@ -70,6 +72,7 @@ const CATEGORY_TABS = [
   { id: 'jeep', label: 'Jeep / Local', icon: CarFront },
   { id: 'trek_leader', label: 'Trek Leaders', icon: Compass },
   { id: 'food', label: 'Food', icon: Utensils },
+  { id: 'deleted_audit', label: 'Deleted (Audit)', icon: ShieldAlert },
   { id: 'qr_export', label: 'Leader QR & Certificates', icon: QrCode }
 ];
 
@@ -80,7 +83,8 @@ const STATUS_OPTIONS = [
   { value: 'changes_requested', label: 'Changes requested (legacy)' },
   { value: 'approved', label: 'Approved' },
   { value: 'rejected', label: 'Rejected' },
-  { value: 'archived', label: 'Archived' }
+  { value: 'archived', label: 'Archived' },
+  { value: 'deleted', label: 'Deleted (soft-deleted)' }
 ];
 
 const SOURCE_OPTIONS = [
@@ -96,7 +100,8 @@ const STATUS_STYLE = {
   changes_requested: 'bg-sky-500/15 text-sky-200 border-sky-400/30',
   approved: 'bg-emerald-500/15 text-emerald-200 border-emerald-400/30',
   rejected: 'bg-red-500/15 text-red-200 border-red-400/30',
-  archived: 'bg-slate-500/15 text-slate-300 border-slate-400/30'
+  archived: 'bg-slate-500/15 text-slate-300 border-slate-400/30',
+  deleted: 'bg-rose-950/60 text-rose-200 border-rose-500/40'
 };
 
 function availableDecisions(r) {
@@ -140,6 +145,8 @@ export default function ReviewModerationView({ embedded = false }) {
 
   const [leaders, setLeaders] = useState(DEFAULT_TREK_LEADERS);
   const [serverOverview, setServerOverview] = useState(null);
+  const [deletedAudit, setDeletedAudit] = useState([]);
+  const [deletedAuditLoading, setDeletedAuditLoading] = useState(false);
 
   const [activeTab, setActiveTab] = useState('all');
   const [status, setStatus] = useState('pending');
@@ -266,9 +273,14 @@ export default function ReviewModerationView({ embedded = false }) {
       if (activeTab === 'trek_leader' && !(r.trek_leader_rating || r.trek_leader_name || r.trek_leader_id || r.trek_leader_feedback)) return false;
       if (activeTab === 'food' && !(r.food_rating || r.food_feedback)) return false;
 
-      if (status !== 'all' && r.moderation_status !== status) return false;
+      if (status === 'all') {
+        if (r.moderation_status === 'deleted') return false;
+      } else if (r.moderation_status !== status) {
+        return false;
+      }
       if (source === 'customer' && r.source !== 'customer') return false;
-      if (source === 'editorial' && r.source === 'customer') return false;
+      if (source === 'guest' && r.source !== 'guest') return false;
+      if (source === 'editorial' && (r.source === 'customer' || r.source === 'guest')) return false;
       if (trekId !== 'all' && r.trek_id !== trekId) return false;
 
       if (activeTab === 'homestay' && homestayFilter !== 'all' && String(r.homestay_name || '').toLowerCase() !== homestayFilter.toLowerCase()) return false;
@@ -332,11 +344,28 @@ export default function ReviewModerationView({ embedded = false }) {
     return computeCategoryAverage(filtered, field);
   }, [activeTab, filtered]);
 
+  async function loadDeletedAudit() {
+    setDeletedAuditLoading(true);
+    try {
+      const items = await fetchDeletedReviewsAudit();
+      setDeletedAudit(Array.isArray(items) ? items : []);
+    } catch {
+      setDeletedAudit([]);
+    } finally {
+      setDeletedAuditLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (activeTab === 'deleted_audit') loadDeletedAudit();
+  }, [activeTab]);
+
   async function refreshAll() {
     reload();
     fetchAdminReviewOverview().then((ov) => {
       if (ov && typeof ov === 'object') setServerOverview(ov);
     }).catch(() => {});
+    if (activeTab === 'deleted_audit') loadDeletedAudit();
   }
 
   async function runDecision(review, decision, reason) {
@@ -390,15 +419,22 @@ export default function ReviewModerationView({ embedded = false }) {
     try {
       const res = await adminDeleteReview(review.id, reason);
       toast(
-        res?.cooldown_cleared
-          ? 'Review deleted, audit logged, and 24-hour account cooldown cleared.'
-          : 'Review deleted and logged.'
+        res?.soft_deleted
+          ? 'Review removed from public view, soft-deleted with audit history, and 24-hour cooldown cleared.'
+          : res?.cooldown_cleared
+            ? 'Review deleted, audit logged, and 24-hour account cooldown cleared.'
+            : 'Review deleted and audit logged.'
       );
       setReasonDialog(null);
       if (detailDialog?.id === review.id) setDetailDialog(null);
       refreshAll();
     } catch (err) {
       toast(err?.message || 'Delete failed', 'error');
+      if (err?.code === 'REVIEW_NOT_FOUND') {
+        setReasonDialog(null);
+        if (detailDialog?.id === review.id) setDetailDialog(null);
+        refreshAll();
+      }
     } finally {
       setBusyId(null);
     }
@@ -591,6 +627,42 @@ export default function ReviewModerationView({ embedded = false }) {
 
       {activeTab === 'qr_export' ? (
         <ReviewQrAndExportPanel treks={treks.rows || []} canModerate={canModerate} />
+      ) : activeTab === 'deleted_audit' ? (
+        <div className="space-y-3" data-testid="deleted-reviews-audit-panel">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-cream">Deleted Reviews &amp; Audit History</h3>
+              <p className="text-xs text-cream/55">Tracks review ID, moderator actor, deletion reason, comment, and timestamp. Deleted reviews are never visible publicly.</p>
+            </div>
+            <Button variant="ghost" onClick={loadDeletedAudit} loading={deletedAuditLoading}>Refresh History</Button>
+          </div>
+          {deletedAuditLoading ? (
+            <div className="text-xs text-cream/50" role="status">Loading deletion history…</div>
+          ) : deletedAudit.length === 0 ? (
+            <EmptyState>No deleted reviews recorded yet.</EmptyState>
+          ) : (
+            <ul className="space-y-2.5">
+              {deletedAudit.map((entry, idx) => (
+                <li key={`${entry.review_id}-${idx}`} className="rounded-xl border border-rose-500/25 bg-rose-950/20 p-4 text-xs space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-rose-100 font-semibold">{entry.review_id}</span>
+                    <span className="text-cream/55">{entry.deleted_at ? new Date(entry.deleted_at).toLocaleString('en-IN') : '—'}</span>
+                  </div>
+                  <div className="text-cream/85">
+                    <strong>Reason:</strong> {entry.deletion_reason || '—'}
+                    {entry.deletion_comment ? <span className="text-cream/65"> — {entry.deletion_comment}</span> : null}
+                  </div>
+                  <div className="text-cream/50 flex flex-wrap gap-x-3 gap-y-0.5">
+                    <span>Trek: {entry.trek_id ? (trekName[entry.trek_id] || entry.trek_id) : '—'}</span>
+                    <span>Source: {entry.source || '—'}</span>
+                    <span>Admin ID: <span className="font-mono">{entry.deleted_by || '—'}</span></span>
+                    <span>Mode: {entry.mode === 'soft_deleted' ? 'Soft-deleted (retained for audit)' : 'Hard-deleted (audit log entry)'}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       ) : (
         <>
           {/* C. Dynamic Filtering per Category */}
@@ -740,9 +812,19 @@ export default function ReviewModerationView({ embedded = false }) {
                             <Camera size={11} aria-hidden /> {r.photo_paths.length} photo(s) ({r.photo_moderation_status || 'pending'})
                           </span>
                         )}
-                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border ${r.is_published ? 'border-ember/40 text-ember' : 'border-cream/15 text-cream/55'}`}>
-                          {r.is_published ? <Eye size={11} aria-hidden /> : <EyeOff size={11} aria-hidden />}
-                          {r.is_published ? 'Public' : 'Not public'}
+                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border font-semibold ${
+                          r.is_published && r.moderation_status === 'approved' && r.permission_granted
+                            ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                            : r.moderation_status === 'approved' && !r.permission_granted
+                              ? 'border-amber-400/40 bg-amber-500/15 text-amber-100'
+                              : 'border-cream/15 text-cream/55'
+                        }`}>
+                          {r.is_published && r.moderation_status === 'approved' && r.permission_granted ? <Eye size={11} aria-hidden /> : <EyeOff size={11} aria-hidden />}
+                          {r.is_published && r.moderation_status === 'approved' && r.permission_granted
+                            ? 'Live Public'
+                            : r.moderation_status === 'approved' && !r.permission_granted
+                              ? 'Approved · Hidden (No Consent)'
+                              : 'Not public'}
                         </span>
                       </div>
                     </div>
@@ -972,11 +1054,12 @@ export default function ReviewModerationView({ embedded = false }) {
 
       {reasonDialog && (
         <ReasonDialog
-          title={reasonDialog.decision === 'delete' ? 'Delete review permanently' : MODERATION_DECISIONS[reasonDialog.decision].label}
+          title={reasonDialog.decision === 'delete' ? 'Delete review (audited)' : MODERATION_DECISIONS[reasonDialog.decision].label}
+          isDelete={reasonDialog.decision === 'delete'}
           destructive={['delete', 'reject', 'revoke_permission'].includes(reasonDialog.decision)}
           description={
             reasonDialog.decision === 'delete'
-              ? 'This permanently deletes the review, records the moderator action in the audit log, and clears the traveller account’s 24-hour review cooldown so they may submit again.'
+              ? 'Removes this review from public view, stores the deletion reason and moderator ID in the audit trail, and clears the traveller account’s 24-hour cooldown. Review ID: ' + reasonDialog.review.id
               : ['record_offline_permission', 'approve_with_offline_permission'].includes(reasonDialog.decision)
                 ? 'Confirm you hold the reviewer’s written permission to publish, and say where it is recorded (e.g. "Email from reviewer, 2 Dec 2026").'
                 : 'Your reason is stored with the review and in the audit log. Rejected reviews preserve the 24-hour cooldown unless explicitly deleted.'
@@ -1026,18 +1109,40 @@ export default function ReviewModerationView({ embedded = false }) {
   );
 }
 
-function ReasonDialog({ title, description, destructive, busy, onCancel, onConfirm }) {
+function ReasonDialog({ title, description, destructive, isDelete = false, busy, onCancel, onConfirm }) {
+  const [selectedCategory, setSelectedCategory] = useState(DELETE_REVIEW_REASONS[0]);
   const [reason, setReason] = useState('');
-  const valid = reason.trim().length >= 5 && reason.trim().length <= 500;
+  const composed = isDelete
+    ? (reason.trim() ? `${selectedCategory}: ${reason.trim()}` : selectedCategory)
+    : reason.trim();
+  const needsDetail = isDelete && selectedCategory === 'Other';
+  const valid = (!needsDetail || reason.trim().length >= 5) && composed.length >= 5 && composed.length <= 500;
   return (
     <AdminDialog title={title} onCancel={onCancel} dismissible={!busy} maxWidthClass="max-w-md">
       <p className="text-xs text-cream/65 leading-relaxed">{description}</p>
-      <Field label="Reason (5–500 characters)">
-        <TextArea rows={3} value={reason} onChange={setReason} maxLength={500} autoFocus />
+      {isDelete && (
+        <Field label="Deletion reason">
+          <Select
+            aria-label="Deletion reason"
+            value={selectedCategory}
+            onChange={setSelectedCategory}
+            options={DELETE_REVIEW_REASONS.map((r) => ({ value: r, label: r }))}
+          />
+        </Field>
+      )}
+      <Field label={isDelete ? (needsDetail ? 'Explanation (required, 5–450 chars)' : 'Additional comment (optional)') : 'Reason (5–500 characters)'}>
+        <TextArea
+          rows={3}
+          value={reason}
+          onChange={setReason}
+          maxLength={isDelete ? 450 : 500}
+          placeholder={isDelete ? 'Optional note recorded with audit log…' : undefined}
+          autoFocus={!isDelete}
+        />
       </Field>
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
-        <Button variant={destructive ? 'danger' : 'primary'} onClick={() => onConfirm(reason.trim())} loading={busy} disabled={!valid || busy}>
+        <Button variant={destructive ? 'danger' : 'primary'} onClick={() => onConfirm(composed)} loading={busy} disabled={!valid || busy}>
           Confirm
         </Button>
       </div>
@@ -1083,16 +1188,12 @@ function AddEditorialDialog({ treks, onCancel, onSaved }) {
     if (draft.reviewer_name.trim().length < 2) return toast('Reviewer name is required.', 'error');
     setBusy(true);
     try {
-      await platformClient.repository.insert('testimonials', {
-        reviewer_name: draft.reviewer_name.trim().slice(0, 60),
-        trek_id: draft.trek_id || null,
+      await adminAddEditorialTestimonial({
+        reviewerName: draft.reviewer_name,
+        trekId: draft.trek_id || null,
         rating: Number(draft.rating),
-        body: draft.body.trim(),
-        review_date: draft.review_date || null,
-        source: 'direct',
-        is_published: false,
-        moderation_status: 'pending',
-        permission_granted: false
+        body: draft.body,
+        reviewDate: draft.review_date || null
       });
       toast('Editorial testimonial added as pending and private. Use “Approve & record written permission” to publish it.');
       onSaved();

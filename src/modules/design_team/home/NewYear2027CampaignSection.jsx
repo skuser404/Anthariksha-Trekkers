@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { experienceModalLinkState } from '../../../app/experienceNav.js';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Bus,
@@ -24,8 +23,6 @@ function formatRs(inr) {
 }
 
 export default function NewYear2027CampaignSection({ experiences = [], compact = false }) {
-  const location = useLocation();
-  const modalState = experienceModalLinkState(location);
   const live = useLiveCampaign(NEW_YEAR_2027_CAMPAIGN.slug);
   const [selectedVariantByTrek, setSelectedVariantByTrek] = useState({
     'kudremukh-new-year-2027': 'with_transport',
@@ -94,6 +91,7 @@ export default function NewYear2027CampaignSection({ experiences = [], compact =
       ? srv.highlights
       : [];
 
+    const hasServerPackages = Boolean(srv?.has_packages && pkgs.length > 0);
     return {
       ...cfg,
       title: srv?.name || exp?.title || cfg.title,
@@ -102,6 +100,8 @@ export default function NewYear2027CampaignSection({ experiences = [], compact =
       duration: srv?.duration || null,
       difficulty: srv?.difficulty || null,
       bookingOpen,
+      hasServerPackages,
+      serverPackages: pkgs,
       availSlots,
       highlights,
       variants: {
@@ -132,6 +132,7 @@ export default function NewYear2027CampaignSection({ experiences = [], compact =
     const v = card.variants[variantKey];
     if (v.status && v.status !== 'open') return;
     const activePrice = v.offerInr ?? v.originalInr ?? null;
+    if (activePrice == null || Number(activePrice) <= 0) return;
 
     openBooking({
       id: card.id,
@@ -142,7 +143,11 @@ export default function NewYear2027CampaignSection({ experiences = [], compact =
       originalPriceInr: v.originalInr,
       packageVariant: variantKey,
       variantLabel: v.label,
-      variantPricing: card.variants,
+      isCampaignVariant: card.hasServerPackages,
+      serverPackages: card.hasServerPackages ? card.serverPackages : null,
+      supportsTransportVariants: true,
+      packageOptionBookable: true,
+      variantPricing: { ...card.variants, isCampaignPackage: card.hasServerPackages },
       departures: card.exp?.nextDeparture ? [{ date: card.exp.nextDeparture.start }] : [],
       availabilityStatus: 'available',
       bookingAllowed: true,
@@ -164,7 +169,7 @@ export default function NewYear2027CampaignSection({ experiences = [], compact =
         <div className="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-3">
-              <BrandLogo size="sm" light={false} showTagline={false} />
+              <BrandLogo size="sm" />
               <span className="h-4 w-px bg-line hidden sm:inline-block" aria-hidden />
               <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.14em] text-amber-950">
                 New Year 2027 Campaign
@@ -349,7 +354,6 @@ export default function NewYear2027CampaignSection({ experiences = [], compact =
                     )}
                     <Link
                       to={card.route}
-                      state={card.route?.startsWith('/experiences/') ? modalState : undefined}
                       className="btn btn-secondary h-10 px-4 text-[13px] inline-flex items-center gap-1.5"
                     >
                       <span>Itinerary</span>

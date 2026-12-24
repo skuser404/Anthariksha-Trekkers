@@ -7,7 +7,8 @@ import { useAdminControl } from '../adminSessionContext.jsx';
 import { EditorShell, LiveBadge, toast } from '../editors/_shared.jsx';
 
 export default function TrekLeadManagementView() {
-  const { user, roleKey, canAccess, canMutate } = useAdminControl();
+  const { user, roleKey, canAccess, canMutate: canMutateFn } = useAdminControl();
+  const canMutate = canMutateFn();
   const [tab, setTab] = useState('departures');
   const [treks, setTreks] = useState([]);
   const [departures, setDepartures] = useState([]);
@@ -357,7 +358,7 @@ export default function TrekLeadManagementView() {
     <EditorShell
       title="Trek Lead, Pickup Point & Bus Management"
       subtitle="Configure departure pickup locations, isolate Trek Lead roles & expiration, enforce bus seating capacities & link passenger rosters."
-      actions={
+      action={
         <div className="flex items-center gap-2">
           <LiveBadge />
           {canMutate && (

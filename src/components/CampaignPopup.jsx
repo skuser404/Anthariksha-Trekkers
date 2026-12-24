@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { experienceModalLinkState } from '../app/experienceNav.js';
 import { AnimatePresence } from 'framer-motion';
 import { ArrowRight, Calendar, Tag, TicketCheck } from 'lucide-react';
 import Modal from '../design/Modal.jsx';
@@ -20,7 +19,7 @@ const COOLDOWN_BY_FREQ = {
   once_per_week: 7 * 24 * 60 * 60 * 1000,
   once_per_campaign: 365 * 24 * 60 * 60 * 1000,
 };
-const SUPPRESSED_PREFIXES = ['/admin', '/login', '/my-bookings', '/trek-lead', '/account', '/privacy-dashboard', '/review'];
+const SUPPRESSED_PREFIXES = ['/control-room', '/antariksha-control-panel', '/login', '/register', '/profile', '/my-bookings', '/trek-lead', '/lead-portal', '/account', '/wishlist', '/unsubscribe', '/verify-certificate', '/review'];
 
 function readDismissedMap(freq = 'once_per_day') {
   if (typeof window === 'undefined') return {};
@@ -142,8 +141,8 @@ export default function CampaignPopup() {
     const pending = consumePendingRedeem();
     if (!pending?.targetPath) return;
     const dest = safeInternalPath(pending.targetPath, '/offers');
-    navigate(dest, dest.startsWith('/experiences/') ? { state: experienceModalLinkState(location) } : undefined);
-  }, [ready, user, navigate, location]);
+    navigate(dest);
+  }, [ready, user, navigate]);
 
   const activeOffer = useMemo(() => {
     const now = Date.now();
@@ -248,13 +247,23 @@ export default function CampaignPopup() {
     const freq = activeOffer.frequency || 'once_per_day';
     if (isDismissedRecently(activeOffer.slug, freq)) return;
 
-    const timer = window.setTimeout(() => {
-      if (!isDismissedRecently(activeOffer.slug, freq)) {
-        setOpen(true);
-      }
-    }, 1600);
+    // The delay starts when the page has finished loading, so the offer and its picture never
+    // compete with the page's own content on a slow connection.
+    let timer = 0;
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        if (!isDismissedRecently(activeOffer.slug, freq)) {
+          setOpen(true);
+        }
+      }, 1600);
+    };
+    if (document.readyState === 'complete') schedule();
+    else window.addEventListener('load', schedule, { once: true });
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.removeEventListener('load', schedule);
+      window.clearTimeout(timer);
+    };
   }, [loading, activeOffer, pathname]);
 
   if (!activeOffer) return null;
@@ -284,7 +293,7 @@ export default function CampaignPopup() {
       return;
     }
 
-    navigate(targetPath, targetPath.startsWith('/experiences/') ? { state: experienceModalLinkState(location) } : undefined);
+    navigate(targetPath);
   };
 
   const expiryText = formatOfferDate(activeOffer.endsAt);
@@ -306,6 +315,9 @@ export default function CampaignPopup() {
                 <DriveImage
                   src={activeOffer.imageUrl}
                   alt={activeOffer.title}
+                  width={800}
+                  sizes="(max-width: 640px) 260px, 448px"
+                  loading="eager"
                   className="h-full w-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
@@ -380,7 +392,7 @@ export default function CampaignPopup() {
                 <button
                   type="button"
                   onClick={handleRedeem}
-                  className="btn btn-primary h-11 flex-1 inline-flex items-center justify-center gap-2 font-bold"
+                  className="btn btn-primary h-11 sm:flex-1 inline-flex items-center justify-center gap-2 font-bold"
                 >
                   <TicketCheck size={16} aria-hidden />
                   <span>{activeOffer.ctaLabel}</span>

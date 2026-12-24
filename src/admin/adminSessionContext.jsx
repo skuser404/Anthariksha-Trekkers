@@ -148,9 +148,17 @@ export function AdminControlProvider({ user, assignment, access, sessionInfo, ch
   );
 
   const canMutate = useCallback(
-    () => {
-      if (isTier) return roleKey !== 'viewer' || permissions.some((p) => !p.endsWith('.view'));
-      return Boolean(ROLE_CAPABILITIES[roleKey]) && roleKey !== 'read_only_auditor';
+    (moduleKey = null, action = null) => {
+      if (isTier) {
+        if (moduleKey && action) return permissions.includes(`${moduleKey}.${action}`);
+        if (moduleKey) return permissions.some((p) => p.startsWith(`${moduleKey}.`) && !p.endsWith('.view'));
+        return roleKey !== 'viewer' || permissions.some((p) => !p.endsWith('.view'));
+      }
+      if (!ROLE_CAPABILITIES[roleKey] || roleKey === 'read_only_auditor') return false;
+      if (moduleKey && !capabilityAllowed(moduleKey, []) && !ROLE_CAPABILITIES[roleKey].includes('*') && !ROLE_CAPABILITIES[roleKey].includes(moduleKey)) {
+        return false;
+      }
+      return true;
     },
     [roleKey, isTier, permissions]
   );
@@ -282,7 +290,9 @@ function SessionGuard({ initial, onEnded }) {
   const end = useCallback((reasonKey) => {
     if (ended.current) return;
     ended.current = true;
-    onEnded(SESSION_END_MESSAGES[reasonKey] || 'Your admin session ended. Please sign in again.');
+    Promise.resolve(onEnded(SESSION_END_MESSAGES[reasonKey] || 'Your admin session ended. Please sign in again.')).catch(() => {
+      ended.current = false;
+    });
   }, [onEnded]);
 
   const touch = useCallback(async () => {

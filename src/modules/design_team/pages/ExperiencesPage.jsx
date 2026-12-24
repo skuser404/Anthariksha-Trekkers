@@ -1,16 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { performCloseExperience, useModalAwareSearchParams } from '../../../app/experienceNav.js';
-import { AnimatePresence } from 'framer-motion';
+import { useMemo } from 'react';
+import { useParams } from 'react-router-dom';
+import { useModalAwareSearchParams } from '../../../app/experienceNav.js';
 import { SearchX } from 'lucide-react';
 import { PageHero, Container, EmptyState, ButtonLink, CardSkeleton } from '../../../design/primitives.jsx';
 import ExperienceCard from '../cards/ExperienceCard.jsx';
-import { TrekModal } from '../../../components/FeaturedTreks.jsx';
-import { useCatalog, findExperience } from '../../../lib/catalog.js';
+import { useCatalog } from '../../../lib/catalog.js';
 import { DIFFICULTY_OPTIONS } from '../search/categoryConfig.js';
 import { PRIORITY_IDS } from '../home/HomepageSections.jsx';
 import { usePageTitle } from '../../../app/usePageTitle.js';
-import { trekMeta } from '../../../config/seoMeta.js';
 
 const FILTERS = [
   { key: 'all', label: 'All', test: () => true },
@@ -25,22 +22,13 @@ const FILTERS = [
 const rank = (x) => { const i = PRIORITY_IDS.indexOf(x.slug); return i === -1 ? 99 : i; };
 
 /**
- * /experiences            — full catalogue with filters
- * /experiences/:slug      — same page with the existing trek detail modal
- *                           (components/FeaturedTreks.jsx → TrekModal) open,
- *                           so every listing now has a shareable URL.
+ * /experiences            — full catalogue with filters (each card links directly to
+ *                           the dedicated full-page itinerary at /experiences/:slug).
  */
 export default function ExperiencesPage() {
   const { slug } = useParams();
-  const navigate = useNavigate();
-  const location = useLocation();
   const [params, setParams] = useModalAwareSearchParams();
   const { experiences, loading } = useCatalog();
-  const closingRef = useRef(false);
-
-  useEffect(() => {
-    closingRef.current = false;
-  }, [slug, location.key]);
   const filterKey = params.get('offers') ? 'offers' : params.get('filter') || 'all';
   const difficulty = params.get('difficulty') || '';
   const active = FILTERS.find((f) => f.key === filterKey) || FILTERS[0];
@@ -50,22 +38,7 @@ export default function ExperiencesPage() {
     [experiences, active, difficulty]
   );
 
-  const detail = slug ? findExperience(experiences, slug) : null;
-  const meta = detail ? trekMeta({ ...detail.raw, region: detail.location }) : null;
-  usePageTitle(
-    meta ? meta.title : 'Experiences',
-    meta ? { description: meta.description, image: detail.image } : null
-  );
-
-  function closeDetail() {
-    if (closingRef.current) return;
-    closingRef.current = true;
-    performCloseExperience({
-      backgroundLocation: location.state?.backgroundLocation,
-      navigate,
-      search: params.toString()
-    });
-  }
+  usePageTitle('Experiences', null);
 
   function setFilter(key) {
     const next = new URLSearchParams(params);
@@ -83,11 +56,11 @@ export default function ExperiencesPage() {
   return (
     <>
       <PageHero
-        eyebrow={detail?.location || 'Experiences'}
-        title={detail ? detail.title : 'Every trail we run, in one place'}
-        intro={detail ? detail.tagline : 'Filter by style or difficulty, save favourites to your wishlist, and open any listing for the full itinerary.'}
-        image={detail?.image || '/images/web/ridge-peak-1600.webp'}
-        imageAlt={detail ? detail.title : ''}
+        eyebrow="Experiences"
+        title="Every trail we run, in one place"
+        intro="Filter by style or difficulty, save favourites to your wishlist, and open any listing for the full itinerary."
+        image="/images/web/ridge-peak-1600.webp"
+        imageAlt=""
       />
 
       <section className="bg-mist-50 py-10 lg:py-14" aria-label="Experience listings">
@@ -134,7 +107,7 @@ export default function ExperiencesPage() {
             </EmptyState>
           )}
 
-          {slug && !loading && !detail && (
+          {slug && !loading && (
             <div className="mt-8">
               <EmptyState icon={SearchX} title="That experience isn't listed" actions={<ButtonLink to="/experiences" variant="dark">See all experiences</ButtonLink>}>
                 The link may be old, or the trip may have been retired.
@@ -143,10 +116,6 @@ export default function ExperiencesPage() {
           )}
         </Container>
       </section>
-
-      <AnimatePresence>
-        {detail && <TrekModal key={detail.slug} trek={{ ...detail.raw, price: detail.price, offerPrice: detail.offerPrice }} onClose={closeDetail} />}
-      </AnimatePresence>
     </>
   );
 }

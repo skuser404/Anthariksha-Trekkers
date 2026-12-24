@@ -156,6 +156,10 @@ export default function TrekLeadParticipantSheetPanel({
     setParsedPreview(null);
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setSheetError('Spreadsheet exceeds the 5 MB upload limit.');
+      return;
+    }
     try {
       const buf = new Uint8Array(await file.arrayBuffer());
       const rows = await parseSpreadsheetBuffer(buf, file.name);
@@ -205,7 +209,9 @@ export default function TrekLeadParticipantSheetPanel({
             departure_id: planForm.departure_id || null,
             notes: planForm.notes.trim() || null,
             sheet_filename: sheetName || null,
-            participant_count: parsedPreview?.validRows?.length || 0,
+            participant_count: parsedPreview?.validRows?.length > 0
+              ? parsedPreview.validRows.length
+              : (plans.find((p) => p.plan_code === planForm.plan_code)?.participant_count ?? 0),
             status: 'upcoming'
           },
           { onConflict: 'plan_code' }
@@ -227,7 +233,8 @@ export default function TrekLeadParticipantSheetPanel({
         .filter((g) => g.guide_name.length >= 2);
 
       if (validGuides.length > 0) {
-        await supabase.from('trek_lead_plan_guides').delete().eq('plan_id', planRow.id);
+        const { error: delGuideErr } = await supabase.from('trek_lead_plan_guides').delete().eq('plan_id', planRow.id);
+        if (delGuideErr) throw delGuideErr;
         const { error: gErr } = await supabase.from('trek_lead_plan_guides').insert(validGuides);
         if (gErr) throw gErr;
       }

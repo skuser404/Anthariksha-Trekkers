@@ -372,7 +372,7 @@ export default function ItineraryEditor() {
             <a
               href={form.publicRoute}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-cream/20 text-xs text-cream/85 hover:border-cream/60"
             >
               <Eye size={13} /> Public Page

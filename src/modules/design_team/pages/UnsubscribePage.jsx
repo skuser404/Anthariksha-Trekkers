@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MailMinus, CheckCircle2, AlertCircle, Loader2, ShieldCheck } from 'lucide-react';
 import { PageHero, Container, ButtonLink } from '../../../design/primitives.jsx';
 import { FormField, FormInput, FormSelect } from '../../../design/forms.jsx';
 import { submitUnsubscribeByEmail } from '../../../lib/privacy.js';
+import { sanitizeUserErrorMessage } from '../../../lib/resilience.js';
 import { useSession } from '../../../lib/auth.js';
 import { usePageTitle } from '../../../app/usePageTitle.js';
 
@@ -11,6 +12,13 @@ export default function UnsubscribePage() {
   usePageTitle('Unsubscribe');
   const { user } = useSession();
   const [email, setEmail] = useState(user?.email || '');
+  const [emailTouched, setEmailTouched] = useState(false);
+
+  useEffect(() => {
+    if (!emailTouched && !email && user?.email) {
+      setEmail(user.email);
+    }
+  }, [user?.email, emailTouched, email]);
   const [reason, setReason] = useState('no_longer_interested');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -33,7 +41,7 @@ export default function UnsubscribePage() {
         setDone(true);
       }
     } catch (err) {
-      setError(err.message || 'Could not record unsubscribe request.');
+      setError(sanitizeUserErrorMessage(err, 'Could not record unsubscribe request.'));
     } finally {
       setBusy(false);
     }
@@ -78,7 +86,10 @@ export default function UnsubscribePage() {
                     autoComplete="email"
                     placeholder="you@example.com"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmailTouched(true);
+                      setEmail(e.target.value);
+                    }}
                   />
                 </FormField>
                 <FormField id="unsub-reason" label="Optional reason">

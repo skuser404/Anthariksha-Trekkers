@@ -41,7 +41,7 @@ export default function CTABanner() {
         <motion.a
           href="https://wa.me/919902704361"
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}

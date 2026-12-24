@@ -72,10 +72,17 @@ export default function TicketCreationForm({
     );
     // An enquiry with no catalogue trip is a custom trip: keep its trip name.
     const customTrip = !matchedTrek && !preselectedEnquiry.trek_id;
-    const estTotal =
-      matchedTrek?.priceInr && preselectedEnquiry.traveller_count
-        ? String(Number(matchedTrek.priceInr) * Number(preselectedEnquiry.traveller_count))
+    // Prefer the authoritative server quote stored on the enquiry (never overwrite a
+    // Without-Transport enquiry quote with the catalogue With-Transport price).
+    const quotedTotalInr =
+      preselectedEnquiry.quote_final_paise != null && Number(preselectedEnquiry.quote_final_paise) > 0
+        ? String((Number(preselectedEnquiry.quote_final_paise) / 100).toFixed(Number(preselectedEnquiry.quote_final_paise) % 100 === 0 ? 0 : 2))
         : '';
+    const estTotal = quotedTotalInr || (
+      preselectedEnquiry.package_variant !== 'without_transport' && matchedTrek?.priceInr && preselectedEnquiry.traveller_count
+        ? String(Number(matchedTrek.priceInr) * Number(preselectedEnquiry.traveller_count))
+        : ''
+    );
 
     setForm((prev) => ({
       ...prev,
@@ -90,8 +97,8 @@ export default function TicketCreationForm({
       traveller_count: Number(preselectedEnquiry.traveller_count || 1),
       pickup_point: preselectedEnquiry.pickup_location || '',
       special_requests: preselectedEnquiry.special_requests || '',
-      total_amount_inr: estTotal || prev.total_amount_inr,
-      admin_notes: `Converted from Enquiry ${preselectedEnquiry.enquiry_ref}`,
+      total_amount_inr: estTotal || (preselectedEnquiry.package_variant === 'without_transport' ? '' : prev.total_amount_inr),
+      admin_notes: `Converted from Enquiry ${preselectedEnquiry.enquiry_ref}${preselectedEnquiry.package_variant ? ` (${preselectedEnquiry.package_variant === 'without_transport' ? 'Without Transport' : 'With Transport'})` : ''}`,
     }));
     setError('');
   }, [preselectedEnquiry, catalogList]);
@@ -201,6 +208,11 @@ export default function TicketCreationForm({
       if (rpcErr) throw new Error(explainTicketError(rpcErr, { custom: trip.custom }));
       if (!data?.ok) throw new Error(data?.error || 'Could not create ticket.');
 
+      const variantLabel = preselectedEnquiry?.package_variant === 'without_transport'
+        ? 'Without Transport'
+        : preselectedEnquiry?.package_variant === 'with_transport'
+          ? 'With Transport'
+          : null;
       // Generate authoritative PDF matching payment state
       const pdfResult = generateBookingPdfDocument({
         documentKind: data.document_kind,
@@ -210,10 +222,12 @@ export default function TicketCreationForm({
         customerEmail: payload.customer_email,
         contactPhone: payload.contact_phone,
         trekName: payload.trek_name,
+        packageVariantLabel: variantLabel,
         departureDate: payload.departure_date,
         returnDate: payload.return_date,
         travellerCount: payload.party_size,
         pickupLocation: payload.pickup_location,
+        transportPref: preselectedEnquiry?.transport_pref || (preselectedEnquiry?.package_variant === 'without_transport' ? 'self_arrival' : undefined),
         totalAmountPaise: totalBasePaise,
         taxRateBps,
         taxAmountPaise,
@@ -302,7 +316,21 @@ export default function TicketCreationForm({
         <div className="rounded-xl border border-ember/40 bg-ember/10 px-4 py-3 flex items-center justify-between gap-3 text-xs">
           <span>
             Converting Enquiry <strong className="font-mono text-ember">{preselectedEnquiry.enquiry_ref}</strong> for{' '}
-            <strong>{preselectedEnquiry.customer_name}</strong> ({preselectedEnquiry.trek_name}).
+            <strong>{preselectedEnquiry.customer_name}</strong> ({preselectedEnquiry.trek_name})
+            {preselectedEnquiry.package_variant && (
+              <>
+                {' · '}
+                <strong className="px-1.5 py-0.5 rounded bg-cream/15 text-cream text-[10.5px]">
+                  {preselectedEnquiry.package_variant === 'without_transport' ? 'Without Transport' : 'With Transport'}
+                </strong>
+              </>
+            )}
+            {preselectedEnquiry.quote_final_paise != null && (
+              <>
+                {' · Quote: '}<strong>{formatPaise(preselectedEnquiry.quote_final_paise)}</strong>
+              </>
+            )}
+            .
           </span>
           <button type="button" onClick={onClearEnquiry} className="underline text-cream/70 hover:text-cream">
             Clear Prefill

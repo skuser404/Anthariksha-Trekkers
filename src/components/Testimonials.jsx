@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { experienceModalLinkState } from '../app/experienceNav.js';
 import { Quote, BadgeCheck, MessageSquareText } from 'lucide-react';
 import { useCms } from '../lib/cms.js';
 import { useCatalog, findExperience } from '../lib/catalog.js';
@@ -35,8 +34,6 @@ function fmtMonth(iso) {
 }
 
 export default function Testimonials() {
-  const location = useLocation();
-  const modalState = experienceModalLinkState(location);
   const { approvedReviews, hasLiveReviews, ready } = useCms();
   const { experiences } = useCatalog();
   const [activeTab, setActiveTab] = useState('All Reviews');
@@ -194,7 +191,6 @@ export default function Testimonials() {
                       </div>
                       <Link
                         to={r.trekId ? `/experiences/${r.trekId}` : '/experiences'}
-                        state={r.trekId ? modalState : undefined}
                         className="eyebrow text-mountain-700 hover:underline mt-1 block truncate"
                       >
                         {r.trek}

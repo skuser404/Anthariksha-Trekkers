@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, Map as MapIcon, Globe2, MapPin, Calendar, Check, Clock } from 'lucide-react';
 import { Container } from '../../../design/primitives.jsx';
@@ -8,7 +8,6 @@ import { useSiteTheme } from '../../../lib/theme.js';
 import { useCatalog } from '../../../lib/catalog.js';
 import DriveImage from '../../../components/DriveImage.jsx';
 import { computeDisplayPricing, formatMoney, formatPaise } from '../../../lib/pricing.js';
-import { experienceModalLinkState } from '../../../app/experienceNav.js';
 import { openBooking } from '../../../components/BookingModal.jsx';
 import ExplorerPhoto, { PhotoCredit } from '../../destination_discovery/components/ExplorerPhoto.jsx';
 import { destinationPhoto } from '../../destination_discovery/data/destinationPhotos.js';
@@ -20,7 +19,7 @@ import { useCatalogueStates } from '../../../lib/catalogueStates.js';
 // untouched in the trek catalogue, search, /experiences/gokarna and booking flows.
 const INDIA_DISCOVERY_ORDER = ['kudremukh', 'kyatanamakki'];
 
-function FeaturedIndianTrekCard({ exp, modalState }) {
+function FeaturedIndianTrekCard({ exp }) {
   const pv = exp.pricing || computeDisplayPricing({
     priceInr: exp.price,
     offerPriceInr: exp.offerPrice,
@@ -48,9 +47,8 @@ function FeaturedIndianTrekCard({ exp, modalState }) {
         <DriveImage
           src={exp.image}
           alt={exp.title}
-          loading="eager"
           width={800}
-          sizes="(max-width: 768px) 92vw, 390px"
+          sizes="(max-width: 768px) 92vw, 520px"
           className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.05]"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-forest-950/65 via-transparent to-transparent" aria-hidden="true" />
@@ -81,7 +79,7 @@ function FeaturedIndianTrekCard({ exp, modalState }) {
         </div>
 
         <h4 className="serif mt-1.5 text-[22px] font-semibold leading-snug text-forest-900">
-          <Link to={routeTo} state={modalState} className="hover:underline outline-none focus-visible:underline">
+          <Link to={routeTo} className="hover:underline outline-none focus-visible:underline">
             {exp.title}
           </Link>
         </h4>
@@ -140,7 +138,6 @@ function FeaturedIndianTrekCard({ exp, modalState }) {
           <div className="flex items-center gap-2">
             <Link
               to={routeTo}
-              state={modalState}
               className="inline-flex items-center gap-1 rounded-full border border-line-field bg-white px-3.5 py-1.5 text-[12.5px] font-bold text-forest-900 hover:bg-mist-50 transition-colors"
             >
               Explore
@@ -237,8 +234,6 @@ function ExploreCard({ id, eyebrow, icon: Icon, title, subtitle, cta, to, photo,
 }
 
 export default function DestinationExplorerCards() {
-  const location = useLocation();
-  const modalState = experienceModalLinkState(location);
   const { currentTheme } = useSiteTheme();
   const festivalDesign = currentTheme?.slug && currentTheme.slug !== 'forest-standard' ? currentTheme?.experience?.festivalDesign || '' : '';
   const countries = internationalCountryNames();
@@ -324,7 +319,7 @@ export default function DestinationExplorerCards() {
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-6">
               {featuredIndianTreks.map((exp) => (
-                <FeaturedIndianTrekCard key={exp.slug} exp={exp} modalState={modalState} />
+                <FeaturedIndianTrekCard key={exp.slug} exp={exp} />
               ))}
             </div>
           </div>

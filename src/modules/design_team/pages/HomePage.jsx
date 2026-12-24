@@ -89,9 +89,8 @@ export default function HomePage() {
         seen.add(k);
         ordered.push({ key: k, visible: !hiddenByTheme.has(k) });
       }
-      const withExp = withExplorerSection(ordered);
       const placed = withExplorerSection(ordered);
-      const result = withSeasonalSpotlightSections(withExp || placed, hiddenByTheme);
+      const result = withSeasonalSpotlightSections(placed, hiddenByTheme);
       for (const k of DEFAULT_HOME_KEYS) {
         if (!result.some((s) => s.key === k)) result.push({ key: k, visible: !hiddenByTheme.has(k) });
       }

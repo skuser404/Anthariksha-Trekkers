@@ -1,0 +1,12 @@
+# 18 — Technical Implementation Roadmap (Post-Programme)
+
+**Date:** 2026-12-22 · **Goal:** Close remaining risks from **`73%` local completion** toward verified Production readiness.
+
+| Horizon | Phase | Key Actions | Owner Approval Required? | Exit Criteria |
+| --- | --- | --- | :---: | --- |
+| **Immediate (0–3 days)** | **P1 — Staging Rollout** | Execute Staging `104`, `105`, `106` (+ confirm `102A`/`102V`); set `APPROVED_SMTP_HOSTS`; deploy 3 Edge Functions & Vercel Preview to Staging; run multi-account smoke tests | **Yes** (Staging SQL & deploy) | All Staging checks & `105V`/`106V` green live |
+| **Immediate (2–5 days)** | **P2 — Fix Live Prod `/review`** | Sign Decisions A–G; confirm backup/PITR timestamp + `00S` snapshot; run `01_PROD` → `01V`; deploy frontend + Edge; optionally run `02_PROD`/`03_PROD` | **Yes** (Production!) | `01V` `33/33` ok; `/review` works live |
+| **Near-Term (1–2 weeks)** | **P3 — CI, Observability & DR** | Push `.github/workflows/ci.yml`; approve `@libpg-query/parser`, ESLint, `deno check`; onboard free uptime probe + PII-scrubbed Sentry; schedule off-site `pg_dump` (Anthariksha tables only) + HKDF + isolated restore drill | **Yes** (deps/accounts/storage) | Blocking CI green; alerts firing; `restorable_verified: true` after real drill |
+| **Near-Term (1–2 weeks)** | **P4 — Major Security Upgrades & E2E** | Isolated branch for `react-router-dom` `7.x`, `vite` `8.x`, `lenis`, `nodemailer` `7.x/10.x`; install `@playwright/test` & run desktop/mobile/cross-browser E2E on Staging; reconcile `U-1` | **Yes** (`package.json` edits) | `npm audit --audit-level=high` clean; Playwright matrix green |
+| **Medium-Term (2–4 weeks)** | **P5 — Media, Perf & DB Consolidation** | Offload `164.39 MB` `public/` media to CDN/Storage; split festival engine out of `index` (`< 350 KiB`); paginate `TicketBookingManagementView`; consolidate `supabase/migrations/` & port approved `53` Staging-only RPCs | **Yes** (CDN/Prod SQL) | Mobile Lighthouse perf ≥ 85; reproducible fresh Staging build |
+| **Medium-Term (Owner/Legal)** | **P6 — Legal, Auth & Optional Providers** | Legal sign-off on `complianceConfig.js`; decide Trek Lead MFA & auth key split; enable Razorpay / Meta WhatsApp / Google Sync **only** when keys, webhooks & approvals are ready; repo hygiene cleanup | **Yes** (legal/vendor/deletions) | Zero unresolved Critical/High risks; owner sign-off recorded |

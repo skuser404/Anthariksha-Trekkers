@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { Badge, CardSkeleton, Container, EmptyState, PageHero, SectionHeader } from '../../../design/primitives.jsx';
 import { usePageTitle } from '../../../app/usePageTitle.js';
+import { stateLandingSeo } from '../../../config/seoMeta.js';
 import {
   fetchStateCatalog,
   getLocalStateCatalogSync,
@@ -17,9 +18,13 @@ import StateEnquiryForm from '../components/StateEnquiryForm.jsx';
 
 export default function StateLandingPage({ stateCode = 'TN' }) {
   const cfg = getStateConfig(stateCode);
-  usePageTitle(`${cfg.name} Tourism — Destinations, Trails & Curated Itineraries`, {
-    description: cfg.heroIntro
-  });
+  // Same title and description as the prerendered page: counts from the published static
+  // catalogue, as the sitemap and scripts/prerender.mjs use (src/config/seoMeta.js).
+  const landingSeo = useMemo(() => {
+    const local = getLocalStateCatalogSync(cfg.code);
+    return stateLandingSeo(cfg.name, local.destinations.length, local.itineraries.length);
+  }, [cfg.code, cfg.name]);
+  usePageTitle(landingSeo.title, { description: landingSeo.description });
   const [searchParams, setSearchParams] = useSearchParams();
   const [catalog, setCatalog] = useState(() => getLocalStateCatalogSync(cfg.code));
   const [loading, setLoading] = useState(false);

@@ -154,7 +154,7 @@ export default function Hero() {
           <a
             href="https://wa.me/919902704361"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="btn-pill text-cream"
           >
             WhatsApp Us <span className="arrow">→</span>

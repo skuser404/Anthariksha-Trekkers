@@ -151,14 +151,25 @@ export async function fetchMyBookings(user) {
     };
   }
 
+  const variantSelect =
+    'id, user_id, booking_ref, booking_code, source_enquiry_id, trek_id, trek_name, full_name, customer_email, phone, trek_date, return_date, party_size, pickup_location, accommodation_pref, transport_pref, package_variant, package_price_breakdown, emergency_contact, notes, status, payment_status, category, currency, unit_price_paise, subtotal_paise, coupon_code, discount_paise, final_amount_paise, total_amount_paise, total_paid_paise, outstanding_paise, tax_rate_bps, tax_amount_paise, tax_label, completed_at, created_at';
   const extendedSelect =
     'id, user_id, booking_ref, booking_code, source_enquiry_id, trek_id, trek_name, full_name, customer_email, phone, trek_date, return_date, party_size, pickup_location, accommodation_pref, transport_pref, emergency_contact, notes, status, payment_status, category, currency, unit_price_paise, subtotal_paise, coupon_code, discount_paise, final_amount_paise, total_amount_paise, total_paid_paise, outstanding_paise, tax_rate_bps, tax_amount_paise, tax_label, completed_at, created_at';
 
   let { data, error } = await supabase
     .from('bookings')
-    .select(extendedSelect)
+    .select(variantSelect)
     .eq('user_id', user.id)
     .order('created_at', { ascending: false });
+
+  // Graceful fallback on pre-111 databases where package_variant columns are not installed yet
+  if (error && isSchemaMissingError(error)) {
+    ({ data, error } = await supabase
+      .from('bookings')
+      .select(extendedSelect)
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false }));
+  }
 
   if (error && isSchemaMissingError(error)) {
     const legacy = await supabase
@@ -263,6 +274,23 @@ export async function fetchMyBookings(user) {
       .then((r) => r, () => ({ data: [] })),
   ]);
 
+  const secondarySources = [
+    ['booking_enquiries', enqRes],
+    ['booking_payments', payRes],
+    ['invoices', invRes],
+    ['booking_documents', docRes],
+    ['cancellations', cancRes],
+    ['refunds', refRes],
+    ['email_campaign_recipients', commRes],
+    ['trek_certificates', certRes],
+  ];
+  const partialErrors = secondarySources
+    .filter(([, res]) => Boolean(res?.error))
+    .map(([source, res]) => ({ source, code: res.error?.code || 'query_error' }));
+  if (partialErrors.length > 0 && typeof console !== 'undefined') {
+    console.warn('[customer] partial booking detail load errors:', partialErrors.map((p) => `${p.source}:${p.code}`).join(', '));
+  }
+
   return {
     bookings: bookingRows,
     enquiries: enqRes.data || [],
@@ -273,6 +301,7 @@ export async function fetchMyBookings(user) {
     refunds: refRes.data || [],
     communications: commRes.data || [],
     certificates: certRes?.data || [],
+    partialErrors,
     migrationPending: false,
     error: null,
   };

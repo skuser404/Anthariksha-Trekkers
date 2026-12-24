@@ -99,7 +99,9 @@ export default function PrivacyDashboardPage() {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 3000);
+    } catch (err) {
+      setReqState({ busy: false, msg: null, err: err?.message || 'Could not export your data right now.' });
     } finally {
       setExportBusy(false);
     }
@@ -123,11 +125,17 @@ export default function PrivacyDashboardPage() {
   }
 
   async function onConfirmCurrentLegal() {
-    await recordLegalAcceptances(user, [
-      { document_type: 'terms', document_version: POLICY_VERSIONS.terms, source: 'privacy_dashboard' },
-      { document_type: 'privacy', document_version: POLICY_VERSIONS.privacy, source: 'privacy_dashboard' }
-    ]);
-    refreshAll();
+    setReqState({ busy: true, msg: null, err: null });
+    try {
+      await recordLegalAcceptances(user, [
+        { document_type: 'terms', document_version: POLICY_VERSIONS.terms, source: 'privacy_dashboard' },
+        { document_type: 'privacy', document_version: POLICY_VERSIONS.privacy, source: 'privacy_dashboard' }
+      ]);
+      setReqState({ busy: false, msg: 'Current policy acceptance recorded.', err: null });
+      refreshAll();
+    } catch (err) {
+      setReqState({ busy: false, msg: null, err: err?.message || 'Could not record acceptance right now.' });
+    }
   }
 
   async function onSubmitGeneralRequest(e) {
