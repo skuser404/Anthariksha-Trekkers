@@ -30,9 +30,12 @@ jobs:
       - name: Generate production SQL package (offline, gitignored)
         run: node scripts/build_production_sql.mjs
 
-      - name: Staging Vite build check (offline sitemap)
+      - name: Staging Vite build check (offline sitemap, synthetic CI placeholder)
         env:
           VITE_APP_ENV: staging
+          VITE_EXPECTED_SUPABASE_REF: uygidabjpzbcmmgwnrku
+          VITE_SUPABASE_URL: https://uygidabjpzbcmmgwnrku.supabase.co
+          VITE_SUPABASE_ANON_KEY: ci-offline-build-placeholder-not-a-real-key
           SITEMAP_OFFLINE: '1'
         run: npm run build:staging
 

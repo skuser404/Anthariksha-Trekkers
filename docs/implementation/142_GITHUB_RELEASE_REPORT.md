@@ -16,5 +16,6 @@
 - `ci.yml` verified: `actions/checkout@v7` (`v7.0.1`) and `actions/setup-node@v7` (`v7.2.0`) exist on GitHub; workflow runs `node scripts/build_production_sql.mjs` before `build:staging` and `quality:gate` (fixing the stale generated SQL error seen in prior run `51514745647`).
 
 ## 2. Commit & Push Status
-- **Commit / Push Execution:** Recorded live in the Phase 6 completion summary immediately after `git commit` and `git push origin release/anthariksha-dec-2026` complete (this file is included inside that commit to avoid fabricated self-referential hashes).
+- **Release Commit Pushed:** `38193f8413e0011790aeb4f5342e33f1f6705303` (`9c5dda3..38193f8  release/anthariksha-dec-2026 -> release/anthariksha-dec-2026`, fast-forward, zero force push).
+- **CI Run `51673948946` (on `38193f8`):** `build_production_sql.mjs` passed; `build:staging` failed solely because the GitHub Actions runner had no `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` env vars (`validateViteEnvironment` fail-closed). Follow-up CI commit supplies a synthetic non-secret offline build placeholder (never deployed) so `build:staging` + `quality:gate` (`63/63`) execute on GitHub runners without weakening `scripts/envGuard.mjs`.
 - **Separate Worktrees Preserved Untouched:** `D:\AT\anthariksha-seo-phase2`, `D:\AT\anthariksha-seo-sprint-a`.

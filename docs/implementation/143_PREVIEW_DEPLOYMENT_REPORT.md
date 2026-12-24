@@ -13,8 +13,12 @@ No hosted Vercel settings were modified. Read-only inspection confirmed blocker 
 | `VITE_SUPABASE_ANON_KEY` (created 213d ago) | `Production, Preview` | Leaks Production anon key to non-`review/seo-phase-2` Preview builds |
 | `VITE_APP_ENV`, `VITE_EXPECTED_SUPABASE_REF`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (created 4d ago) | `Preview (review/seo-phase-2)` | Scoped to a single old branch — does NOT apply to `release/anthariksha-dec-2026` |
 
-## 2. Deployment History Observed (Prior to Phase 6 Push)
-Recent `release/anthariksha-dec-2026` / non-`seo-phase-2` Preview deployments errored in ~10s (`84czjy12o`, `p7yr2efjp`, `eu2mh48yp`, `4jx79a01r`, `71d1jt2p9`) because `scripts/envGuard.mjs` **intentionally fails closed** when `VERCEL_ENV=preview` (`vite build --mode staging`) receives the Production Supabase project reference.
+## 2. Deployment History Observed (Including Push `38193f8`)
+- **Latest Preview Deployment (`38193f8`):** `https://anthariksha-trekkers-7sacvyt5c-g-sunil-kumars-projects.vercel.app` → **`● Error` (`11s`)**.
+- **Exact Live Build Log (`vercel inspect ... --logs`):**
+  - `[build] VERCEL_ENV=preview → vite build --mode staging`
+  - `[build] failed: Staging isolation error: staging mode cannot target production Supabase project (nyeuhreixmpajemmhhwb).`
+- Prior `release/anthariksha-dec-2026` / non-`seo-phase-2` Preview deployments errored identically (`84czjy12o`, `p7yr2efjp`, `eu2mh48yp`, `4jx79a01r`, `71d1jt2p9`) because `scripts/envGuard.mjs` **intentionally fails closed** when `VERCEL_ENV=preview` receives the Production Supabase project reference.
 
 ## 3. Required Owner Action to Unblock Preview (`C-2`)
 1. Open Vercel Dashboard → `anthariksha-trekkers` → **Settings → Environment Variables**.
