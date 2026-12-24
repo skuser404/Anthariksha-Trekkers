@@ -220,14 +220,22 @@ export default function TrekLeadPortal() {
       const requestedPlan = sp.get('plan');
       if (requestedPlan) setSelectedPlanId(requestedPlan);
       if (rawToken) {
-        const { data: tokData } = await supabase.rpc('resolve_lead_plan_token', { p_token: rawToken }).catch(() => ({ data: null }));
+        // Scrub token from the URL immediately before RPC call so React StrictMode
+        // or concurrent navigations cannot replay the single-use link token.
+        sp.delete('token');
+        const nextUrl = `${window.location.pathname}${sp.toString() ? `?${sp.toString()}` : ''}${window.location.hash || ''}`;
+        window.history.replaceState(null, '', nextUrl);
+        let tokData = null;
+        try {
+          const { data } = await supabase.rpc('resolve_lead_plan_token', { p_token: rawToken });
+          tokData = data || null;
+        } catch {
+          tokData = null;
+        }
         if (tokData) {
           setTokenVerifyInfo(tokData);
           if (tokData.valid && tokData.plan_id) setSelectedPlanId(tokData.plan_id);
         }
-        sp.delete('token');
-        const nextUrl = `${window.location.pathname}${sp.toString() ? `?${sp.toString()}` : ''}${window.location.hash || ''}`;
-        window.history.replaceState(null, '', nextUrl);
       }
     }
 

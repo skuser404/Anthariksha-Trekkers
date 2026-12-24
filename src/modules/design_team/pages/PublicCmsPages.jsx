@@ -45,6 +45,7 @@ export function FaqPage() {
       />
       <section className="bg-mist-50 py-10 sm:py-14 min-h-[45vh]">
         <Container className="max-w-4xl space-y-6">
+          <h2 className="sr-only">Questions and answers</h2>
           <div role="group" aria-label="FAQ categories" className="flex flex-wrap gap-2">
             {categories.map((c) => {
               const on = cat === c;
@@ -171,6 +172,7 @@ export function PricingPage() {
       />
       <section className="bg-mist-50 py-10 sm:py-14">
         <Container className="space-y-8">
+          <h2 className="sr-only">Trek pricing table</h2>
           <div className="surface-card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-[14px]">
@@ -230,7 +232,22 @@ export function PricingPage() {
                         {pricing.bookingAllowed ? (
                           <button
                             type="button"
-                            onClick={() => openBooking({ id: exp.id || exp.slug, name: exp.title, price: exp.price, offerPrice: exp.offerPrice, availabilityStatus: pricing.availabilityStatus, bookingAllowed: true })}
+                            onClick={() => openBooking({
+                              id: exp.id || exp.slug,
+                              slug: exp.slug,
+                              name: exp.title,
+                              region: exp.location,
+                              priceInr: pricing.hasPrice && pricing.sellingPaise != null ? Math.round(pricing.sellingPaise / 100) : exp.price,
+                              displayedUnitPricePaise: pricing.hasPrice && pricing.sellingPaise != null ? Math.round(pricing.sellingPaise) : null,
+                              originalPriceInr: exp.price,
+                              pricing,
+                              pricingTier: exp.pricingTier || null,
+                              supportsTransportVariants: true,
+                              durationDays: exp.durationDays,
+                              departures: exp.nextDeparture ? [{ date: exp.nextDeparture.start }] : [],
+                              availabilityStatus: pricing.availabilityStatus,
+                              bookingAllowed: true
+                            })}
                             className="btn btn-primary btn-sm"
                           >
                             Book <ArrowRight size={13} aria-hidden />

@@ -4,6 +4,8 @@
 -- Preserves all existing coupons, redemptions, bookings, and prior migrations.
 -- ============================================================================
 
+begin;
+
 do $$
 declare
   v_prod_markers int := 0;
@@ -31,3 +33,7 @@ drop index if exists public.idx_coupon_redemptions_coupon_user_active;
 alter table public.coupon_redemptions
   drop constraint if exists coupon_redemptions_final_math_chk,
   drop constraint if exists coupon_redemptions_discount_le_subtotal_chk;
+
+notify pgrst, 'reload schema';
+
+commit;

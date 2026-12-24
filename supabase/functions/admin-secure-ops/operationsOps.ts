@@ -253,10 +253,6 @@ export async function handleAdminOpsAction({
       return json({ ok: false, error: 'Reply-to email address is invalid.' }, 400);
     }
 
-    if (isDefault) {
-      await adminClient.from('email_sender_identities').update({ is_default: false }).neq('sender_email', '');
-    }
-
     const { data: saved, error: saveErr } = await adminClient
       .from('email_sender_identities')
       .upsert(
@@ -277,6 +273,10 @@ export async function handleAdminOpsAction({
       )
       .select('*')
       .single();
+
+    if (!saveErr && saved?.id && isDefault) {
+      await adminClient.from('email_sender_identities').update({ is_default: false }).neq('id', saved.id);
+    }
 
     if (saveErr) {
       return json({ ok: false, error: 'Failed to save sender identity.' }, 500);
@@ -301,6 +301,23 @@ export async function handleAdminOpsAction({
       return json({ ok: false, error: 'Valid test email and clean subject are required.' }, 400);
     }
 
+    // SEC-O2: Honor marketing_suppression_list even on admin test dispatches so
+    // unsubscribed recipients never receive campaign previews.
+    const { data: suppressedRow, error: suppressErr } = await adminClient
+      .from('marketing_suppression_list')
+      .select('email')
+      .eq('email', testEmail)
+      .maybeSingle();
+    if (!suppressErr && suppressedRow?.email) {
+      await safeAwait(adminClient.from('audit_log').insert({
+        actor: actorId,
+        action: 'ops.send_test_campaign_email_suppressed',
+        entity: 'marketing_suppression_list',
+        meta: { template_key: sanitizeHeaderText(body.template_key || 'group_ops_test', 80), recipient_masked: maskEmail(testEmail) },
+      }));
+      return json({ ok: false, error: 'Recipient is on the email suppression/unsubscribe list.' }, 409);
+    }
+
     const transport = await resolveTransport({ adminClient, deps, validateTrustedSmtpConfig });
     if (!transport.ready) {
       await adminClient.from('email_delivery_logs').insert({
@@ -310,6 +327,12 @@ export async function handleAdminOpsAction({
         status: 'pending_provider_config',
         error_message: 'SMTP/Resend secret inactive on this environment.',
       });
+      await safeAwait(adminClient.from('audit_log').insert({
+        actor: actorId,
+        action: 'ops.send_test_campaign_email',
+        entity: 'email_delivery_logs',
+        meta: { template_key: sanitizeHeaderText(body.template_key || 'group_ops_test', 80), recipient_masked: maskEmail(testEmail), delivery_status: 'pending_provider_config' },
+      }));
       return json({
         ok: true,
         deliveryStatus: 'pending_provider_config',
@@ -354,6 +377,12 @@ export async function handleAdminOpsAction({
         provider_message_id: res?.providerMessageId || null,
         status: 'sent',
       });
+      await safeAwait(adminClient.from('audit_log').insert({
+        actor: actorId,
+        action: 'ops.send_test_campaign_email',
+        entity: 'email_delivery_logs',
+        meta: { template_key: sanitizeHeaderText(body.template_key || 'group_ops_test', 80), recipient_masked: maskEmail(testEmail), delivery_status: 'sent' },
+      }));
       return json({ ok: true, deliveryStatus: 'sent', providerMessageId: res?.providerMessageId || null });
     } catch {
       return json({ ok: false, error: 'Provider rejected test email.' }, 502);
@@ -897,11 +926,13 @@ export async function handleAdminOpsAction({
 
   if (action === 'ops_expire_lead_assignments' || action === 'ops_process_lead_outbox') {
     let revokeResult = null;
+    let revokeError: string | null = null;
     if (action === 'ops_expire_lead_assignments' && typeof adminClient.rpc === 'function') {
       const res: any = await safeAwait(adminClient.rpc('revoke_expired_trek_lead_assignments', { p_now: new Date().toISOString() }));
       revokeResult = res?.data ?? null;
+      if (res?.error) revokeError = String(res.error.message || 'Revoke RPC failed.');
     }
-    const { data: queuedRows } = await adminClient
+    const { data: queuedRows, error: queueErr } = await adminClient
       .from('email_events')
       .select('id, event_type, template_key, user_id, subject')
       .eq('status', 'queued')
@@ -914,22 +945,33 @@ export async function handleAdminOpsAction({
         'lead_access_revoked',
       ])
       .limit(25);
+    if (queueErr) return json({ ok: false, error: 'Failed to load queued trek lead emails.' }, 500);
 
     const transport = await resolveTransport({ adminClient, deps, validateTrustedSmtpConfig });
     const portalBase = String(deps.getEnv('PUBLIC_SITE_URL') || CANONICAL_SITE_URL).replace(/\/+$/, '');
     let processed = 0;
     let sent = 0;
     let pendingConfig = 0;
+    let failed = 0;
 
     for (const q of queuedRows || []) {
+      const { data: claimed } = await adminClient
+        .from('email_events')
+        .update({ status: 'processing' })
+        .eq('id', q.id)
+        .eq('status', 'queued')
+        .select('id')
+        .maybeSingle();
+      if (!claimed) continue;
       processed += 1;
       const { data: lp } = await adminClient.from('trek_lead_profiles').select('*').eq('user_id', q.user_id).maybeSingle();
       if (!lp || !EMAIL_RE.test(String(lp.lead_email || ''))) {
-        await adminClient.from('email_events').update({ status: 'skipped_invalid', last_error: 'Lead email unavailable.' }).eq('id', q.id);
+        await safeAwait(adminClient.from('email_events').update({ status: 'skipped_invalid', last_error: 'Lead email unavailable.' }).eq('id', q.id));
+        failed += 1;
         continue;
       }
       if (!transport.ready) {
-        await adminClient.from('email_events').update({ status: 'pending_provider_config' }).eq('id', q.id);
+        await safeAwait(adminClient.from('email_events').update({ status: 'pending_provider_config' }).eq('id', q.id));
         pendingConfig += 1;
         continue;
       }
@@ -945,14 +987,16 @@ export async function handleAdminOpsAction({
           cfg.providerType === 'resend'
             ? await deps.sendViaResend({ apiKey: transport.smtpSecret, from, to: lp.lead_email, subject: rendered.subject, text: rendered.text, html: rendered.html })
             : await deps.sendViaSmtp({ host: cfg.smtpHost, port: cfg.smtpPort, encryption: cfg.encryption, username: cfg.smtpUsername, password: transport.smtpSecret, from, to: lp.lead_email, subject: rendered.subject, text: rendered.text, html: rendered.html });
-        await adminClient.from('email_events').update({ status: 'sent', provider_message_id: res?.providerMessageId || null, sent_at: new Date().toISOString() }).eq('id', q.id);
-        sent += 1;
+        const { error: sentUpdErr } = await adminClient.from('email_events').update({ status: 'sent', provider_message_id: res?.providerMessageId || null, sent_at: new Date().toISOString() }).eq('id', q.id);
+        if (sentUpdErr) failed += 1;
+        else sent += 1;
       } catch {
-        await adminClient.from('email_events').update({ status: 'failed', last_error: 'Outbox transport failure.' }).eq('id', q.id);
+        failed += 1;
+        await safeAwait(adminClient.from('email_events').update({ status: 'failed', last_error: 'Outbox transport failure.' }).eq('id', q.id));
       }
     }
 
-    return json({ ok: true, action, revokeResult, processed, sent, pendingConfig });
+    return json({ ok: !revokeError, action, revokeResult, revokeError, processed, sent, pendingConfig, failed });
   }
 
   if (action === 'ops_notify_lead_lifecycle') {
@@ -1047,7 +1091,7 @@ export async function handleAdminOpsAction({
       recipient_masked: maskEmail(leadProfile.lead_email),
       user_id: leadProfile.user_id,
       template_key: eventType,
-      subject: rendered.subject,
+      subject: sanitizeHeaderText(rendered.subject, 180),
       status: deliveryStatus,
       provider_message_id: msgId,
     }));
@@ -1143,7 +1187,15 @@ export async function handleAdminOpsAction({
 
     for (const item of list) {
       const toEmail = String(item.recipient_email || '').trim().toLowerCase();
-      if (!EMAIL_RE.test(toEmail) || HEADER_INJECTION_RE.test(toEmail)) continue;
+      if (!EMAIL_RE.test(toEmail) || HEADER_INJECTION_RE.test(toEmail)) {
+        failedCount += 1;
+        await safeAwait(adminClient
+          .from('certificate_batch_items')
+          .update({ email_status: 'skipped_invalid', updated_at: new Date().toISOString() })
+          .eq('id', item.id)
+          .eq('email_status', 'queued'));
+        continue;
+      }
 
       // Atomically claim queued item to prevent duplicate emails on concurrent dispatch calls
       const { data: claimed } = await adminClient
@@ -1211,7 +1263,7 @@ export async function handleAdminOpsAction({
         event_type: 'certificate_issued_notification',
         recipient_masked: maskEmail(toEmail),
         template_key: 'post_trek_thankyou',
-        subject: `Completion Certificate: ${item.trek_name}`,
+        subject: sanitizeHeaderText(`Completion Certificate: ${item.trek_name}`, 180),
         status: deliveryStatus,
         provider_message_id: msgId,
       }));
@@ -1286,14 +1338,6 @@ export async function handleAdminOpsAction({
       .maybeSingle();
     if (tokErr || !insertedTok?.id) return json({ ok: false, error: 'Failed to store plan verification token.' }, 500);
 
-    await adminClient
-      .from('trek_lead_plan_tokens')
-      .update({ revoked_at: new Date().toISOString() })
-      .eq('plan_id', planId)
-      .eq('lead_id', leadId)
-      .is('revoked_at', null)
-      .neq('id', insertedTok.id);
-
     const portalBase = String(deps.getEnv('PUBLIC_SITE_URL') || CANONICAL_SITE_URL).replace(/\/+$/, '');
     const portalUrl = `${portalBase}/trek-lead?plan=${encodeURIComponent(planId)}&token=${encodeURIComponent(rawToken)}`;
 
@@ -1334,7 +1378,15 @@ export async function handleAdminOpsAction({
       }
     }
 
-    if (deliveryStatus !== 'failed') {
+    if (deliveryStatus === 'sent') {
+      // Revoke prior active tokens only AFTER the new token email is confirmed sent so a failed send never locks out the lead.
+      await safeAwait(adminClient
+        .from('trek_lead_plan_tokens')
+        .update({ revoked_at: new Date().toISOString() })
+        .eq('plan_id', planId)
+        .eq('lead_id', leadId)
+        .is('revoked_at', null)
+        .neq('id', insertedTok.id));
       await safeAwait(adminClient
         .from('trek_lead_plans')
         .update({ assignment_sent_at: new Date().toISOString(), assigned_lead_id: leadId })
@@ -1347,7 +1399,7 @@ export async function handleAdminOpsAction({
       recipient_masked: maskEmail(leadProfile.lead_email),
       user_id: leadProfile.user_id,
       template_key: 'lead_departure_assigned',
-      subject: rendered.subject,
+      subject: sanitizeHeaderText(rendered.subject, 180),
       status: deliveryStatus,
       provider_message_id: msgId,
     }));

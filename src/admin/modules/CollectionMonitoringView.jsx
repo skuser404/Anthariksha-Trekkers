@@ -10,7 +10,7 @@ import { fetchBusinessBillingConfig, uploadPrivateBookingPdf } from '../../lib/b
 
 export default function CollectionMonitoringView() {
   const { user, canAccess, canMutate: canMutateFn } = useAdminControl();
-  const canMutate = canMutateFn();
+  const canMutate = canMutateFn('bookings', 'update') || canMutateFn('bookings', 'approve');
   const [reports, setReports] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [leads, setLeads] = useState([]);
@@ -169,7 +169,7 @@ export default function CollectionMonitoringView() {
           const storagePath = `${bk.user_id || 'manual-customers'}/${bk.id}/${pr.invoice_number}.pdf`;
           const up = await uploadPrivateBookingPdf({ storagePath, pdfBytes: pdf.bytes });
           if (up.ok) {
-            await supabase.from('booking_documents').insert({
+            const { error: docErr } = await supabase.from('booking_documents').insert({
               booking_id: bk.id,
               invoice_id: pr.invoice_id,
               user_id: bk.user_id || null,
@@ -180,6 +180,7 @@ export default function CollectionMonitoringView() {
               file_size_bytes: pdf.bytes.byteLength,
               generated_by: user?.id || null,
             });
+            if (docErr) toast(`Receipt saved, but document metadata insert failed: ${docErr.message}`, 'error');
           }
           await supabase.functions.invoke('admin-secure-ops', {
             body: {
@@ -191,7 +192,9 @@ export default function CollectionMonitoringView() {
               idempotency_key: `verified_col:${reportRow.id}`,
               attachment: pdf.base64 ? { filename: pdf.fileName, contentBase64: pdf.base64 } : undefined,
             },
-          }).catch(() => {});
+          }).catch((mailErr) => {
+            toast(`Collection verified, but receipt email failed: ${mailErr?.message || 'dispatch error'}`, 'warning');
+          });
         }
       }
 

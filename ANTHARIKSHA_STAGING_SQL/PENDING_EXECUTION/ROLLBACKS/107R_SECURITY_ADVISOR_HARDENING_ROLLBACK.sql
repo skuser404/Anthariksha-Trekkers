@@ -2,6 +2,8 @@
 -- 107R_SECURITY_ADVISOR_HARDENING_ROLLBACK.sql  (STAGING ONLY)
 -- ============================================================================
 
+begin;
+
 do $$
 declare
   v_prod_markers int := 0;
@@ -33,3 +35,7 @@ drop index if exists public.idx_booking_payments_verified_by_fk;
 drop index if exists public.idx_cert_batch_items_booking_id_fk;
 drop index if exists public.idx_email_events_user_id_fk;
 drop index if exists public.idx_email_campaign_recipients_booking_id_fk;
+
+notify pgrst, 'reload schema';
+
+commit;

@@ -60,7 +60,8 @@ function StatusBadge({ status }) {
 
 export default function PrivacyComplianceView() {
   const [tab, setTab] = useState('requests');
-  const { canMutate, roleKey } = useAdminControl();
+  const { canMutate: canMutateFn, roleKey } = useAdminControl();
+  const canMutate = () => canMutateFn('security', 'manage') || canMutateFn('bookings', 'update');
 
   const reqs = useTable('privacy_requests', { order: 'requested_at', ascending: false, limit: 100 });
   const mkt = useTable('user_marketing_preferences', { order: 'updated_at', ascending: false, limit: 100 });

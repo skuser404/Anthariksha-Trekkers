@@ -161,6 +161,26 @@ export function experienceSlugOf(pathname) {
 }
 
 /**
+ * The catalogue item an address shows, or null. Whether the item really exists is only known
+ * from the catalogue, so the app confirms it at runtime (src/lib/seo.js):
+ *   /experiences/<slug>                → { type: 'trek', slug }
+ *   /<state>/destinations/<slug>       → { type: 'state-destination', slug, stateCode }
+ *   /<state>/itineraries/<slug>        → { type: 'state-itinerary', slug, stateCode }
+ */
+export function catalogueItemOf(pathname) {
+  const path = normalizePath(pathname);
+  const trekSlug = experienceSlugOf(path);
+  if (trekSlug) return { type: 'trek', slug: trekSlug };
+  const guide = STATE_GUIDES.find((g) => matchesPrefix(path, g.prefix));
+  if (!guide) return null;
+  const rest = path.slice(guide.prefix.length).split('/').filter(Boolean);
+  if (rest.length !== 2 || !SLUG_PATTERN.test(rest[1])) return null;
+  if (rest[0] === 'destinations') return { type: 'state-destination', slug: rest[1], stateCode: guide.code };
+  if (rest[0] === 'itineraries') return { type: 'state-itinerary', slug: rest[1], stateCode: guide.code };
+  return null;
+}
+
+/**
  * Search-engine treatment of a route.
  *   kind: 'public'   → indexable; `canonical` is the absolute production URL.
  *                      Explorer places without a guide are public but noindex, follow.

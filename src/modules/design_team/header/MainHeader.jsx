@@ -70,6 +70,7 @@ export default function MainHeader() {
   const festive = Boolean(design);
   const palette = exp.palette || design?.palette || null;
   const navRef = useRef(null);
+  const headerRef = useRef(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -98,9 +99,28 @@ export default function MainHeader() {
     festive ? 'text-white hover:bg-white/10' : 'text-forest-900 hover:bg-surface-green'
   }`;
 
+  // Publish actual rendered header height so sticky sub-navs sit at 0px overlap across themes & zoom levels.
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el || typeof window === 'undefined') return undefined;
+    const sync = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      if (h > 0) document.documentElement.style.setProperty('--anth-header-h', `${h}px`);
+    };
+    sync();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
+    if (ro) ro.observe(el);
+    window.addEventListener('resize', sync);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', sync);
+    };
+  }, [festive]);
+
   return (
     <>
       <header
+        ref={headerRef}
         style={{
           top: 'var(--ann-h, 0px)',
           ...(festive ? { backgroundColor: 'var(--anth-fest-header, #0B1A33)' } : {})

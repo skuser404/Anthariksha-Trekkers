@@ -202,11 +202,17 @@ begin
       using errcode = '22023';
   end if;
 
-  v_subtotal := v_unit_paise * p_party_size;
+  if (v_unit_paise::bigint * p_party_size::bigint) > 2147483647 then
+    raise exception 'Calculated subtotal exceeds supported integer paise range.' using errcode = '22023';
+  end if;
+  v_subtotal := (v_unit_paise::bigint * p_party_size::bigint)::integer;
   v_additional := greatest(0, coalesce(v_tier.additional_charges_paise, 0));
   v_tax_bps := greatest(0, coalesce(v_tier.tax_rate_bps, 0));
-  v_tax := case when v_tax_bps > 0 then round(((v_subtotal + v_additional)::numeric * v_tax_bps) / 10000)::integer else 0 end;
-  v_final := v_subtotal + v_additional + v_tax;
+  v_tax := case when v_tax_bps > 0 then round(((v_subtotal::bigint + v_additional::bigint)::numeric * v_tax_bps) / 10000)::integer else 0 end;
+  if (v_subtotal::bigint + v_additional::bigint + v_tax::bigint) > 2147483647 then
+    raise exception 'Calculated total exceeds supported integer paise range.' using errcode = '22023';
+  end if;
+  v_final := (v_subtotal::bigint + v_additional::bigint + v_tax::bigint)::integer;
 
   return pg_catalog.jsonb_build_object(
     'ok', true,
@@ -314,20 +320,29 @@ begin
       join public.seasonal_campaigns c on c.id = ct.campaign_id
      where ct.trek_id = v_trek.id
        and ct.promo_price_inr is not null
-       and ct.promo_price_inr * 100 < v_unit_paise
+       and (ct.promo_price_inr::bigint * 100) < v_unit_paise::bigint
        and public._campaign_active(c.id)
      order by ct.promo_price_inr asc
      limit 1;
     if found then
-      v_unit_paise := v_campaign.promo_price_inr * 100;
+      if (v_campaign.promo_price_inr::bigint * 100) > 2147483647 then
+        raise exception 'Promotional price exceeds supported integer paise range.' using errcode = '22023';
+      end if;
+      v_unit_paise := (v_campaign.promo_price_inr::bigint * 100)::integer;
       v_campaign_id := v_campaign.id;
       v_campaign_title := v_campaign.title;
     end if;
   end if;
 
-  v_subtotal := v_unit_paise * p_party_size;
-  v_tax := case when v_tax_bps > 0 then round(((v_subtotal + v_additional)::numeric * v_tax_bps) / 10000)::integer else 0 end;
-  v_final := v_subtotal + v_additional + v_tax;
+  if (v_unit_paise::bigint * p_party_size::bigint) > 2147483647 then
+    raise exception 'Calculated subtotal exceeds supported integer paise range.' using errcode = '22023';
+  end if;
+  v_subtotal := (v_unit_paise::bigint * p_party_size::bigint)::integer;
+  v_tax := case when v_tax_bps > 0 then round(((v_subtotal::bigint + v_additional::bigint)::numeric * v_tax_bps) / 10000)::integer else 0 end;
+  if (v_subtotal::bigint + v_additional::bigint + v_tax::bigint) > 2147483647 then
+    raise exception 'Calculated total exceeds supported integer paise range.' using errcode = '22023';
+  end if;
+  v_final := (v_subtotal::bigint + v_additional::bigint + v_tax::bigint)::integer;
 
   v_breakdown := pg_catalog.jsonb_build_object(
     'source', 'server_variant_resolver',
@@ -542,7 +557,7 @@ declare
   v_has_campaign_pkgs boolean := false;
 begin
   if pg_catalog.to_regclass('public.campaign_trek_packages') is not null then
-    select exists (select 1 from public.campaign_trek_packages k where k.trek_id = p_trek_id)
+    select exists (select 1 from public.campaign_trek_packages k where k.trek_id = p_trek_id and k.is_enabled = true)
       into v_has_campaign_pkgs;
   end if;
 
@@ -584,8 +599,10 @@ declare
   v_channel text := lower(btrim(coalesce(p ->> 'contact_channel', '')));
   v_variant text := nullif(lower(btrim(coalesce(p ->> 'package_variant', ''))), '');
   v_coupon_code text := nullif(upper(btrim(coalesce(p ->> 'coupon_code', ''))), '');
-  v_client_req uuid := nullif(btrim(coalesce(p ->> 'client_request_id', '')), '')::uuid;
-  v_party integer := coalesce(nullif(p ->> 'traveller_count', '')::integer, 1);
+  v_client_req_raw text := nullif(btrim(coalesce(p ->> 'client_request_id', '')), '');
+  v_client_req uuid;
+  v_party_raw text := nullif(btrim(coalesce(p ->> 'traveller_count', '')), '');
+  v_party integer := 1;
   v_dep date;
   v_existing record;
   v_quote jsonb;
@@ -600,6 +617,18 @@ begin
   end if;
   if jsonb_typeof(p) <> 'object' then
     raise exception 'Invalid booking request.' using errcode = '22023';
+  end if;
+  if v_client_req_raw is not null then
+    if v_client_req_raw !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+      raise exception 'Invalid client_request_id format.' using errcode = '22023';
+    end if;
+    v_client_req := v_client_req_raw::uuid;
+  end if;
+  if v_party_raw is not null then
+    if v_party_raw !~ '^\d{1,3}$' or v_party_raw::integer < 1 or v_party_raw::integer > 50 then
+      raise exception 'Invalid traveller_count; enter between 1 and 50 travellers.' using errcode = '22023';
+    end if;
+    v_party := v_party_raw::integer;
   end if;
   if v_trek is null then
     raise exception 'A booking request needs a listed trip. Use the enquiry form for a custom trip.' using errcode = '22023';
@@ -721,6 +750,8 @@ begin
     v_client_req);
   if coalesce((v_res ->> 'idempotent')::boolean, false) then
     return v_res || pg_catalog.jsonb_build_object(
+      'package_variant', coalesce(v_res ->> 'package_variant', v_variant),
+      'package_price_breakdown', coalesce(v_res -> 'package_price_breakdown', v_breakdown),
       'stage', 'booking_request',
       'stage_label', public._stage_label('booking_request'),
       'idempotent', true
@@ -997,11 +1028,11 @@ begin
            updated_at = now()
      where trek_id = v_trek_id and tier_key = 'default'
     returning original_price_paise, selling_price_paise, with_transport_price_paise, without_transport_price_paise,
-              with_transport_available, without_transport_available, updated_at
+              with_transport_available, without_transport_available, transport_details, self_arrival_reporting_point, updated_at
       into v_saved;
   else
     select original_price_paise, selling_price_paise, with_transport_price_paise, without_transport_price_paise,
-           with_transport_available, without_transport_available, updated_at
+           with_transport_available, without_transport_available, transport_details, self_arrival_reporting_point, updated_at
       into v_saved
       from public.trek_pricing
      where trek_id = v_trek_id and tier_key = 'default';
@@ -1021,8 +1052,8 @@ begin
       'without_transport_price_paise', v_saved.without_transport_price_paise,
       'with_transport_available', v_saved.with_transport_available,
       'without_transport_available', v_saved.without_transport_available,
-      'transport_details', v_transport_details,
-      'self_arrival_reporting_point', v_reporting_point
+      'transport_details', v_saved.transport_details,
+      'self_arrival_reporting_point', v_saved.self_arrival_reporting_point
     )
   );
 

@@ -33,7 +33,7 @@ function newBatchCode(trekId) {
 
 export default function CertificateManagementView() {
   const { user, canAccess, canMutate: canMutateFn, requestStepUp } = useAdminControl();
-  const canMutate = canMutateFn();
+  const canMutate = canMutateFn('bookings', 'approve') || canMutateFn('reviews', 'moderate');
   const [tab, setTab] = useState('management');
   const [treks, setTreks] = useState([]);
   const [bookings, setBookings] = useState([]);
@@ -191,10 +191,11 @@ export default function CertificateManagementView() {
 
   async function toggleItemApproval(item) {
     if (!canMutate || activeBatch?.status === 'dispatched') return;
-    await supabase
+    const { error } = await supabase
       .from('certificate_batch_items')
       .update({ approval_selected: !item.approval_selected, updated_at: new Date().toISOString() })
       .eq('id', item.id);
+    if (error) return toast(error.message || 'Could not update participant selection.', 'error');
     await loadAll();
   }
 
@@ -231,7 +232,7 @@ export default function CertificateManagementView() {
       });
       if (error) throw error;
       if (data?.certificate_ref) {
-        await supabase
+        const { error: linkErr } = await supabase
           .from('certificate_batch_items')
           .update({
             certificate_id: data.certificate_id || null,
@@ -239,6 +240,11 @@ export default function CertificateManagementView() {
             updated_at: new Date().toISOString()
           })
           .eq('id', item.id);
+        if (linkErr) {
+          toast(`Issued ${data.certificate_ref}, but failed to link it to the batch item: ${linkErr.message}`, 'error');
+          await loadAll();
+          return;
+        }
       }
       toast(data?.already_issued ? `Reused existing ${data.certificate_ref}` : `Issued ${data?.certificate_ref}`);
       await loadAll();

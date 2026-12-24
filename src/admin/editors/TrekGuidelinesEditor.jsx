@@ -35,7 +35,8 @@ const isMissingTable = (err) => /trek_guideline_sets|PGRST205|42P01|does not exi
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
 export default function TrekGuidelinesEditor() {
-  const { canMutate } = useAdminControl();
+  const { canMutate: canMutateFn } = useAdminControl();
+  const canMutate = () => canMutateFn('treks', 'edit') || canMutateFn('cms', 'edit');
   const [treks, setTreks] = useState([]);
   const [selected, setSelected] = useState(GENERAL);
   const [general, setGeneral] = useState(null);

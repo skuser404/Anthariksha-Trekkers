@@ -1,0 +1,18 @@
+metric,definition,source,baseline (value · period · source),cadence,owner,data_status
+Organic clicks,Clicks from Google Search,Search Console Performance,"34 · start 13 Dec 2026, end date unconfirmed · owner screenshot (doc 21)",Weekly (Mon),Owner export / Claude log,Partial (no export)
+Organic impressions,Impressions in Google Search,Search Console Performance,123 · 13–18 Dec 2026 · Coverage xlsx chart overlay (doc 44),Weekly,Owner / Claude,Partial
+CTR,"Clicks ÷ impressions, same period",Search Console,"Not derivable (periods differ, doc 44)",Weekly,Claude,Missing
+Average position,GSC average position (query and page),Search Console,No data,Weekly,Claude,Missing
+Indexed pages,Pages indexed,Search Console Page indexing,65 · chart to 18 Dec 2026 · xlsx; 167 · period unstated · owner report (do not mix),Weekly,Owner,Partial
+Excluded pages by reason,Not-indexed count per reason,Search Console Page indexing,193 (154/30/5/3/1) · to 18 Dec · xlsx; 94 · owner report,Weekly,Owner,Partial
+Organic landing-page sessions,Sessions landing from organic search,Analytics (none installed),"No data (no analytics, D-17)",Weekly,Owner decision,Missing
+Qualified enquiries,Enquiries with a real date and group size,Supabase booking_enquiries (first-party aggregate),Not yet pulled; template templates/enquiries.csv,Weekly,"Owner (admin export, counts only)",Missing
+Booking conversions,Confirmed paid bookings,Supabase bookings (aggregate),Not yet pulled,Weekly,Owner,Missing
+Enquiry source,"Share of enquiries by source (organic, Instagram, WhatsApp…)","Enquiry form field / WhatsApp codes (E-21, D-16)",Not captured yet,Weekly,Owner,Missing
+Keyword visibility,Queries with impressions for KW-01…KW-14 target URLs,Search Console queries export,No data,Monthly,Claude,Missing
+Backlink acquisition,New referring domains from backlink_prospects.csv,Search Console Links report + prospect sheet,0 earned through this programme (none contacted),Monthly,Owner / Claude,Tracking ready
+Social reach,Accounts reached per platform,Instagram/Facebook/LinkedIn/YouTube/Pinterest insights,No data supplied,Weekly,Owner,Missing
+Engagement rate,(likes+comments+saves+shares) ÷ reach,Platform insights,No data,Weekly,Owner,Missing
+Video views,3-second (IG/FB) and YouTube views,Platform insights,No data,Weekly,Owner,Missing
+Profile visits,Profile/page visits,Platform insights,No data,Weekly,Owner,Missing
+Social-generated enquiries,Enquiries tagged with a social source code,WhatsApp codes (D-16) / UTM (doc 25),No data,Weekly,Owner,Missing

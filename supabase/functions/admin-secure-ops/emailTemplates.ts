@@ -484,7 +484,12 @@ export function resolveTemplateDefinition(
 
     case 'post_trek_thankyou':
     case 'trip_completed':
-    case 'trek_completed_thank_you':
+    case 'trek_completed_thank_you': {
+      const certRef = String(vars.certificate_ref || '').trim();
+      const certUrl = String(vars.portal_url || '').trim();
+      const certLines = certRef
+        ? [`Certificate Reference: ${certRef}`, ...(certUrl ? [`Verify Certificate: ${certUrl}`] : [])]
+        : [];
       return {
         badge: 'Expedition Completed',
         subject: `Thank You for Trekking With Us (${vars.booking_code || vars.trek_name || ''}) — Anthariksha Trekkers`,
@@ -493,12 +498,14 @@ export function resolveTemplateDefinition(
           `Namaste ${vars.customer_name || 'Explorer'},`,
           '',
           `Your ${vars.trek_name || 'trek'} expedition (${vars.booking_code || ''}) is complete.`,
+          ...certLines,
           'Thank you for exploring responsibly with Anthariksha Trekkers. Your completed trip summary and documents stay archived in My Bookings.',
           `Explore Next Adventures: ${siteUrl}/explore`,
         ],
-        ctaLabel: 'Explore Next Trail',
-        ctaUrl: `${siteUrl}/explore`,
+        ctaLabel: certUrl ? 'Verify Certificate' : 'Explore Next Trail',
+        ctaUrl: certUrl || `${siteUrl}/explore`,
       };
+    }
 
     // ── TREK LEAD LIFECYCLE TEMPLATES ───────────────────────────────────────────
     case 'lead_invited':

@@ -487,7 +487,7 @@ export const TAMIL_NADU_DESTINATIONS = [
     latitude: 11.0289,
     longitude: 79.8551,
     map_query: 'Fort+Dansborg,+Tharangambadi,+Tamil+Nadu',
-    nearby_slugs: ['pichavaram-mangrove-forest', 'thanjavur-brihadeeswarar-temple'],
+    nearby_slugs: ['pichavaram-mangrove-forest', 'thanjavur-brihadeeswarar-temple', 'point-calimere-wildlife-sanctuary'],
     sources: [
       {
         title: 'Tharangambadi Heritage Destination',
@@ -581,7 +581,7 @@ export const TAMIL_NADU_DESTINATIONS = [
     latitude: 10.7828,
     longitude: 79.1318,
     map_query: 'Brihadeeswarar+Temple,+Thanjavur,+Tamil+Nadu',
-    nearby_slugs: ['gangaikonda-cholapuram', 'srirangam-ranganathaswamy-trichy', 'karaikudi-chettinad-mansions'],
+    nearby_slugs: ['gangaikonda-cholapuram', 'srirangam-ranganathaswamy-trichy', 'karaikudi-chettinad-mansions', 'point-calimere-wildlife-sanctuary'],
     sources: [
       {
         title: 'Great Living Chola Temples — Thanjavur',

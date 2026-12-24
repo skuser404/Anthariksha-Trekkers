@@ -548,10 +548,18 @@ export async function handleAdminBookingAction({
     const bookingId = String(body.booking_id || '').trim();
     const templateKey = String(body.template_key || 'booking_confirmation').trim();
     const ALLOWED_BOOKING_TEMPLATES = new Set([
-      'booking_confirmation', 'payment_receipt', 'payment_update',
-      'invoice_issued', 'ticket_issued', 'cancellation_update',
-      'refund_update', 'enquiry_acknowledgement', 'booking_status_update',
-      'departure_reminder', 'post_trek_thankyou'
+      'booking_confirmation',
+      'payment_receipt', 'payment_update',
+      'advance_payment_receipt', 'payment_advance_receipt',
+      'additional_payment_receipt',
+      'final_payment_receipt', 'payment_final_receipt',
+      'invoice_issued', 'ticket_issued',
+      'cancellation_update', 'cancellation_acknowledgement', 'cancellation_request_ack',
+      'cancellation_status', 'cancellation_status_update',
+      'refund_update', 'refund_status', 'refund_processed',
+      'enquiry_acknowledgement', 'booking_status_update',
+      'departure_reminder', 'post_trek_thankyou',
+      'trip_completed', 'trek_completed_thank_you'
     ]);
     if (!ALLOWED_BOOKING_TEMPLATES.has(templateKey)) {
       return json({ ok: false, error: 'Unsupported booking email template.' }, 400);
@@ -577,9 +585,23 @@ export async function handleAdminBookingAction({
     const invoiceId = body.invoice_id ? String(body.invoice_id) : null;
     const paymentId = body.payment_id ? String(body.payment_id) : null;
 
-    const [{ data: inv }, { data: pay }] = await Promise.all([
+    const [{ data: inv }, { data: pay }, { data: cancelRow }, { data: refundRow }] = await Promise.all([
       invoiceId ? adminClient.from('invoices').select('*').eq('id', invoiceId).eq('booking_id', bookingId).maybeSingle() : Promise.resolve({ data: null }),
-      paymentId ? adminClient.from('booking_payments').select('*').eq('id', paymentId).eq('booking_id', bookingId).maybeSingle() : Promise.resolve({ data: null })
+      paymentId ? adminClient.from('booking_payments').select('*').eq('id', paymentId).eq('booking_id', bookingId).maybeSingle() : Promise.resolve({ data: null }),
+      adminClient
+        .from('cancellations')
+        .select('status, proposed_refund_paise, updated_at')
+        .eq('booking_id', bookingId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      adminClient
+        .from('refunds')
+        .select('refund_status, refund_amount_paise, refund_reference, updated_at')
+        .eq('booking_id', bookingId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
     ]);
 
     const currency = bk.currency || 'INR';
@@ -588,6 +610,8 @@ export async function handleAdminBookingAction({
     const outstandingPaise = Number(bk.outstanding_paise ?? Math.max(0, totalPaise + Number(bk.tax_amount_paise || 0) - totalPaidPaise));
     const newPayPaise = Number(pay?.amount_paise || 0);
     const prevPaidPaise = Math.max(0, totalPaidPaise - newPayPaise);
+    // SEC-O7: Never trust client-supplied cancellation/refund statuses, amounts, or references in emails.
+    const authoritativeRefundPaise = refundRow?.refund_amount_paise ?? cancelRow?.proposed_refund_paise ?? null;
 
     const idempotencyKey = String(
       body.idempotency_key || `${templateKey}:${bookingId}:${paymentId || invoiceId || bk.updated_at || ''}`
@@ -624,10 +648,10 @@ export async function handleAdminBookingAction({
         total_paid: formatPaiseText(totalPaidPaise, currency),
         paid_amount: formatPaiseText(totalPaidPaise, currency),
         outstanding_amount: formatPaiseText(outstandingPaise, currency),
-        cancellation_status: String(body.cancellation_status || ''),
-        refund_status: String(body.refund_status || ''),
-        refund_amount: body.refund_amount_paise != null ? formatPaiseText(Number(body.refund_amount_paise), currency) : '',
-        refund_reference: String(body.refund_reference || ''),
+        cancellation_status: String(cancelRow?.status || '').replace(/_/g, ' ').toUpperCase(),
+        refund_status: String(refundRow?.refund_status || '').replace(/_/g, ' ').toUpperCase(),
+        refund_amount: authoritativeRefundPaise != null ? formatPaiseText(Number(authoritativeRefundPaise), currency) : '',
+        refund_reference: String(refundRow?.refund_reference || ''),
         support_phone: '+91 99027 04361'
       }
     });
@@ -688,6 +712,12 @@ export async function handleAdminBookingAction({
       if (enq) {
         if (ev.template_key === 'admin_new_enquiry_alert') {
           const transport = await resolveMailTransport({ adminClient, deps, validateTrustedSmtpConfig });
+          if (!transport?.ready) {
+            try {
+              await adminClient.from('email_events').update({ status: 'pending_provider_config' }).eq('id', ev.id);
+            } catch { /* ignore best-effort status stamp */ }
+            return json({ ok: true, status: 'pending_provider_config', message: 'Mail provider is not configured; alert remains queued.' });
+          }
           targetEmail = String(transport?.config?.senderEmail || '').trim().toLowerCase();
         } else {
           targetEmail = String(enq.customer_email || '').trim().toLowerCase();

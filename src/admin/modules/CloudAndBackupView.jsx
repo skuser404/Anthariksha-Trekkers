@@ -27,7 +27,8 @@ async function sha256Hex(text) {
 }
 
 export default function CloudAndBackupView({ initialTab = 'cloud' }) {
-  const { user, requestStepUp, canMutate } = useAdminControl();
+  const { user, requestStepUp, canMutate: canMutateFn } = useAdminControl();
+  const canMutate = () => canMutateFn('security', 'manage');
   const [tab, setTab] = useState(initialTab);
   const [health, setHealth] = useState({ ok: null, latencyMs: null, error: null });
   const [dbStats, setDbStats] = useState(null);

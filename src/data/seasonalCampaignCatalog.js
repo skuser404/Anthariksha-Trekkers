@@ -371,8 +371,8 @@ export const GOKARNA_NY27_CAMPAIGN = {
   savingsInr: 1501,
   couponCode: 'ATNEWYEAR2027',
   departureReference: '30 December night from Bangalore',
-  contactPhone: '9187876375',
-  contactTel: 'tel:+919187876375',
+  contactPhone: '9902704361',
+  contactTel: 'tel:+919902704361',
   image: '/images/campaigns/gokarna-new-year-2027.webp',
   imageFallback: '/images/campaigns/gokarna-new-year-2027.jpg',
   bookingConditions: [

@@ -9,6 +9,8 @@ import {
   MapPin, Flag, BedDouble, PackagePlus, ListChecks, BarChart3, MessageCircle, Award
 } from 'lucide-react';
 import { supabase } from '../lib/supabase.js';
+import { formatPaise } from '../lib/pricing.js';
+import { EXECUTIVE_KPI_DEFS, validateDateRange, formatKpiValue } from '../lib/executiveKpis.js';
 import { ToastHost } from './editors/_shared.jsx';
 import { AdminControlProvider, useAdminControl } from './adminSessionContext.jsx';
 
@@ -74,7 +76,7 @@ const NAV_GROUPS = [
       { id: 'ticketing',     cap: 'bookings',     icon: Ticket,          title: 'Ticket & Booking Management', desc: 'Enquiries, manual tickets, payments, PDFs, completions & refunds.', accent: 'from-ember/30 to-ember/5' },
       { id: 'bookings',      cap: 'bookings',     icon: ClipboardList,   title: 'Bookings & Enquiries',        desc: 'Track customer bookings & statuses.',                 accent: 'from-violet-400/30 to-violet-400/5' },
       { id: 'planning',      cap: 'planning',     icon: Sparkles,        title: 'Planning Requests',           desc: 'Custom trip requests from search & planners.',        accent: 'from-ember/30 to-ember/5' },
-      { id: 'trek_leads',    cap: 'bookings',     icon: UsersRound,      title: 'Trek Leads, Pickups & Buses', desc: 'Multi-lead access, pickup points, sheets, plans & reports.', accent: 'from-sky-400/30 to-sky-400/5' },
+      { id: 'trek_leads',    cap: 'bookings',     icon: UsersRound,      title: 'Trek Leads, Pickups & Buses', desc: 'Multi-lead access, pickup points, sheets, permits & support.', accent: 'from-sky-400/30 to-sky-400/5' },
       { id: 'whatsapp_comms',cap: 'bookings',     icon: MessageCircle,   title: 'WhatsApp & Comms Hub',        desc: 'Central WhatsApp config, 32 safe templates & channel log.', accent: 'from-emerald-400/30 to-emerald-400/5' },
       { id: 'group_updates', cap: 'bookings',     icon: Mail,            title: 'Group Updates & Comms',       desc: 'Excel/CSV import, templates, multi-lead mail & retries.', accent: 'from-emerald-400/30 to-emerald-400/5' },
       { id: 'messages',      cap: 'messages',     icon: Mail,            title: 'Contact Messages',            desc: 'Website contact inbox & newsletter signups.',         accent: 'from-cyan-400/30 to-cyan-400/5' }
@@ -438,6 +440,10 @@ function DashboardShell({ user }) {
 }
 
 function LiveStatsRow() {
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [trekFilter, setTrekFilter] = useState('');
+  const [execState, setExecState] = useState({ data: null, missing: false, error: '' });
   const [stats, setStats] = useState({
     treks: { count: null, active: null },
     bookings: { count: null, recent: null },
@@ -448,12 +454,14 @@ function LiveStatsRow() {
   });
 
   async function load() {
+    const dr = validateDateRange(fromDate, toDate);
     const [
       treksAll, treksLive,
       bookingsAll, bookingsToday,
       galleryActive,
       annActive,
       summaryRpc,
+      execRpc,
       auditRes
     ] = await Promise.all([
       supabase.from('treks').select('id', { count: 'exact', head: true }),
@@ -463,8 +471,23 @@ function LiveStatsRow() {
       supabase.from('gallery_images').select('id', { count: 'exact', head: true }).eq('is_active', true),
       supabase.from('announcements').select('id', { count: 'exact', head: true }).eq('is_active', true),
       supabase.rpc('admin_dashboard_summary').then((r) => r, () => ({ data: null, error: true })),
+      dr.ok
+        ? supabase.rpc('admin_executive_dashboard_kpis', {
+            p_from: fromDate || null,
+            p_to: toDate || null,
+            p_trek_id: trekFilter.trim() || null,
+            p_departure_id: null,
+          }).then((r) => r, (e) => ({ data: null, error: e }))
+        : Promise.resolve({ data: null, error: { message: dr.error } }),
       supabase.from('audit_log').select('id, action, entity, created_at').order('created_at', { ascending: false }).limit(5).then((r) => r, () => ({ data: [] }))
     ]);
+    const execErr = execRpc?.error;
+    const isExecMissing = Boolean(execErr && (execErr.code === '42883' || execErr.code === 'PGRST202' || /could not find the function/i.test(execErr.message || '')));
+    setExecState({
+      data: !execErr && execRpc?.data?.ok ? execRpc.data : null,
+      missing: isExecMissing,
+      error: !dr.ok ? dr.error : (!isExecMissing && execErr ? String(execErr.message || 'Executive KPIs unavailable') : ''),
+    });
     setStats({
       treks: { count: treksAll.count, active: treksLive.count },
       bookings: { count: bookingsAll.count, recent: bookingsToday.count },
@@ -526,11 +549,11 @@ function LiveStatsRow() {
     },
     {
       label: 'Verified Collections / Due',
-      value: s ? formatRs(s.payments_received?.verified_paise) : 'Step 62',
+      value: s ? formatRs(s.payments_received?.verified_paise) : 'Unavailable',
       total: null,
       icon: TrendingUp,
       tint: 'text-emerald-300',
-      subLabel: s ? `Due: ${formatRs(s.receivables?.outstanding_paise)} · Coupons: ${s.coupons?.redemptions ?? 0}` : 'Pending Step 62 RPC'
+      subLabel: s ? `Due: ${formatRs(s.receivables?.outstanding_paise)} · Coupons: ${s.coupons?.redemptions ?? 0}` : 'Live summary unavailable'
     },
     {
       label: 'Active Treks & Alerts',
@@ -574,11 +597,50 @@ function LiveStatsRow() {
           <span className="uppercase tracking-[0.16em] text-cream/45 font-semibold">Recent Activity</span>
           {stats.recentAudit.slice(0, 4).map((ev) => (
             <span key={ev.id} className="px-2.5 py-1 rounded-full bg-white/[0.04] border border-cream/10">
-              {ev.action} {ev.table_name ? `(${ev.table_name})` : ''}
+              {ev.action} {ev.entity ? `(${ev.entity})` : ''}
             </span>
           ))}
         </div>
       )}
+
+      {/* Executive Management Dashboard (Step 113 — zero fabricated KPIs) */}
+      <section aria-label="Executive Management KPIs" className="rounded-2xl border border-cream/10 bg-white/[0.02] p-5 space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <div className="eyebrow text-ember text-[10px]">Executive KPIs · Verified Database Sources</div>
+            <h2 className="serif text-xl text-cream mt-0.5">Operations, Cash &amp; Support Snapshot</h2>
+          </div>
+          <div className="flex flex-wrap items-end gap-2 text-xs">
+            <label className="block"><span className="sr-only">From date</span><input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-8 px-2.5 rounded-lg bg-ink border border-cream/15 text-cream" /></label>
+            <label className="block"><span className="sr-only">To date</span><input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-8 px-2.5 rounded-lg bg-ink border border-cream/15 text-cream" /></label>
+            <input type="search" value={trekFilter} onChange={(e) => setTrekFilter(e.target.value)} placeholder="Trek ID filter" className="h-8 w-36 px-2.5 rounded-lg bg-ink border border-cream/15 text-cream placeholder:text-cream/35" />
+            <button type="button" onClick={load} className="h-8 px-3 rounded-lg border border-cream/15 text-cream/80 hover:border-ember">Apply</button>
+          </div>
+        </div>
+        {execState.missing && (
+          <p className="text-xs text-amber-200/85">Executive KPI RPC (`admin_executive_dashboard_kpis`) requires Staging migration Step 113. Showing no fabricated figures.</p>
+        )}
+        {execState.error && <p className="text-xs text-red-300">{execState.error}</p>}
+        {execState.data && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 text-xs">
+            {EXECUTIVE_KPI_DEFS.map((def) => {
+              const bucket = def.group === 'bookings' ? execState.data.booking_kpis
+                : def.group === 'finance' ? execState.data.finance_kpis
+                : def.group === 'ops' ? execState.data.ops_kpis
+                : execState.data.support_kpis;
+              const unauthorized = def.group === 'finance' && bucket?.authorized === false;
+              const rawVal = unauthorized ? null : bucket?.[def.key];
+              return (
+                <div key={def.key} title={`${def.source} :: ${def.formula}`} className="rounded-xl border border-cream/10 bg-cream/[0.02] p-3">
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-cream/50">{def.label}</div>
+                  <div className="serif text-lg text-cream mt-1">{unauthorized ? 'Restricted' : formatKpiValue(def, rawVal, formatPaise)}</div>
+                  <div className="text-[10px] text-cream/35 mt-0.5 truncate">{def.source}</div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

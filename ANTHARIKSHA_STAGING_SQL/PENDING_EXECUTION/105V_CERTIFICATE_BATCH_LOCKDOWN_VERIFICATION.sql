@@ -19,16 +19,18 @@ with checks as (
 
   select
     '02_status_update_revoked',
-    'authenticated cannot UPDATE status/approved_by/approved_at directly',
+    'authenticated cannot UPDATE status/approved_by/approved_at/dispatched_at directly',
     pg_catalog.format(
-      'status=%s, approved_by=%s, approved_at=%s',
+      'status=%s, approved_by=%s, approved_at=%s, dispatched_at=%s',
       pg_catalog.has_column_privilege('authenticated', 'public.certificate_batches', 'status', 'UPDATE')::text,
       pg_catalog.has_column_privilege('authenticated', 'public.certificate_batches', 'approved_by', 'UPDATE')::text,
-      pg_catalog.has_column_privilege('authenticated', 'public.certificate_batches', 'approved_at', 'UPDATE')::text
+      pg_catalog.has_column_privilege('authenticated', 'public.certificate_batches', 'approved_at', 'UPDATE')::text,
+      pg_catalog.has_column_privilege('authenticated', 'public.certificate_batches', 'dispatched_at', 'UPDATE')::text
     ),
     not pg_catalog.has_column_privilege('authenticated', 'public.certificate_batches', 'status', 'UPDATE')
       and not pg_catalog.has_column_privilege('authenticated', 'public.certificate_batches', 'approved_by', 'UPDATE')
       and not pg_catalog.has_column_privilege('authenticated', 'public.certificate_batches', 'approved_at', 'UPDATE')
+      and not pg_catalog.has_column_privilege('authenticated', 'public.certificate_batches', 'dispatched_at', 'UPDATE')
 
   union all
 
@@ -84,6 +86,37 @@ with checks as (
         and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
       from pg_catalog.pg_proc p
       where p.oid = pg_catalog.to_regprocedure('public.admin_approve_certificate_batch(uuid,text)')
+    ), false)
+
+  union all
+
+  select
+    '06_items_guard_blocks_move_to_approved',
+    'trg_certificate_batch_items_approval_guard present and checks new.batch_id on UPDATE',
+    coalesce((
+      select pg_catalog.format(
+        'trigger=%s, new_batch_chk=%s',
+        exists (
+          select 1 from pg_catalog.pg_trigger
+          where tgrelid = pg_catalog.to_regclass('public.certificate_batch_items')
+            and tgname = 'trg_certificate_batch_items_approval_guard'
+            and not tgisinternal
+        )::text,
+        (pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'v_new_parent_status') > 0)::text
+      )
+      from pg_catalog.pg_proc p
+      where p.oid = pg_catalog.to_regprocedure('public.fn_certificate_batch_items_approval_guard()')
+    ), 'missing'),
+    coalesce((
+      select exists (
+          select 1 from pg_catalog.pg_trigger
+          where tgrelid = pg_catalog.to_regclass('public.certificate_batch_items')
+            and tgname = 'trg_certificate_batch_items_approval_guard'
+            and not tgisinternal
+        )
+        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'v_new_parent_status') > 0
+      from pg_catalog.pg_proc p
+      where p.oid = pg_catalog.to_regprocedure('public.fn_certificate_batch_items_approval_guard()')
     ), false)
 )
 select check_name, expected, actual, ok from checks order by check_name;

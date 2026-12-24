@@ -35,7 +35,8 @@ const STATE_STYLES = {
 const formatPrice = (p) => (Number(p) > 0 ? `₹${Number(p).toLocaleString('en-IN')}` : 'No price');
 
 export default function TripStatusView() {
-  const { canAccess, canMutate, requestStepUp } = useAdminControl();
+  const { canAccess, canMutate: canMutateFn, requestStepUp } = useAdminControl();
+  const canMutate = () => canMutateFn('treks', 'edit') || canMutateFn('treks', 'publish');
   const treks = useTable('treks', {
     select: 'id, name, region, district, price, publication_status, availability_status, is_active, is_open, bookable',
     order: 'name'

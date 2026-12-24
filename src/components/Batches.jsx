@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { CheckCircle2, XCircle } from 'lucide-react';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
 import { TREK_PRICES, formatINR } from '../lib/treks.js';
+import { TREKS } from '../data/trekCatalog.js';
 import { openBooking } from './BookingModal.jsx';
 
 const FEATURED_IDS = ['kudremukh', 'netravati', 'bandaje', 'kurinjal', 'gangadikal', 'kodachadri'];
@@ -28,7 +29,7 @@ export default function Batches() {
     (async () => {
       const { data, error } = await supabase
         .from('treks')
-        .select('id, name, price, is_open, is_active')
+        .select('id, slug, name, region, price, offer_price, is_open, is_active, availability_status, bookable')
         .in('id', FEATURED_IDS)
         .eq('is_active', true);
 
@@ -39,12 +40,23 @@ export default function Batches() {
           FEATURED_IDS
             .map((id) => map[id])
             .filter(Boolean)
-            .map((r) => ({
-              trek_id: r.id,
-              name: r.name.replace(/ Trek$/, ''),
-              price: r.price ?? TREK_PRICES[r.id],
-              is_open: r.is_open !== false
-            }))
+            .map((r) => {
+              const staticTrek = TREKS.find((t) => t.id === r.id);
+              const avail = r.availability_status || (r.is_open === false ? 'closed' : 'available');
+              const bookingAllowed = avail === 'available' && r.is_open !== false && r.bookable !== false;
+              return {
+                trek_id: r.id,
+                slug: r.slug || staticTrek?.slug || r.id,
+                name: r.name.replace(/ Trek$/, ''),
+                region: r.region || staticTrek?.region || 'Karnataka',
+                price: r.price ?? TREK_PRICES[r.id],
+                offer_price: r.offer_price ?? null,
+                is_open: bookingAllowed,
+                availability_status: avail,
+                booking_allowed: bookingAllowed,
+                duration_days: Number.parseInt(staticTrek?.duration, 10) || 2
+              };
+            })
         );
       }
       setLoading(false);
@@ -113,7 +125,24 @@ export default function Batches() {
                 {b.is_open ? (
                   <button
                     type="button"
-                    onClick={() => openBooking({ id: b.trek_id, name: `${b.name} Trek`, price: b.price })}
+                    onClick={() => {
+                      const staticTrek = TREKS.find((t) => t.id === b.trek_id);
+                      const avail = b.availability_status || (b.is_open ? 'available' : 'closed');
+                      openBooking({
+                        id: b.trek_id,
+                        slug: b.slug || staticTrek?.slug || b.trek_id,
+                        name: `${b.name} Trek`,
+                        region: b.region || staticTrek?.region || 'Karnataka',
+                        priceInr: b.price ?? TREK_PRICES[b.trek_id] ?? null,
+                        offerPriceInr: b.offer_price ?? null,
+                        availabilityStatus: avail,
+                        bookingAllowed: b.booking_allowed !== undefined ? b.booking_allowed : b.is_open !== false,
+                        supportsTransportVariants: true,
+                        packageVariant: 'with_transport',
+                        durationDays: b.duration_days || Number.parseInt(staticTrek?.duration, 10) || 2,
+                        departures: [],
+                      });
+                    }}
                     aria-label={`Book ${b.name}`}
                     className="inline-flex items-center gap-2 rounded-full bg-ember text-cream px-4 py-2 text-xs font-medium hover:bg-cream hover:text-ink transition-colors"
                   >

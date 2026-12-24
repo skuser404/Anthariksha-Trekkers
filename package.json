@@ -22,7 +22,8 @@
     "test:hardening": "node scripts/test_booking_consent_hardening.mjs",
     "test:seo": "node scripts/test_seo_sitemap.mjs",
     "test:auth": "node scripts/test_customer_auth.mjs",
-    "test:catalogue": "node scripts/test_catalogue_coupons_campaigns.mjs"
+    "test:catalogue": "node scripts/test_catalogue_coupons_campaigns.mjs",
+    "quality:gate": "node scripts/quality_gate.mjs"
   },
   "dependencies": {
     "@studio-freight/lenis": "^1.0.42",

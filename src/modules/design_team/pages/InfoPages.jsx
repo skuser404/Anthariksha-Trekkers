@@ -235,10 +235,10 @@ export function ContactPage() {
       <section id="leadership" className="bg-white border-t border-line py-10" aria-label="Founder and team structure">
         <Container>
           <div className="rounded-card border border-line bg-mist-50/70 p-6 sm:p-7 space-y-5">
-            <div className="inline-flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.14em] text-forest-900">
+            <h2 className="inline-flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.14em] text-forest-900">
               <Users size={15} className="text-mountain-600" aria-hidden />
               Founder &amp; Team Structure
-            </div>
+            </h2>
             <TeamHierarchyBoard compact />
           </div>
         </Container>

@@ -35,7 +35,8 @@ export const STATIC_PAGE_META = {
     title: 'Trekking Destinations in India | Anthariksha Trekkers',
     h1: 'Explore India by State, District & Trailhead',
     description: 'Find treks and travel guides by state and district, including Chikkamagaluru, Kodagu, Shivamogga, Tamil Nadu, Kerala, Maharashtra and Andhra Pradesh.',
-    intro: 'Browse regional guides, Western Ghats trailheads and trekking districts.'
+    intro: 'Browse regional guides, Western Ghats trailheads and trekking districts.',
+    ogImage: '/images/web/blue-sky-ridge-1600.webp'
   },
   '/explore': {
     title: 'Explore Trips by Category | Anthariksha Trekkers',
@@ -76,7 +77,8 @@ export const STATIC_PAGE_META = {
     title: 'Gokarna Beach New Year 2027 Trip | Anthariksha Trekkers',
     h1: 'Gokarna Beachside New Year 2027',
     description: 'Two-day Gokarna New Year 2027 trip from Bangalore with a beachside celebration, bonfire and a Murudeshwara stop. See the plan and terms.',
-    intro: 'A beachside New Year celebration at Gokarna with a Murudeshwara stop on the way home.'
+    intro: 'A beachside New Year celebration at Gokarna with a Murudeshwara stop on the way home.',
+    ogImage: '/images/web/campaign-gokarna-new-year-2027-1344.webp'
   },
   '/gallery': {
     title: 'Trek Photo Gallery | Anthariksha Trekkers',

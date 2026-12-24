@@ -28,7 +28,7 @@ export default function HomeHero({ category, onCategoryChange }) {
 
   return (
     <section ref={ref} aria-labelledby="hero-title" className="relative bg-mist-50 pt-header">
-      <div className="relative isolate w-full overflow-hidden bg-forest-950 text-white min-h-[540px] sm:min-h-[600px] lg:min-h-[660px]">
+      <div className="relative isolate w-full overflow-hidden bg-forest-950 text-white min-h-[clamp(440px,64svh,640px)]">
         {/* Parallax + slow atmospheric zoom layer */}
         <motion.div style={{ y }} className="absolute inset-0 -z-20 h-[116%] w-full will-change-transform">
           <img
@@ -59,7 +59,7 @@ export default function HomeHero({ category, onCategoryChange }) {
             <p className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-forest-950/45 px-3.5 py-1.5 text-[12px] font-semibold tracking-[0.06em] text-white">
               <span className="h-1.5 w-1.5 rounded-full bg-sand-100" aria-hidden /> {settings.hero_eyebrow}
             </p>
-            <h1 id="hero-title" className="serif mt-5 text-[40px] sm:text-[58px] lg:text-[74px] leading-[0.98] tracking-[-0.03em] font-medium drop-shadow-[0_4px_24px_rgba(0,0,0,0.35)]">
+            <h1 id="hero-title" className="serif mt-5 text-[clamp(2.25rem,4.6vw,4.5rem)] leading-[0.98] tracking-[-0.03em] font-medium drop-shadow-[0_4px_24px_rgba(0,0,0,0.35)]">
               {settings.hero_headline === 'Born to Trek. Built to Explore.' ? (
                 <>
                   Born to Trek.

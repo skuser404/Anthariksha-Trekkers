@@ -1,0 +1,41 @@
+id,priority,decision / input needed,unblocks,first raised,status (25 Dec 2026)
+C-2,Urgent,Vercel env-var rescoping (Production vars → Production only; staging vars → all Preview),Every Preview build; release,doc 48 §7,Open
+D-28,Urgent,"Approve applying the SEO 42 patch in main, and which agent applies it","TS-01, TS-04; release",doc 42 §16,Open
+D-03,Urgent,Skandagiri: handling of bookings and season copy given the suspension on 1 Jan 2027,"TS-07, KW-08, social B-1R",doc 33,Open (Book Now still shown)
+D-02,Urgent,"Search Console exports: every ""Why pages aren't indexed"" reason + Performance (28 days), same day",TS-03; KPI baselines; keyword visibility,doc 21,Open
+D-07,Urgent,Gokarna campaign phone 9187876375: intended or error?,"W3, NY27 posts, NAP",doc 33,Open
+D-13,Urgent,Remove cliff-jump / unsafe swim wording from Gokarna copy,"W3, W10, Gokarna posts",doc 33,Open
+D-04,High,"Kyatanamakki duration, grade and distance (1 Day/Easy/5 km vs 2 Day/moderate/14 km)","TS-06, W9, KW-03",doc 33,Open
+D-05,High,Netravati base: Samse or Charmadi,"TS-06, W19, KW-02",doc 33,Open
+D-31,High,"Fares: Kyatanamakki ₹3,299 vs ₹4,499; Manali ₹18,999 vs ₹25,999",TS-06; pricing trust,doc 48,Open
+D-27,High,Gadaikallu and Bandaje–Ballalarayana Durga: real packages (prerender + sitemap) or hidden?,"TS-02, KW-04, KW-05, W15",doc 42,Open
+D-35,High,Bandaje / Ballalarayana Durga: one combined page or two distinct routes (3 URLs today),"KW-05 cannibalisation, W16",doc 49 (new),Open
+D-06,High,Homepage H1 during seasonal themes (currently mentions the Himalayas),TS-08,doc 33,Open
+D-10,High,Kumara Parvatha: where the batch sleeps given the reported overnight ban,"W13, KW-09",doc 33,Open
+D-12,High,"What each trek includes (meals, stay, permits, transport, guide); Without Transport fares","Trek copy, Offer schema later",doc 33,Open
+D-15,High,"Google Business Profile access, categories, address/service-area, hours","Local SEO, GBP posts, BL-03..05",doc 33,Open
+D-19,High,"Official profile URLs for sameAs (LinkedIn public URL, GBP), logo, alternateName",TS-15; AI entity,doc 33,Open
+D-22,High,Booking policy facts: who books Aranya Vihaara permits; what happens on a closure,"W2, W6, closure posts",doc 33,Open
+D-24,High,"""Certified trek leads"": name the certification or change to ""trained""","Trust, AI answers",doc 33,Open
+D-29,High,"One destination fact sheet for the 5 priority destinations (GPS distances, grades, seasons)",fact_verification_register; destination copy,doc 42,Open
+D-32,High,Registration status under the Karnataka Tourism Trade (Facilitation and Regulation) Act 2015; interest in Ministry of Tourism ATO recognition,"BL-01, BL-02; trust copy",doc 49 (new),Open
+D-17,High,"Analytics: Search Console + first-party counts only, or GA4 behind consent?",TS-29; KPI framework,doc 33,Open
+D-16,Normal,WhatsApp source codes for attribution,Social-generated enquiries KPI,doc 33,Open
+D-14,Normal,"Which social accounts exist (Facebook, YouTube, Pinterest); admin access",Platform rows in social_calendar_90d,doc 33,Open (Pinterest added)
+D-20,Normal,Real media for the first 30 days (no stock presented as our batches),"""Needs asset"" calendar rows; TS-05",doc 33,Open
+D-21,Normal,Season-window wording per trail,"W6, W21, KW-12",doc 33,Open
+D-23,Normal,"Adopt the genuine review-request process (no incentives, no gating)","Reviews, BL-07",doc 33,Open
+D-26,Normal,Verify the site in Bing Webmaster Tools,TS-30,doc 42,Open
+D-36,Normal,"Corporate / college group offer: real? group sizes, invoicing/GST","KW-14, W11, LinkedIn posts",doc 49 (new),Open
+D-37,Normal,"List of genuine homestay, transport and institutional partners","BL-16, BL-17",doc 49 (new),Open
+D-33,Normal,"Approve or decline commission-based listings (Playo, district.in, marketplaces)","BL-10, BL-11",doc 49 (new),Open
+D-38,Normal,Approve each social post / web piece before publication (per row in the calendars),All publishing,doc 49 (new),Open
+D-08,Low,"antharikshatrekkers.in: keep, renew or drop (does not resolve)",TS-19,doc 33,Open
+D-09,Low,Scope of the 161 out-of-state guide pages,"Index coverage, crawl budget",doc 33,Open
+D-11,Low,"Staff-portal URL ""Indexed, though blocked by robots.txt""",Index hygiene,doc 33,Open
+D-18,Low,Paid ads: stay off until facts and tracking are fixed,—,doc 33,Decided: not yet (recommendation)
+D-25,Low,Block AI training crawlers? (search crawlers stay allowed),—,doc 42,Open (recommend no change)
+D-30,Low,Couple- and family-suitable trips,Audience pages,doc 42,Open
+D-34,Low,Kannada (or other) language pages: only with human-reviewed translations,TS-28,doc 49 (new),Open (recommend not now)
+D-01,—,Approve the SEO release path,—,doc 33,Superseded by D-28 / C-2 (integration done in 027c8a3)
+H-1,High,Staging backup/PITR + approval for hosted SQL 102A→111,Release (doc 48 §10),doc 48,Open

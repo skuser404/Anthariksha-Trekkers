@@ -174,17 +174,19 @@ export async function validateCouponServer({
     };
   }
 
+  const normVariant = String(variant || '').trim().toLowerCase() || null;
+
   let { data, error } = await supabase.rpc('preview_booking_pricing_variant', {
     p_trek_id: trekId,
     p_party_size: partySize,
     p_coupon_code: code,
     p_category: category || null,
-    p_variant: variant || null,
+    p_variant: normVariant,
     p_departure_date: departureDate || null
   });
 
   if (error && isRpcMissingError(error)) {
-    if (variant === 'without_transport') {
+    if (normVariant === 'without_transport') {
       return {
         valid: false,
         reason: 'migration_pending',
@@ -217,7 +219,7 @@ export async function validateCouponServer({
   }
 
   // Fail closed if a pre-111 Step-90 database ignored `p_variant='without_transport'` and quoted With Transport.
-  if (variant === 'without_transport' && data.valid && data.package_variant !== 'without_transport') {
+  if (normVariant === 'without_transport' && data.valid && data.package_variant !== 'without_transport') {
     return {
       valid: false,
       reason: 'migration_pending',

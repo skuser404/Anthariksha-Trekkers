@@ -39,7 +39,7 @@ export const BUSINESS_IDENTITY = {
   grievanceOfficerContact: '+91 99027 04361 / [PENDING BUSINESS CONFIRMATION — grievance email]',
   websiteUrl: 'https://antharikshatrekkers.com',
   instagramUrl: 'https://www.instagram.com/anthariksha_trekkers/',
-  linkedinUrl: 'https://www.linkedin.com/company/anthariksha-trekkers/home/?viewAsMember=true',
+  linkedinUrl: 'https://www.linkedin.com/company/anthariksha-trekkers/',
   leadership: [
     {
       id: 'r-manoj',

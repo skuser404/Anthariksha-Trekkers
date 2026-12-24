@@ -1,0 +1,523 @@
+diff --git a/src/config/seoRoutes.js b/src/config/seoRoutes.js
+index c1c837e..3d1c8be 100644
+--- a/src/config/seoRoutes.js
++++ b/src/config/seoRoutes.js
+@@ -160,6 +160,26 @@ export function experienceSlugOf(pathname) {
+   return parts.length === 2 && parts[0] === 'experiences' && SLUG_PATTERN.test(parts[1]) ? parts[1] : null;
+ }
+ 
++/**
++ * The catalogue item an address shows, or null. Whether the item really exists is only known
++ * from the catalogue, so the app confirms it at runtime (src/lib/seo.js):
++ *   /experiences/<slug>                → { type: 'trek', slug }
++ *   /<state>/destinations/<slug>       → { type: 'state-destination', slug, stateCode }
++ *   /<state>/itineraries/<slug>        → { type: 'state-itinerary', slug, stateCode }
++ */
++export function catalogueItemOf(pathname) {
++  const path = normalizePath(pathname);
++  const trekSlug = experienceSlugOf(path);
++  if (trekSlug) return { type: 'trek', slug: trekSlug };
++  const guide = STATE_GUIDES.find((g) => matchesPrefix(path, g.prefix));
++  if (!guide) return null;
++  const rest = path.slice(guide.prefix.length).split('/').filter(Boolean);
++  if (rest.length !== 2 || !SLUG_PATTERN.test(rest[1])) return null;
++  if (rest[0] === 'destinations') return { type: 'state-destination', slug: rest[1], stateCode: guide.code };
++  if (rest[0] === 'itineraries') return { type: 'state-itinerary', slug: rest[1], stateCode: guide.code };
++  return null;
++}
++
+ /**
+  * Search-engine treatment of a route.
+  *   kind: 'public'   → indexable; `canonical` is the absolute production URL.
+diff --git a/src/lib/seo.js b/src/lib/seo.js
+index 08a6da3..6217d78 100644
+--- a/src/lib/seo.js
++++ b/src/lib/seo.js
+@@ -1,4 +1,4 @@
+-import { routeSeo, experienceSlugOf, SITE_ORIGIN } from '../config/seoRoutes.js';
++import { routeSeo, catalogueItemOf, SITE_ORIGIN } from '../config/seoRoutes.js';
+ import { STATIC_PAGE_META, breadcrumbLd } from '../config/seoMeta.js';
+ import { TREKS } from '../data/trekCatalog.js';
+ 
+@@ -10,19 +10,25 @@ import { TREKS } from '../data/trekCatalog.js';
+  *   - "missing" (the live catalogue loaded and has no such trek)          → noindex, follow;
+  *   - no verdict yet → indexable only for a published static-catalogue slug, or when the page
+  *     was prerendered for this address (build-verified); otherwise noindex, follow.
++ *
++ * State guide places and itineraries (/<state>/destinations/<slug>, /<state>/itineraries/<slug>)
++ * follow the same rule (doc 42, task T-03). Their pages report the verdict once the merged
++ * static + database catalogue has settled (src/app/useCatalogueItemSeo.js). Before that, only a
++ * prerendered address is indexable, so an unknown slug never shows a self-canonical.
+  */
+ const STATIC_TREK_SLUGS = new Set(
+   TREKS.filter((t) => !t.publicationStatus || t.publicationStatus === 'published').map((t) => t.slug || t.id)
+ );
+ const UNCONFIRMED_TREK_SEO = Object.freeze({ kind: 'unconfirmed-trek', index: false, canonical: null, robots: 'noindex, follow' });
++const UNCONFIRMED_ITEM_SEO = Object.freeze({ kind: 'unconfirmed-item', index: false, canonical: null, robots: 'noindex, follow' });
+ const trekPageVerdicts = new Map();
+ 
+ const pathKeyOf = (pathname) => String(pathname || '/').replace(/\/+$/, '') || '/';
+ 
+-/** Records whether the catalogue lists the trek at this address. Returns true when it changed. */
++/** Records whether the catalogue lists the trek (or state place / itinerary) at this address. Returns true when it changed. */
+ export function setTrekPageVerdict(pathname, verdict) {
+   const key = pathKeyOf(pathname);
+-  if (!experienceSlugOf(key)) return false;
++  if (!catalogueItemOf(key)) return false;
+   const next = verdict === 'listed' || verdict === 'missing' ? verdict : null;
+   if ((trekPageVerdicts.get(key) || null) === next) return false;
+   if (next) trekPageVerdicts.set(key, next);
+@@ -30,6 +36,9 @@ export function setTrekPageVerdict(pathname, verdict) {
+   return true;
+ }
+ 
++/** The same function under a neutral name, for the state guide pages. */
++export const setCatalogueItemVerdict = setTrekPageVerdict;
++
+ /** Test helper: forget all verdicts. */
+ export function resetTrekPageVerdicts() {
+   trekPageVerdicts.clear();
+@@ -44,12 +53,14 @@ function prerenderedFor(doc, path) {
+ export function resolveRouteSeo(doc, pathname, search = '') {
+   const seo = routeSeo(pathname, search);
+   const path = pathKeyOf(pathname);
+-  const slug = experienceSlugOf(path);
+-  if (!seo.index || !slug) return seo;
++  const item = catalogueItemOf(path);
++  if (!seo.index || !item) return seo;
++  const unconfirmed = item.type === 'trek' ? UNCONFIRMED_TREK_SEO : UNCONFIRMED_ITEM_SEO;
+   const verdict = trekPageVerdicts.get(path);
+   if (verdict === 'listed') return seo;
+-  if (verdict === 'missing') return UNCONFIRMED_TREK_SEO;
+-  return STATIC_TREK_SLUGS.has(slug) || prerenderedFor(doc, path) ? seo : UNCONFIRMED_TREK_SEO;
++  if (verdict === 'missing') return unconfirmed;
++  if (item.type === 'trek' && STATIC_TREK_SLUGS.has(item.slug)) return seo;
++  return prerenderedFor(doc, path) ? seo : unconfirmed;
+ }
+ 
+ function headElement(doc, selector, create) {
+diff --git a/src/modules/state_tourism/pages/StateDestinationDetailPage.jsx b/src/modules/state_tourism/pages/StateDestinationDetailPage.jsx
+index a99867f..b82e6f1 100644
+--- a/src/modules/state_tourism/pages/StateDestinationDetailPage.jsx
++++ b/src/modules/state_tourism/pages/StateDestinationDetailPage.jsx
+@@ -6,6 +6,7 @@ import {
+ } from 'lucide-react';
+ import { Badge, Container, EmptyState, LoadingState, PageHero } from '../../../design/primitives.jsx';
+ import { usePageTitle } from '../../../app/usePageTitle.js';
++import { useCatalogueItemSeo } from '../../../app/useCatalogueItemSeo.js';
+ import { stateDestinationSeo } from '../../../config/seoMeta.js';
+ import ImageLightbox from '../../../components/ImageLightbox.jsx';
+ import {
+@@ -44,6 +45,8 @@ export default function StateDestinationDetailPage({ stateCode = 'TN' }) {
+     seo ? seo.title : `${cfg.name} Destination`,
+     seo ? { description: seo.description, image: destination.primary_image?.image_url || undefined } : null
+   );
++  // Unknown slugs stay noindex with no canonical once the catalogue has settled (doc 42 T-03).
++  useCatalogueItemSeo(slug, Boolean(destination), !loading);
+ 
+   if (loading) {
+     return (
+diff --git a/src/modules/state_tourism/pages/StateItineraryDetailPage.jsx b/src/modules/state_tourism/pages/StateItineraryDetailPage.jsx
+index 4917d0d..28dd312 100644
+--- a/src/modules/state_tourism/pages/StateItineraryDetailPage.jsx
++++ b/src/modules/state_tourism/pages/StateItineraryDetailPage.jsx
+@@ -5,6 +5,7 @@ import {
+ } from 'lucide-react';
+ import { Badge, Container, EmptyState, LoadingState, PageHero } from '../../../design/primitives.jsx';
+ import { usePageTitle } from '../../../app/usePageTitle.js';
++import { useCatalogueItemSeo } from '../../../app/useCatalogueItemSeo.js';
+ import { stateItinerarySeo } from '../../../config/seoMeta.js';
+ import {
+   fetchStateItinerary,
+@@ -36,6 +37,8 @@ export default function StateItineraryDetailPage({ stateCode = 'TN' }) {
+   // Same title and description as the prerendered page (src/config/seoMeta.js).
+   const seo = itinerary ? stateItinerarySeo(itinerary, cfg.name) : null;
+   usePageTitle(seo ? seo.title : `${cfg.name} Itinerary`, seo ? { description: seo.description } : null);
++  // Unknown slugs stay noindex with no canonical once the catalogue has settled (doc 42 T-03).
++  useCatalogueItemSeo(slug, Boolean(itinerary), !loading);
+ 
+   if (loading) {
+     return (
+diff --git a/scripts/sitemap.mjs b/scripts/sitemap.mjs
+index d9a78b9..51102ea 100644
+--- a/scripts/sitemap.mjs
++++ b/scripts/sitemap.mjs
+@@ -23,6 +23,7 @@
+  * HTTP error) falls back to the static catalogue and the build continues. Staging and
+  * local staging builds use the static catalogue only. Nothing here prints URLs or keys.
+  */
++import { existsSync } from 'node:fs';
+ import { mkdir, writeFile } from 'node:fs/promises';
+ import { basename, dirname, join } from 'node:path';
+ import {
+@@ -246,6 +247,11 @@ export async function collectSitemapEntries({
+     for (const i of itineraries) {
+       if (slugOk(i.slug, `${guide.code}-itinerary`)) add(`${guide.prefix}/itineraries/${i.slug}`, i.lastmod, 'stateItineraries');
+     }
++    // The state hub lists its places and itineraries, and the index lists the itineraries, so
++    // their lastmod is the newest lastmod of what they list (doc 42, task T-05). A hub whose
++    // items carry no date keeps no lastmod; a date is never invented.
++    setLastmodIfKnown(entries, absoluteUrl(guide.prefix), [...destinations, ...itineraries]);
++    setLastmodIfKnown(entries, absoluteUrl(`${guide.prefix}/itineraries`), itineraries);
+   }
+ 
+   for (const e of entries) {
+@@ -256,6 +262,41 @@ export async function collectSitemapEntries({
+   return { entries, source: db ? 'static catalogue + production database' : 'static catalogue', warning, counts, skipped };
+ }
+ 
++/** Sets entry.lastmod to the newest valid YYYY-MM-DD lastmod among `items`, if any. */
++export function setLastmodIfKnown(entries, loc, items) {
++  const entry = entries.find((e) => e.loc === loc);
++  if (!entry) return;
++  const dates = items.map((x) => x?.lastmod).filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d));
++  if (dates.length) entry.lastmod = dates.sort().pop();
++}
++
++/** The file the prerender step writes for a sitemap URL (cleanUrls: /a/b → a/b.html). */
++export function prerenderedFileFor(outDir, loc) {
++  const path = loc.startsWith(SITE_ORIGIN) ? loc.slice(SITE_ORIGIN.length) || '/' : loc;
++  return path === '/' ? join(outDir, 'index.html') : join(outDir, `${path.slice(1)}.html`);
++}
++
++/** Splits entries into those with a prerendered page in outDir and those without (doc 42 T-04). */
++export function partitionByPrerenderedPage(outDir, entries) {
++  const kept = [];
++  const missing = [];
++  for (const e of entries) (existsSync(prerenderedFileFor(outDir, e.loc)) ? kept : missing).push(e);
++  return { kept, missing };
++}
++
++/** Writes sitemap.xml (or a sitemap index plus parts) for the given entries. */
++export async function writeSitemapEntries(filePath, entries, { maxUrls = SITEMAP_MAX_URLS } = {}) {
++  await mkdir(dirname(filePath), { recursive: true });
++  const parts = splitSitemap(entries, maxUrls);
++  if (!parts) {
++    await writeFile(filePath, renderSitemapXml(entries), 'utf8');
++    return { files: [basename(filePath)], index: false };
++  }
++  for (const part of parts) await writeFile(join(dirname(filePath), part.name), renderSitemapXml(part.entries), 'utf8');
++  await writeFile(filePath, renderSitemapIndexXml(parts.map((p) => p.url)), 'utf8');
++  return { files: [basename(filePath), ...parts.map((p) => p.name)], index: true };
++}
++
+ const XML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
+ const xmlEscape = (s) => String(s).replace(/[&<>"']/g, (c) => XML_ESCAPES[c]);
+ 
+@@ -299,13 +340,6 @@ export function splitSitemap(entries, maxUrls = SITEMAP_MAX_URLS) {
+ 
+ export async function writeSitemap(filePath, options, { maxUrls = SITEMAP_MAX_URLS } = {}) {
+   const result = await collectSitemapEntries(options);
+-  await mkdir(dirname(filePath), { recursive: true });
+-  const parts = splitSitemap(result.entries, maxUrls);
+-  if (!parts) {
+-    await writeFile(filePath, renderSitemapXml(result.entries), 'utf8');
+-    return { ...result, files: [basename(filePath)], index: false };
+-  }
+-  for (const part of parts) await writeFile(join(dirname(filePath), part.name), renderSitemapXml(part.entries), 'utf8');
+-  await writeFile(filePath, renderSitemapIndexXml(parts.map((p) => p.url)), 'utf8');
+-  return { ...result, files: [basename(filePath), ...parts.map((p) => p.name)], index: true };
++  const written = await writeSitemapEntries(filePath, result.entries, { maxUrls });
++  return { ...result, ...written };
+ }
+diff --git a/scripts/sitemapPlugin.mjs b/scripts/sitemapPlugin.mjs
+index a01b472..937f680 100644
+--- a/scripts/sitemapPlugin.mjs
++++ b/scripts/sitemapPlugin.mjs
+@@ -13,6 +13,13 @@
+  * first); any other address falls through to 404.html, which Vercel serves with HTTP status
+  * 404. The rewrites used to point at /index.html, which Vercel does not serve while
+  * cleanUrls is on (it redirects to "/"), so every rewritten route answered 404.
++ *
++ * Sitemap = prerendered pages only (doc 42, task T-04). The prerender step skips any URL it
++ * cannot build from the static catalogue (for example a database-only state place, or a trek
++ * whose database slug differs from its static slug). Such a URL would be served the noindex
++ * app shell while the sitemap still listed it: Search Console's "Excluded by 'noindex' tag"
++ * for pages in a sitemap. After prerendering, every sitemap URL without a written page is
++ * dropped and the sitemap is rewritten, with a warning naming each one.
+  */
+ import { existsSync } from 'node:fs';
+ import { resolve } from 'node:path';
+@@ -29,7 +36,7 @@ export function sitemapPlugin() {
+     },
+     async closeBundle() {
+       const indexHtml = resolve(config.root, config.build.outDir, 'index.html');
+-      const { writeSitemap } = await import(pathToFileURL(resolve(config.root, 'scripts/sitemap.mjs')).href);
++      const { writeSitemap, writeSitemapEntries, partitionByPrerenderedPage } = await import(pathToFileURL(resolve(config.root, 'scripts/sitemap.mjs')).href);
+       const { prerenderSitemapRoutes, writeUtilityShells } = await import(pathToFileURL(resolve(config.root, 'scripts/prerender.mjs')).href);
+       const env = loadEnv(config.mode, config.root, 'VITE_');
+       const useDatabase = config.mode === 'production' && process.env.SITEMAP_OFFLINE !== '1';
+@@ -44,6 +51,15 @@ export function sitemapPlugin() {
+         await writeUtilityShells({ outDir }); // before the homepage text is added to index.html
+         const pre = await prerenderSitemapRoutes({ outDir, entries: result.entries });
+         console.log(`[prerender] ${pre.count} static SEO pages → ${config.build.outDir}/`);
++        const { kept, missing } = partitionByPrerenderedPage(outDir, result.entries);
++        if (missing.length) {
++          result.entries = kept;
++          Object.assign(result, await writeSitemapEntries(outFile, result.entries));
++          console.warn(
++            `[sitemap] dropped ${missing.length} URL(s) with no prerendered page (they would serve the noindex app shell): ` +
++              missing.map((e) => e.loc.replace(/^https:\/\/[^/]+/, '')).join(', ')
++          );
++        }
+       }
+       if (result.warning) console.warn(`[sitemap] ${result.warning}`);
+       const c = result.counts;
+diff --git a/scripts/prerender.mjs b/scripts/prerender.mjs
+index ca12910..7427c6f 100644
+--- a/scripts/prerender.mjs
++++ b/scripts/prerender.mjs
+@@ -407,7 +407,10 @@ export function resolvePagePayload(pathname) {
+           <article>
+             <h1>${htmlEscape(state.name)} Multi-Day Curated Itineraries</h1>
+             <p>${htmlEscape(desc)}</p>
++            <h2>All ${state.itineraries.length} ${htmlEscape(state.name)} itineraries</h2>
+             <ul>${state.itineraries.map((i) => `<li><a href="${prefix}/itineraries/${htmlEscape(i.slug)}">${htmlEscape(i.title)} (${i.duration_days}D/${i.duration_nights}N)</a> — ${htmlEscape(i.subtitle || i.overview || '')}</li>`).join('')}</ul>
++            <h2>Plan your ${htmlEscape(state.name)} trip</h2>
++            <p><a href="${prefix}">${htmlEscape(state.name)} travel guide and destinations</a> · <a href="/contact">Ask us to plan a custom trip from Bangalore</a></p>
+           </article>
+         </main>`
+       };
+diff --git a/src/app/useCatalogueItemSeo.js b/src/app/useCatalogueItemSeo.js
+new file mode 100644
+index 0000000..72bc8f9
+--- /dev/null
++++ b/src/app/useCatalogueItemSeo.js
+@@ -0,0 +1,23 @@
++import { useEffect } from 'react';
++import { useLocation } from 'react-router-dom';
++import { setCatalogueItemVerdict, syncRouteSeo } from '../lib/seo.js';
++
++/**
++ * Tells the SEO layer whether the state guide place or itinerary at this address exists
++ * (doc 42, task T-03; the trek version is useTrekPageSeo.js):
++ *   the catalogue has it                                → "listed": indexable, self-canonical;
++ *   the merged catalogue has settled and it is missing  → "missing": noindex, follow;
++ *   still loading                                       → no verdict: only a prerendered
++ *     address stays indexable (resolveRouteSeo in src/lib/seo.js).
++ * The state catalogue loader always settles: it falls back to the static catalogue when the
++ * database cannot be read, so "settled" is never left pending.
++ */
++export function useCatalogueItemSeo(slug, found, settled) {
++  const { pathname, search } = useLocation();
++  useEffect(() => {
++    if (!slug || pathname.replace(/\/+$/, '').split('/').pop() !== slug) return;
++    const verdict = found ? 'listed' : settled ? 'missing' : null;
++    if (!verdict) return;
++    if (setCatalogueItemVerdict(pathname, verdict)) syncRouteSeo(document, pathname, search);
++  }, [slug, found, settled, pathname, search]);
++}
+diff --git a/scripts/test_seo_42.mjs b/scripts/test_seo_42.mjs
+new file mode 100644
+index 0000000..8356787
+--- /dev/null
++++ b/scripts/test_seo_42.mjs
+@@ -0,0 +1,208 @@
++/**
++ * Doc 42 regression checks (no network, no database, no browser):
++ *   T-03 unknown state places and itineraries stay noindex after the app starts;
++ *   T-04 the sitemap lists only URLs that have a prerendered page;
++ *   T-05 state hubs take the newest lastmod of what they list (never an invented date).
++ * Run: node scripts/test_seo_42.mjs [distDir]
++ * With a built dist/ it also checks that every sitemap URL has a page that is indexable.
++ */
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { SITE_ORIGIN, catalogueItemOf, experienceSlugOf, routeSeo } from '../src/config/seoRoutes.js';
++import { resolveRouteSeo, setTrekPageVerdict, setCatalogueItemVerdict, resetTrekPageVerdicts, syncRouteSeo } from '../src/lib/seo.js';
++import { collectSitemapEntries, setLastmodIfKnown, prerenderedFileFor, writeSitemapEntries, partitionByPrerenderedPage } from './sitemap.mjs';
++import { TREKS } from '../src/data/trekCatalog.js';
++import { TAMIL_NADU_DESTINATIONS } from '../src/data/tamilNaduDestinations.js';
++
++let passed = 0;
++let failed = 0;
++async function test(name, fn) {
++  try { await fn(); passed += 1; console.log(`PASS: ${name}`); }
++  catch (err) { failed += 1; console.error(`FAIL: ${name}\n  ${err.message}`); }
++}
++
++/* minimal <head> DOM, as in test_seo_sprint_a.mjs */
++function makeEl(tag, attrs = {}) {
++  const el = {
++    tagName: tag, attrs: { ...attrs }, textContent: '', parent: null,
++    setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; },
++    hasAttribute(k) { return k in this.attrs; }, remove() { this.parent?.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; }
++  };
++  Object.defineProperty(el, 'type', { get() { return el.attrs.type; }, set(v) { el.attrs.type = v; } });
++  Object.defineProperty(el, 'id', { get() { return el.attrs.id; }, set(v) { el.attrs.id = v; } });
++  return el;
++}
++function matches(el, selector) {
++  if (selector.startsWith('#')) return el.attrs.id === selector.slice(1);
++  const m = /^([a-z]+)((?:\[[^\]]+\])*)$/.exec(selector);
++  if (!m || m[1] !== el.tagName) return false;
++  return [...m[2].matchAll(/\[([\w:-]+)(?:="([^"]*)")?\]/g)].every(([, k, v]) => (v === undefined ? k in el.attrs : el.attrs[k] === v));
++}
++function fakeDoc(nodes = []) {
++  const head = { children: [], appendChild(el) { el.parent = head; head.children.push(el); return el; },
++    querySelectorAll(s) { return head.children.filter((e) => matches(e, s)); }, querySelector(s) { return head.children.find((e) => matches(e, s)) || null; } };
++  nodes.forEach((n) => head.appendChild(n));
++  return { head, title: '', createElement: (t) => makeEl(t) };
++}
++const prerendered = (p) => fakeDoc([makeEl('script', { type: 'application/ld+json', 'data-seo-path': p })]);
++const robotsOf = (d) => d.head.querySelectorAll('meta[name="robots"]').map((e) => e.attrs.content);
++const canonicalOf = (d) => d.head.querySelectorAll('link[rel="canonical"]').map((e) => e.attrs.href);
++
++const realTn = TAMIL_NADU_DESTINATIONS.find((d) => d.publication_status === 'published' && d.place_type !== 'region').slug;
++
++/* ---------- T-03 ---------- */
++await test('T-03a catalogueItemOf classifies trek, state place and state itinerary addresses', () => {
++  assert.deepEqual(catalogueItemOf('/experiences/kudremukh'), { type: 'trek', slug: 'kudremukh' });
++  assert.deepEqual(catalogueItemOf('/tamil-nadu/destinations/no-such-place/'), { type: 'state-destination', slug: 'no-such-place', stateCode: 'TN' });
++  assert.deepEqual(catalogueItemOf('/kerala/itineraries/no-such-trail'), { type: 'state-itinerary', slug: 'no-such-trail', stateCode: 'KL' });
++  for (const p of ['/', '/tamil-nadu', '/kerala/itineraries', '/destinations/dst-kudremukh', '/tamil-nadu/destinations/Bad_Slug', '/tamil-nadu/other/x']) {
++    assert.equal(catalogueItemOf(p), null, p);
++  }
++  assert.equal(experienceSlugOf('/tamil-nadu/destinations/x'), null, 'experienceSlugOf unchanged');
++});
++
++await test('T-03b an unknown state place with no verdict and no prerendered page is noindex, no canonical', () => {
++  resetTrekPageVerdicts();
++  const seo = resolveRouteSeo(fakeDoc(), '/tamil-nadu/destinations/no-such-place');
++  assert.equal(seo.index, false);
++  assert.equal(seo.canonical, null);
++  assert.equal(seo.robots, 'noindex, follow');
++  const itn = resolveRouteSeo(fakeDoc(), '/kerala/itineraries/no-such-trail');
++  assert.equal(itn.index, false);
++});
++
++await test('T-03c a prerendered state place stays indexable before the catalogue settles', () => {
++  resetTrekPageVerdicts();
++  const p = `/tamil-nadu/destinations/${realTn}`;
++  const seo = resolveRouteSeo(prerendered(p), p);
++  assert.equal(seo.index, true);
++  assert.equal(seo.canonical, `${SITE_ORIGIN}${p}`);
++});
++
++await test('T-03d verdicts: "missing" wins over a prerendered page; "listed" makes a database-only place indexable', () => {
++  resetTrekPageVerdicts();
++  const p = `/tamil-nadu/destinations/${realTn}`;
++  assert.equal(setCatalogueItemVerdict(p, 'missing'), true);
++  assert.equal(resolveRouteSeo(prerendered(p), p).index, false);
++  const dbOnly = '/maharashtra/destinations/db-only-place';
++  setCatalogueItemVerdict(dbOnly, 'listed');
++  assert.equal(resolveRouteSeo(fakeDoc(), dbOnly).index, true);
++  assert.equal(setCatalogueItemVerdict('/tamil-nadu', 'listed'), false, 'a hub is not a catalogue item');
++  resetTrekPageVerdicts();
++});
++
++await test('T-03e syncRouteSeo on an unknown state place leaves robots noindex and no canonical in <head>', () => {
++  resetTrekPageVerdicts();
++  const p = '/andhra-pradesh/destinations/no-such-place';
++  const d = fakeDoc([makeEl('link', { rel: 'canonical', href: `${SITE_ORIGIN}${p}` })]);
++  setCatalogueItemVerdict(p, 'missing');
++  syncRouteSeo(d, p);
++  assert.deepEqual(canonicalOf(d), []);
++  assert.ok(robotsOf(d).some((r) => /noindex/.test(r)), `robots: ${robotsOf(d)}`);
++  resetTrekPageVerdicts();
++});
++
++await test('T-03f trek behaviour is unchanged (static slug indexable, unknown slug not, verdicts as before)', () => {
++  resetTrekPageVerdicts();
++  const staticSlug = TREKS[0].slug || TREKS[0].id;
++  assert.equal(resolveRouteSeo(fakeDoc(), `/experiences/${staticSlug}`).index, true);
++  const unknown = resolveRouteSeo(fakeDoc(), '/experiences/no-such-trek-xyz');
++  assert.equal(unknown.index, false);
++  assert.equal(unknown.kind, 'unconfirmed-trek');
++  setTrekPageVerdict('/experiences/db-only-trek', 'listed');
++  assert.equal(resolveRouteSeo(fakeDoc(), '/experiences/db-only-trek').index, true);
++  resetTrekPageVerdicts();
++});
++
++await test('T-03g both state detail pages call useCatalogueItemSeo before any early return', () => {
++  for (const f of ['StateDestinationDetailPage.jsx', 'StateItineraryDetailPage.jsx']) {
++    const src = fs.readFileSync(new URL(`../src/modules/state_tourism/pages/${f}`, import.meta.url), 'utf8');
++    const hook = src.indexOf('useCatalogueItemSeo(slug');
++    const firstReturn = src.indexOf('if (loading)');
++    assert.ok(hook > 0, `${f}: hook call missing`);
++    assert.ok(hook < firstReturn, `${f}: hook must run before the loading return`);
++  }
++});
++
++/* ---------- T-04 ---------- */
++await test('T-04a prerenderedFileFor maps sitemap URLs to the files prerender writes', () => {
++  assert.equal(prerenderedFileFor('/out', `${SITE_ORIGIN}/`), path.join('/out', 'index.html'));
++  assert.equal(prerenderedFileFor('/out', `${SITE_ORIGIN}/experiences/kudremukh`), path.join('/out', 'experiences/kudremukh.html'));
++});
++
++await test('T-04b a production sitemap can contain a database-only state place (the case the build guard removes)', async () => {
++  const fetchImpl = async (url) => {
++    const u = String(url);
++    const body = u.includes('/destinations?') ? [{ id: 'x1', slug: 'db-only-place', state_code: 'TN', publication_status: 'published', place_type: 'attraction', updated_at: '2026-12-20T10:00:00Z' }]
++      : u.includes('/itineraries?') ? [] : u.includes('get_hidden_trek_ids') ? [] : [];
++    return { ok: true, status: 200, json: async () => body };
++  };
++  const r = await collectSitemapEntries({ useDatabase: true, supabaseUrl: 'https://example.invalid', anonKey: 'test', fetchImpl });
++  assert.ok(r.entries.some((e) => e.loc.endsWith('/tamil-nadu/destinations/db-only-place')), 'DB-only place listed');
++  const hub = r.entries.find((e) => e.loc === `${SITE_ORIGIN}/tamil-nadu`);
++  assert.equal(hub.lastmod, '2026-12-20', 'T-05: hub lastmod from its newest item');
++});
++
++await test('T-04c writeSitemapEntries writes exactly the given entries', async () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm42-'));
++  const file = path.join(dir, 'sitemap.xml');
++  await writeSitemapEntries(file, [{ loc: `${SITE_ORIGIN}/` }, { loc: `${SITE_ORIGIN}/faq` }]);
++  const xml = fs.readFileSync(file, 'utf8');
++  assert.equal((xml.match(/<loc>/g) || []).length, 2);
++  fs.rmSync(dir, { recursive: true, force: true });
++});
++
++await test('T-04d partitionByPrerenderedPage keeps URLs with a page and drops the rest; the plugin uses it', () => {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pp42-'));
++  fs.writeFileSync(path.join(dir, 'index.html'), '<html></html>');
++  fs.mkdirSync(path.join(dir, 'tamil-nadu/destinations'), { recursive: true });
++  fs.writeFileSync(path.join(dir, 'tamil-nadu/destinations/real.html'), '<html></html>');
++  const entries = [`${SITE_ORIGIN}/`, `${SITE_ORIGIN}/tamil-nadu/destinations/real`, `${SITE_ORIGIN}/tamil-nadu/destinations/db-only-place`].map((loc) => ({ loc }));
++  const { kept, missing } = partitionByPrerenderedPage(dir, entries);
++  assert.deepEqual(kept.map((e) => e.loc), entries.slice(0, 2).map((e) => e.loc));
++  assert.deepEqual(missing.map((e) => e.loc), [`${SITE_ORIGIN}/tamil-nadu/destinations/db-only-place`]);
++  fs.rmSync(dir, { recursive: true, force: true });
++  const src = fs.readFileSync(new URL('./sitemapPlugin.mjs', import.meta.url), 'utf8');
++  assert.match(src, /partitionByPrerenderedPage\(outDir, result\.entries\)/);
++  assert.match(src, /writeSitemapEntries\(outFile, result\.entries\)/);
++});
++
++/* ---------- T-05 ---------- */
++await test('T-05 setLastmodIfKnown takes the newest valid date and never invents one', () => {
++  const entries = [{ loc: 'a' }, { loc: 'b' }];
++  setLastmodIfKnown(entries, 'a', [{ lastmod: '2026-11-02' }, { lastmod: '2026-12-01' }, { lastmod: 'bad' }, {}]);
++  setLastmodIfKnown(entries, 'b', [{ lastmod: null }, {}]);
++  assert.equal(entries[0].lastmod, '2026-12-01');
++  assert.equal('lastmod' in entries[1], false);
++});
++
++/* ---------- optional: built dist ---------- */
++const distDir = process.argv[2];
++if (distDir) {
++  await test('DIST every sitemap URL has a prerendered page that is indexable and self-canonical', () => {
++    const xml = fs.readFileSync(path.join(distDir, 'sitemap.xml'), 'utf8');
++    const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
++    assert.ok(locs.length > 0);
++    const bad = [];
++    for (const loc of locs) {
++      const f = prerenderedFileFor(distDir, loc);
++      if (!fs.existsSync(f)) { bad.push(`${loc}: no file`); continue; }
++      const html = fs.readFileSync(f, 'utf8');
++      if (/<meta[^>]+name="robots"[^>]+noindex/i.test(html)) bad.push(`${loc}: noindex`);
++      const canon = /<link[^>]+rel="canonical"[^>]+href="([^"]+)"/i.exec(html)?.[1];
++      if (canon !== loc) bad.push(`${loc}: canonical ${canon}`);
++    }
++    assert.deepEqual(bad, []);
++    console.log(`  ${locs.length} sitemap URLs checked`);
++  });
++  await test('DIST unknown state places get no page of their own (Vercel serves the noindex shell)', () => {
++    assert.equal(fs.existsSync(path.join(distDir, 'tamil-nadu/destinations/no-such-place.html')), false);
++    const shell = fs.readFileSync(path.join(distDir, 'app-shell.html'), 'utf8');
++    assert.match(shell, /<meta[^>]+name="robots"[^>]+noindex/i);
++  });
++}
++
++console.log(`\n${passed} passed, ${failed} failed`);
++process.exit(failed ? 1 : 0);

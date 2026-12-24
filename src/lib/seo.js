@@ -1,4 +1,4 @@
-import { routeSeo, experienceSlugOf, SITE_ORIGIN } from '../config/seoRoutes.js';
+import { routeSeo, catalogueItemOf, SITE_ORIGIN } from '../config/seoRoutes.js';
 import { STATIC_PAGE_META, breadcrumbLd } from '../config/seoMeta.js';
 import { TREKS } from '../data/trekCatalog.js';
 
@@ -10,25 +10,34 @@ import { TREKS } from '../data/trekCatalog.js';
  *   - "missing" (the live catalogue loaded and has no such trek)          → noindex, follow;
  *   - no verdict yet → indexable only for a published static-catalogue slug, or when the page
  *     was prerendered for this address (build-verified); otherwise noindex, follow.
+ *
+ * State guide places and itineraries (/<state>/destinations/<slug>, /<state>/itineraries/<slug>)
+ * follow the same rule (doc 42, task T-03). Their pages report the verdict once the merged
+ * static + database catalogue has settled (src/app/useCatalogueItemSeo.js). Before that, only a
+ * prerendered address is indexable, so an unknown slug never shows a self-canonical.
  */
 const STATIC_TREK_SLUGS = new Set(
   TREKS.filter((t) => !t.publicationStatus || t.publicationStatus === 'published').map((t) => t.slug || t.id)
 );
 const UNCONFIRMED_TREK_SEO = Object.freeze({ kind: 'unconfirmed-trek', index: false, canonical: null, robots: 'noindex, follow' });
+const UNCONFIRMED_ITEM_SEO = Object.freeze({ kind: 'unconfirmed-item', index: false, canonical: null, robots: 'noindex, follow' });
 const trekPageVerdicts = new Map();
 
 const pathKeyOf = (pathname) => String(pathname || '/').replace(/\/+$/, '') || '/';
 
-/** Records whether the catalogue lists the trek at this address. Returns true when it changed. */
+/** Records whether the catalogue lists the trek (or state place / itinerary) at this address. Returns true when it changed. */
 export function setTrekPageVerdict(pathname, verdict) {
   const key = pathKeyOf(pathname);
-  if (!experienceSlugOf(key)) return false;
+  if (!catalogueItemOf(key)) return false;
   const next = verdict === 'listed' || verdict === 'missing' ? verdict : null;
   if ((trekPageVerdicts.get(key) || null) === next) return false;
   if (next) trekPageVerdicts.set(key, next);
   else trekPageVerdicts.delete(key);
   return true;
 }
+
+/** The same function under a neutral name, for the state guide pages. */
+export const setCatalogueItemVerdict = setTrekPageVerdict;
 
 /** Test helper: forget all verdicts. */
 export function resetTrekPageVerdicts() {
@@ -44,12 +53,14 @@ function prerenderedFor(doc, path) {
 export function resolveRouteSeo(doc, pathname, search = '') {
   const seo = routeSeo(pathname, search);
   const path = pathKeyOf(pathname);
-  const slug = experienceSlugOf(path);
-  if (!seo.index || !slug) return seo;
+  const item = catalogueItemOf(path);
+  if (!seo.index || !item) return seo;
+  const unconfirmed = item.type === 'trek' ? UNCONFIRMED_TREK_SEO : UNCONFIRMED_ITEM_SEO;
   const verdict = trekPageVerdicts.get(path);
   if (verdict === 'listed') return seo;
-  if (verdict === 'missing') return UNCONFIRMED_TREK_SEO;
-  return STATIC_TREK_SLUGS.has(slug) || prerenderedFor(doc, path) ? seo : UNCONFIRMED_TREK_SEO;
+  if (verdict === 'missing') return unconfirmed;
+  if (item.type === 'trek' && STATIC_TREK_SLUGS.has(item.slug)) return seo;
+  return prerenderedFor(doc, path) ? seo : unconfirmed;
 }
 
 function headElement(doc, selector, create) {
@@ -123,10 +134,13 @@ export function applyRouteSeo(doc, pathname, search = '', metaOverride = null) {
   if (resolvedTitle) {
     setMetaAttr(doc, 'property', 'og:title', resolvedTitle);
     setMetaAttr(doc, 'name', 'twitter:title', resolvedTitle);
+    setMetaAttr(doc, 'property', 'og:image:alt', resolvedTitle);
+    setMetaAttr(doc, 'name', 'twitter:image:alt', resolvedTitle);
   }
   if (resolvedImg) {
     setMetaAttr(doc, 'property', 'og:image', resolvedImg);
     setMetaAttr(doc, 'name', 'twitter:image', resolvedImg);
+    doc.head.querySelectorAll('meta[property="og:image:width"], meta[property="og:image:height"]').forEach((node) => node.remove());
   }
 
   const robotsNodes = doc.head.querySelectorAll('meta[name="robots"]');

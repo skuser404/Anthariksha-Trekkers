@@ -1,0 +1,6 @@
+{
+  "status": "ok",
+  "service": "anthariksha-trekkers-web",
+  "kind": "static-spa-liveness",
+  "note": "Build-time static endpoint only. Database, Auth, and Edge health must be checked independently."
+}

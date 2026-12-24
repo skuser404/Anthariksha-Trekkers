@@ -417,8 +417,20 @@ export default function MyBookingsPage() {
                         const outstandingPaise =
                           b.outstanding_paise ??
                           (totalPaise != null ? Math.max(0, Number(totalPaise) + Number(b.tax_amount_paise || 0) - paidPaise) : null);
-                        const existingCancel = state.cancellations.find((c) => c.booking_id === b.id);
-                        const refundRow = state.refunds.find((r) => r.booking_id === b.id);
+                        const bookingCancels = state.cancellations.filter((c) => c.booking_id === b.id);
+                        const bookingRefunds = state.refunds.filter((r) => r.booking_id === b.id);
+                        const hasOpenCancel = bookingCancels.some((c) => c.status === 'requested' || c.status === 'under_review' || c.status === 'approved');
+                        const refundByCancelId = new Map();
+                        const standaloneRefunds = [];
+                        for (const r of bookingRefunds) {
+                          if (r.cancellation_id) {
+                            const list = refundByCancelId.get(r.cancellation_id) || [];
+                            list.push(r);
+                            refundByCancelId.set(r.cancellation_id, list);
+                          } else {
+                            standaloneRefunds.push(r);
+                          }
+                        }
                         // One certificate per participant (staging step 92): list every issued one.
                         const certRows = b.status === 'completed'
                           ? state.certificates.filter((ct) => ct.booking_id === b.id && ct.status === 'issued')
@@ -483,10 +495,26 @@ export default function MyBookingsPage() {
                                 </div>
                               </div>
 
-                              {(existingCancel || refundRow) && (
-                                <div className="rounded-field border border-amber-400/35 bg-amber-50 px-3 py-2 text-[12px] text-amber-950">
-                                  Cancellation: <strong>{existingCancel?.status || 'Recorded'}</strong>
-                                  {refundRow ? ` · Refund: ${refundRow.refund_status} (${refundRow.refund_amount_paise != null ? formatPaise(refundRow.refund_amount_paise) : 'Pending'})` : ''}
+                              {(bookingCancels.length > 0 || standaloneRefunds.length > 0) && (
+                                <div className="rounded-field border border-amber-400/35 bg-amber-50 px-3 py-2 text-[12px] text-amber-950 space-y-1">
+                                  {bookingCancels.map((c, idx) => {
+                                    const linkedRefunds = refundByCancelId.get(c.id) || [];
+                                    return (
+                                      <div key={c.id || `cancel-${idx}`}>
+                                        Cancellation{bookingCancels.length > 1 ? ` #${bookingCancels.length - idx}` : ''}: <strong>{c.status || 'Recorded'}</strong>
+                                        {linkedRefunds.map((rf, rIdx) => (
+                                          <span key={rf.id || `refund-${rIdx}`}>
+                                            {` · Refund: ${rf.refund_status} (${rf.refund_amount_paise != null ? formatPaise(rf.refund_amount_paise) : 'Pending'})`}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    );
+                                  })}
+                                  {standaloneRefunds.map((rf, rIdx) => (
+                                    <div key={rf.id || `standalone-refund-${rIdx}`}>
+                                      Refund: <strong>{rf.refund_status}</strong> ({rf.refund_amount_paise != null ? formatPaise(rf.refund_amount_paise) : 'Pending'})
+                                    </div>
+                                  ))}
                                 </div>
                               )}
 
@@ -533,7 +561,7 @@ export default function MyBookingsPage() {
                                   ))}
                                 </div>
 
-                                {(b.status === 'confirmed' || b.status === 'pending') && !existingCancel && (
+                                {(b.status === 'confirmed' || b.status === 'new' || b.status === 'contacted' || b.status === 'pending') && !hasOpenCancel && (
                                   <button
                                     type="button"
                                     onClick={() => { setCancelTarget(b); setCancelError(''); }}

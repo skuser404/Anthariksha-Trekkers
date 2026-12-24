@@ -131,10 +131,9 @@ export async function saveUnifiedTripRecord(form, { existingIds = new Set(), isN
         itineraryWarning = existingDays.error.message || 'Could not load existing itinerary days to sync.';
       } else {
         const oldIds = (existingDays.data || []).map((d) => d.id);
-        // Insert new rows FIRST (or verify deletes succeed) — fail loudly instead of silently destroying days.
-        for (const oldId of oldIds) {
-          await platformClient.repository.remove('trek_itinerary_days', oldId);
-        }
+        const insertedIds = [];
+        let insertFailed = false;
+        // Insert new rows FIRST so a failed insert never destroys the previous published itinerary.
         for (let i = 0; i < cleanedDays.length; i += 1) {
           const d = cleanedDays[i];
           const baseDayRow = {
@@ -164,10 +163,35 @@ export async function saveUnifiedTripRecord(form, { existingIds = new Set(), isN
             images: Array.isArray(d.images) ? d.images : []
           };
           try {
-            await platformClient.repository.insert('trek_itinerary_days', extDayRow);
+            const ins = await platformClient.repository.insert('trek_itinerary_days', extDayRow);
+            if (ins?.error) throw ins.error;
+            if (ins?.data?.id) insertedIds.push(ins.data.id);
           } catch (dayErr) {
-            if (!isMissingSchema(dayErr)) throw dayErr;
-            await platformClient.repository.insert('trek_itinerary_days', baseDayRow);
+            if (!isMissingSchema(dayErr)) {
+              insertFailed = true;
+              // Best-effort rollback of newly inserted partial rows so previous itinerary stays intact.
+              for (const newId of insertedIds) {
+                try { await platformClient.repository.remove('trek_itinerary_days', newId); } catch { /* ignore */ }
+              }
+              throw dayErr;
+            }
+            const insBase = await platformClient.repository.insert('trek_itinerary_days', baseDayRow);
+            if (insBase?.error) {
+              insertFailed = true;
+              for (const newId of insertedIds) {
+                try { await platformClient.repository.remove('trek_itinerary_days', newId); } catch { /* ignore */ }
+              }
+              throw insBase.error;
+            }
+            if (insBase?.data?.id) insertedIds.push(insBase.data.id);
+          }
+        }
+        if (!insertFailed) {
+          for (const oldId of oldIds) {
+            const delRes = await platformClient.repository.remove('trek_itinerary_days', oldId);
+            if (delRes?.error) {
+              itineraryWarning = delRes.error.message || 'New itinerary days saved, but removing superseded day row failed.';
+            }
           }
         }
       }

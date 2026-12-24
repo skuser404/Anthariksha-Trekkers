@@ -5,12 +5,14 @@ import { Loader2, AlertTriangle, Phone, MessageCircle, RefreshCw } from 'lucide-
 
 import AnnouncementBanner from '../components/AnnouncementBanner.jsx';
 import ContactUsFloat from '../components/ContactUsFloat.jsx';
-import BookingModal from '../components/BookingModal.jsx';
-import CampaignPopup from '../components/CampaignPopup.jsx';
-import CustomerAuthModal from '../components/CustomerAuthModal.jsx';
 import { ThemeAtmosphereOverlay } from '../modules/themes/ThemeDecorations.jsx';
 import { useSiteTheme } from '../lib/theme.js';
+import { logError } from '../lib/logger.js';
 import CookieConsent from '../components/CookieConsent.jsx';
+
+const BookingModal = lazy(() => import('../components/BookingModal.jsx'));
+const CampaignPopup = lazy(() => import('../components/CampaignPopup.jsx'));
+const CustomerAuthModal = lazy(() => import('../components/CustomerAuthModal.jsx'));
 import MainHeader from '../modules/design_team/header/MainHeader.jsx';
 import MainFooter from '../modules/design_team/footer/MainFooter.jsx';
 import MobileBottomNav from '../modules/design_team/navigation/MobileBottomNav.jsx';
@@ -74,7 +76,7 @@ function ProtectedCustomerRoute({ children }) {
 class PublicErrorBoundary extends Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, correlationId: null };
   }
 
   static getDerivedStateFromError() {
@@ -82,7 +84,10 @@ class PublicErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
-    console.error('[public-error-boundary]', error, info?.componentStack);
+    const rec = logError('public-boundary', 'render_crash', error, {
+      componentStackHead: String(info?.componentStack || '').slice(0, 200),
+    });
+    this.setState({ correlationId: rec.correlationId });
   }
 
   render() {
@@ -96,6 +101,7 @@ class PublicErrorBoundary extends Component {
             <h1 className="serif text-h3 font-medium text-forest-900">Something went wrong loading this page</h1>
             <p className="mt-2 text-small text-muted">
               Please refresh the page, or reach our trek coordinators directly by phone or WhatsApp.
+              {this.state.correlationId ? ` (Ref: ${this.state.correlationId})` : ''}
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-2.5">
               <button type="button" onClick={() => window.location.reload()} className="btn btn-primary">
@@ -160,9 +166,15 @@ function PublicLayout() {
       <MainFooter />
       <MobileBottomNav />
       <ContactUsFloat />
-      <BookingModal />
-      {!isItineraryRoute && <CampaignPopup />}
-      <CustomerAuthModal />
+      <Suspense fallback={null}>
+        <BookingModal />
+      </Suspense>
+      <Suspense fallback={null}>
+        {!isItineraryRoute && <CampaignPopup />}
+      </Suspense>
+      <Suspense fallback={null}>
+        <CustomerAuthModal />
+      </Suspense>
       <CookieConsent />
     </div>
   );

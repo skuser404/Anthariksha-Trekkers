@@ -11,11 +11,11 @@ import { useAdminControl } from '../adminSessionContext.jsx';
 import { toast } from './_shared.jsx';
 
 export default function CertificateParticipantsPanel({ bookingId, batchCode = '', onIssued }) {
-  const { canMutate, requestStepUp } = useAdminControl();
+  const { canMutate: canMutateFn, requestStepUp } = useAdminControl();
   const [data, setData] = useState(null);
   const [state, setState] = useState('loading');
   const [busyKey, setBusyKey] = useState(null);
-  const allowed = canMutate();
+  const allowed = canMutateFn('bookings', 'approve') || canMutateFn('reviews', 'moderate');
 
   async function load() {
     if (!supabaseEnabled || !supabase || !bookingId) return setState('error');

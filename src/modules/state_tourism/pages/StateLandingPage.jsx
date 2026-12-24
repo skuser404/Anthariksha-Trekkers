@@ -280,7 +280,7 @@ export default function StateLandingPage({ stateCode = 'TN' }) {
                           image={dest.primary_image}
                           alt={`${dest.name}, ${dest.district} District, ${cfg.name}`}
                           linkSource={false}
-                          eager={idx < 6}
+                          eager={false}
                         />
                       </Link>
                       <div className="p-5">

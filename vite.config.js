@@ -41,7 +41,18 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
             'motion-vendor': ['framer-motion'],
             'lenis-vendor': ['@studio-freight/lenis'],
             'supabase-vendor': ['@supabase/supabase-js'],
-            'icons-vendor': ['lucide-react']
+            'icons-vendor': ['lucide-react'],
+            'themes-data': [
+              './src/lib/themeCatalog.js',
+              './src/lib/themeCore.js',
+              './src/lib/festivalDesigns.js'
+            ],
+            'catalogue-data': [
+              './src/data/trekCatalog.js',
+              './src/data/seasonalCampaignCatalog.js',
+              './src/data/destinationGuides.js',
+              './src/data/demo/geography.demo.js'
+            ]
           }
         }
       }

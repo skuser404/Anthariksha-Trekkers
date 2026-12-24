@@ -189,7 +189,8 @@ function formFrom(source, preset) {
 }
 
 export default function ThemeStudioView() {
-  const { user, roleKey, canMutate, requestStepUp } = useAdminControl();
+  const { user, roleKey, canMutate: canMutateFn, requestStepUp } = useAdminControl();
+  const canMutate = () => canMutateFn('cms', 'edit') || canMutateFn('cms', 'publish');
   const isSuper = roleKey === 'super_admin';
 
   const [rows, setRows] = useState([]);

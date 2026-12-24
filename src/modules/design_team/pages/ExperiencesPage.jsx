@@ -65,6 +65,7 @@ export default function ExperiencesPage() {
 
       <section className="bg-mist-50 py-10 lg:py-14" aria-label="Experience listings">
         <Container>
+          <h2 className="sr-only">Catalogue listings</h2>
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-7">
             <div role="group" aria-label="Filter experiences" className="-mx-4 px-4 flex gap-2 overflow-x-auto scrollbar-none">
               {FILTERS.map((f) => {

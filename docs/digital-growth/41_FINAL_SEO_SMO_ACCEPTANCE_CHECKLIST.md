@@ -83,3 +83,18 @@ These run on the **preview deployment** before the owner approves production. Cl
   - `scripts/test_ny27_static_availability.mjs`.
 - Antigravity's edits to `scripts/prerender.mjs`, `src/lib/seo.js` and `vercel.json` do **not** conflict.
 - Merging is **not** done and needs approval (E-22).
+
+## 7. Update, 24 Dec 2026 afternoon (doc 42)
+
+| # | Change | New status |
+|---|---|---|
+| §6 merge state | Antigravity has integrated Phase 2 + Sprint A + B1 into main's working tree (Report 82), with trek SEO on `TrekItineraryPage` | E-22 **done by Antigravity** (uncommitted) |
+| A-T7 | Unknown **state** slugs: runtime noindex kept, no canonical | **Implemented but not published** (patch E-24, `test_seo_42` T-03) |
+| A-T6 | `lastmod`: the 8 state hubs and indexes take their newest item's date in production builds | Partly implemented (T-05); 31 remain undated on purpose |
+| A-T9 | Static H2 on the 4 itinerary indexes | Implemented (T-06); rendered trek H2 still E-20 |
+| New A-T13 | Sitemap = prerendered pages only (build guard) | **Implemented but not published** (T-04) |
+| New R-7 | `node scripts/test_seo_42.mjs dist` passes on the preview build | Add to the release tests |
+
+## 8. Update, 25 Dec 2026 (docs 49–53)
+
+This checklist is superseded for programme acceptance by [53_OWNER_INPUTS_AND_FINAL_SEO_SMO_ACCEPTANCE.md](53_OWNER_INPUTS_AND_FINAL_SEO_SMO_ACCEPTANCE.md) and its requirement-level register, [templates/seo_smo_acceptance_register.csv](templates/seo_smo_acceptance_register.csv). That register shows 39 of 69 requirements verified completed (56.5%) and 0 changes live. The rows above are kept as history.

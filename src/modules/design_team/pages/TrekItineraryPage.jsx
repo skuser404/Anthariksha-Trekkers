@@ -350,9 +350,20 @@ export default function TrekItineraryPage() {
                 {isClosed ? 'Bookings Closed' : 'Opening Soon'}
               </button>
             ) : !isTransportOptionBookable(activeOption) ? (
-              <button type="button" disabled className="btn btn-outline-on-dark btn-lg opacity-70 cursor-not-allowed">
-                On enquiry — Price not configured
-              </button>
+              <>
+                <button type="button" disabled className="btn btn-outline-on-dark btn-lg opacity-70 cursor-not-allowed">
+                  On enquiry — Price not configured
+                </button>
+                {whatsappHref ? (
+                  <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-lg">
+                    <MessageCircle size={16} aria-hidden /> Enquire on WhatsApp
+                  </a>
+                ) : (
+                  <Link to="/contact#plan" className="btn btn-primary btn-lg">
+                    Request Quote <ArrowRight size={16} aria-hidden />
+                  </Link>
+                )}
+              </>
             ) : (
               <button type="button" onClick={handleOpenBooking} className="btn btn-primary btn-lg">
                 Book Now <ArrowRight size={16} aria-hidden />
@@ -369,7 +380,7 @@ export default function TrekItineraryPage() {
       </header>
 
       {/* Sticky Section Jump Nav */}
-      <nav aria-label="Itinerary sections" className="sticky top-[68px] lg:top-[76px] z-20 border-b border-line bg-white/95 backdrop-blur-md">
+      <nav aria-label="Itinerary sections" className="sticky top-[calc(var(--ann-h,0px)+var(--anth-header-h,calc(4.5rem+var(--anth-header-extra,0px))))] z-20 border-b border-line bg-white/95 backdrop-blur-md">
         <Container>
           <ul className="flex gap-1.5 py-2.5 overflow-x-auto scrollbar-none">
             {jumpLinks.map(([id, label]) => (
@@ -388,7 +399,7 @@ export default function TrekItineraryPage() {
 
       {/* Key Facts Strip */}
       <Container className="pt-8">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
           <StatItem icon={Clock} label="Duration" value={trek.duration || detail.durationLabel} />
           <StatItem icon={TrendingUp} label="Difficulty" value={trek.difficulty || detail.difficultyLabel} />
           <StatItem icon={Mountain} label="Altitude" value={trek.altitude} />
@@ -722,13 +733,25 @@ export default function TrekItineraryPage() {
 
             <GroupPicturesGallery trekId={trek.id} trekNames={{ [trek.id]: trek.name }} title={`Group pictures · ${trek.name}`} />
 
+            {(trek.id === 'gokarna' || trek.slug === 'gokarna') && (
+              <section aria-label="Seasonal Gokarna edition" className="rounded-card border border-line bg-mist-50 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-mountain-600">Seasonal Edition</div>
+                  <p className="mt-0.5 text-[14.5px] font-semibold text-forest-900">Looking for the New Year coastal batch in Gokarna?</p>
+                </div>
+                <Link to="/new-year-gokarna-2027" className="btn btn-secondary btn-sm">
+                  View Gokarna New Year 2027
+                </Link>
+              </section>
+            )}
+
             {trek.hideExploreNearby !== true && <NearbyExplore trekId={trek.id} trek={trek} />}
           </div>
 
           {/* Right 4 Columns: Sticky Transparent Pricing & Booking Card */}
-          <aside id="itinerary-pricing" className="scroll-mt-32 lg:col-span-4 lg:sticky lg:top-[136px] space-y-4">
-            <div className="surface-card p-6 space-y-5 shadow-card border border-line">
-              <div>
+          <aside id="itinerary-pricing" className="scroll-mt-32 lg:col-span-4 lg:sticky lg:top-[calc(var(--ann-h,0px)+var(--anth-header-h,calc(4.5rem+var(--anth-header-extra,0px)))+64px)] space-y-4 min-w-0">
+            <div className="surface-card p-5 shadow-card border border-line flex flex-col gap-3.5 lg:max-h-[calc(100svh-var(--ann-h,0px)-var(--anth-header-h,calc(4.5rem+var(--anth-header-extra,0px)))-76px)] lg:overflow-hidden">
+              <div className="shrink-0">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-mountain-600">
                   <Tag size={12} aria-hidden />
                   <span>{isClosed ? 'Availability' : isComingSoon ? 'Upcoming Launch' : 'Transparent Pricing'}</span>
@@ -751,6 +774,7 @@ export default function TrekItineraryPage() {
                 )}
               </div>
 
+              <div data-lenis-prevent className="space-y-4 lg:flex-1 lg:min-h-0 lg:overflow-y-auto modal-scroll pr-1">
               {/* Choose Your Package: With Transport vs Without Transport (all active treks) */}
               {!isClosed && transportOptions && (
                 <div className="space-y-2 border-t border-line pt-4" data-testid="itinerary-package-selector">
@@ -895,9 +919,10 @@ export default function TrekItineraryPage() {
                   )}
                 </form>
               )}
+              </div>
 
-              {/* Booking CTAs */}
-              <div className="space-y-2.5 pt-1">
+              {/* Booking CTAs (pinned visible inside viewport on desktop/laptop) */}
+              <div className="shrink-0 space-y-2 pt-3 border-t border-line bg-white">
                 {!bookingOpen ? (
                   <button type="button" disabled className="btn btn-secondary btn-lg w-full opacity-60 cursor-not-allowed">
                     {isClosed ? 'Bookings Closed' : 'Opening Soon'}
@@ -929,11 +954,11 @@ export default function TrekItineraryPage() {
                     </a>
                   )}
                 </div>
-              </div>
 
-              <p className="text-[11.5px] text-muted leading-snug">
-                Authoritative pricing, coupon eligibility, taxes, and seat availability are always re-verified on our server when you submit your booking enquiry.
-              </p>
+                <p className="text-[11px] text-muted leading-snug">
+                  Authoritative pricing, coupon eligibility, taxes, and seat availability are re-verified on our server on booking enquiry.
+                </p>
+              </div>
             </div>
           </aside>
         </div>

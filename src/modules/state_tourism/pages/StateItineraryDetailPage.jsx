@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { Badge, Container, EmptyState, LoadingState, PageHero } from '../../../design/primitives.jsx';
 import { usePageTitle } from '../../../app/usePageTitle.js';
+import { useCatalogueItemSeo } from '../../../app/useCatalogueItemSeo.js';
 import { stateItinerarySeo } from '../../../config/seoMeta.js';
 import {
   fetchStateItinerary,
@@ -36,6 +37,8 @@ export default function StateItineraryDetailPage({ stateCode = 'TN' }) {
   // Same title and description as the prerendered page (src/config/seoMeta.js).
   const seo = itinerary ? stateItinerarySeo(itinerary, cfg.name) : null;
   usePageTitle(seo ? seo.title : `${cfg.name} Itinerary`, seo ? { description: seo.description } : null);
+  // Unknown slugs stay noindex with no canonical once the catalogue has settled (doc 42 T-03).
+  useCatalogueItemSeo(slug, Boolean(itinerary), !loading);
 
   if (loading) {
     return (

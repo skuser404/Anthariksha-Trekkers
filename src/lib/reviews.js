@@ -31,7 +31,8 @@ export const MODERATION_LABELS = {
   rejected: { label: 'Rejected', tone: 'error' },
   needs_clarification: { label: 'Needs clarification', tone: 'sky' },
   changes_requested: { label: 'Needs clarification', tone: 'sky' },
-  archived: { label: 'Archived', tone: 'neutral' }
+  archived: { label: 'Archived', tone: 'neutral' },
+  deleted: { label: 'Deleted', tone: 'error' }
 };
 
 /** Client-side mirror of the server checks, for instant feedback only. */
@@ -147,15 +148,72 @@ let summaryCache = null;
 const listeners = new Set();
 const publicReviewInvalidationListeners = new Set();
 
-/** Notify mounted public review lists (homepage Testimonials & TrekReviews) to refetch immediately. */
-export function invalidatePublicReviews() {
+const REVIEW_SYNC_CHANNEL = 'anth-reviews-sync';
+const REVIEW_SYNC_STORAGE_KEY = 'anth:reviews:updated_at';
+let reviewBroadcastChannel = null;
+let crossTabListenerAttached = false;
+
+function getReviewBroadcastChannel() {
+  if (typeof BroadcastChannel === 'undefined') return null;
+  if (!reviewBroadcastChannel) {
+    try {
+      reviewBroadcastChannel = new BroadcastChannel(REVIEW_SYNC_CHANNEL);
+      if (typeof reviewBroadcastChannel.unref === 'function') {
+        reviewBroadcastChannel.unref();
+      }
+    } catch {
+      return null;
+    }
+  }
+  return reviewBroadcastChannel;
+}
+
+function notifyLocalPublicReviewListeners() {
   publicReviewInvalidationListeners.forEach((fn) => {
     try { fn(); } catch { /* ignore listener errors */ }
   });
 }
 
+function ensureCrossTabReviewSync() {
+  if (crossTabListenerAttached || typeof window === 'undefined') return;
+  crossTabListenerAttached = true;
+  const onExternalUpdate = () => {
+    summaryPromise = null;
+    summaryCache = null;
+    loadSummaries();
+    notifyLocalPublicReviewListeners();
+  };
+  const ch = getReviewBroadcastChannel();
+  if (ch && typeof ch.addEventListener === 'function') {
+    ch.addEventListener('message', (event) => {
+      if (event?.data?.type === 'reviews_updated') onExternalUpdate();
+    });
+  }
+  window.addEventListener('storage', (event) => {
+    if (event.key === REVIEW_SYNC_STORAGE_KEY && event.newValue) onExternalUpdate();
+  });
+}
+
+function broadcastPublicReviewInvalidation() {
+  const stamp = String(Date.now());
+  const ch = getReviewBroadcastChannel();
+  if (ch) {
+    try { ch.postMessage({ type: 'reviews_updated', at: stamp }); } catch { /* ignore broadcast failures */ }
+  }
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try { window.localStorage.setItem(REVIEW_SYNC_STORAGE_KEY, stamp); } catch { /* ignore quota/privacy errors */ }
+  }
+}
+
+/** Notify mounted public review lists (homepage Testimonials & TrekReviews) in this tab and other open tabs. */
+export function invalidatePublicReviews({ broadcast = true } = {}) {
+  notifyLocalPublicReviewListeners();
+  if (broadcast) broadcastPublicReviewInvalidation();
+}
+
 export function subscribePublicReviewInvalidation(onInvalidate) {
   if (typeof onInvalidate !== 'function') return () => {};
+  ensureCrossTabReviewSync();
   publicReviewInvalidationListeners.add(onInvalidate);
   return () => { publicReviewInvalidationListeners.delete(onInvalidate); };
 }
@@ -233,7 +291,7 @@ export async function fetchMyReviews(userId) {
     limit: 100
   });
   if (error) throw friendly(error, 'Could not load your reviews.');
-  return data || [];
+  return (Array.isArray(data) ? data : []).filter((r) => r && r.moderation_status !== 'deleted' && !r.deleted_at);
 }
 
 export async function submitReview({ bookingId, rating, body, permissionGranted, displayName }) {
@@ -340,6 +398,7 @@ export async function adminVerifyReviewStatus({ reviewId, identityVerified, part
     p_internal_notes: sanitizeReviewText(internalNotes, 500) || null
   }, 'Could not update verification status.');
   if (!res?.ok) throw new Error('The server did not confirm the verification update.');
+  invalidatePublicReviews();
   return res;
 }
 
@@ -543,6 +602,7 @@ export async function moderateReviewPhotos(reviewId, photoStatus, reason) {
     p_reason: reason ? String(reason).trim() : null
   }, 'Could not update photo moderation status.');
   if (!res?.ok) throw new Error('Photo moderation failed.');
+  invalidatePublicReviews();
   return res;
 }
 

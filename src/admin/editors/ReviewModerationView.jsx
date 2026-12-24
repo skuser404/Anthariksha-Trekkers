@@ -139,6 +139,7 @@ export default function ReviewModerationView({ embedded = false }) {
   const { roleKey, can } = useAdminControl();
   // Legacy roles keep access; permission tiers (e.g. "admin") get it through reviews.moderate.
   const canModerate = MODERATOR_ROLES.includes(roleKey) || Boolean(can?.('reviews.moderate'));
+  const canPublish = MODERATOR_ROLES.includes(roleKey) || Boolean(can?.('reviews.publish'));
   const { rows, loading, error, reload } = useTable('testimonials', { order: 'created_at', ascending: false });
   const treks = useTable('treks', { select: 'id, name', order: 'name' });
   const homestays = useTable('homestays', { select: 'id, name', order: 'name' });
@@ -147,6 +148,7 @@ export default function ReviewModerationView({ embedded = false }) {
   const [serverOverview, setServerOverview] = useState(null);
   const [deletedAudit, setDeletedAudit] = useState([]);
   const [deletedAuditLoading, setDeletedAuditLoading] = useState(false);
+  const [deletedAuditError, setDeletedAuditError] = useState('');
 
   const [activeTab, setActiveTab] = useState('all');
   const [status, setStatus] = useState('pending');
@@ -346,11 +348,13 @@ export default function ReviewModerationView({ embedded = false }) {
 
   async function loadDeletedAudit() {
     setDeletedAuditLoading(true);
+    setDeletedAuditError('');
     try {
       const items = await fetchDeletedReviewsAudit();
       setDeletedAudit(Array.isArray(items) ? items : []);
-    } catch {
+    } catch (err) {
       setDeletedAudit([]);
+      setDeletedAuditError(err?.message || 'Could not load deleted review audit history.');
     } finally {
       setDeletedAuditLoading(false);
     }
@@ -638,6 +642,11 @@ export default function ReviewModerationView({ embedded = false }) {
           </div>
           {deletedAuditLoading ? (
             <div className="text-xs text-cream/50" role="status">Loading deletion history…</div>
+          ) : deletedAuditError ? (
+            <div role="alert" className="rounded-xl border border-red-400/35 bg-red-500/10 p-4 text-xs text-red-200 flex flex-wrap items-center justify-between gap-2">
+              <span>{deletedAuditError}</span>
+              <Button variant="ghost" onClick={loadDeletedAudit}>Retry</Button>
+            </div>
           ) : deletedAudit.length === 0 ? (
             <EmptyState>No deleted reviews recorded yet.</EmptyState>
           ) : (
@@ -868,8 +877,14 @@ export default function ReviewModerationView({ embedded = false }) {
                       <p className="mt-2 text-[11px] text-amber-200/80">
                         Approved but not public:{' '}
                         {!r.permission_granted
-                          ? (r.source === 'customer' ? NOT_PUBLIC_REASONS.reviewer_permission_missing : `${NOT_PUBLIC_REASONS.written_permission_not_recorded}; use “Record written permission”`)
-                          : NOT_PUBLIC_REASONS.unpublished}
+                          ? (r.source === 'customer'
+                              ? NOT_PUBLIC_REASONS.reviewer_permission_missing
+                              : r.source === 'guest'
+                                ? 'the reviewer did not grant publication consent when submitting (guest reviews cannot receive offline admin permission)'
+                                : `${NOT_PUBLIC_REASONS.written_permission_not_recorded}; use “Record written permission”`)
+                          : !canPublish
+                            ? NOT_PUBLIC_REASONS.publish_permission_missing
+                            : NOT_PUBLIC_REASONS.unpublished}
                         .
                       </p>
                     )}
@@ -958,7 +973,7 @@ export default function ReviewModerationView({ embedded = false }) {
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   {detailPhotos.map((p) => (
-                    <a key={p.path} href={p.url} target="_blank" rel="noreferrer" className="block rounded-lg overflow-hidden border border-cream/15">
+                    <a key={p.path} href={p.url} target="_blank" rel="noopener noreferrer" className="block rounded-lg overflow-hidden border border-cream/15">
                       <img src={p.url} alt="Submitted review attachment" className="h-24 w-full object-cover" />
                     </a>
                   ))}

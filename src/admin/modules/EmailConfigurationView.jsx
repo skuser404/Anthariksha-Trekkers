@@ -135,10 +135,8 @@ export default function EmailConfigurationView() {
                 <label className="block text-cream/65 mb-1">Provider *</label>
                 <select value={form.provider_type} onChange={(e) => setForm({ ...form, provider_type: e.target.value })} className="w-full h-9 px-2.5 rounded-lg bg-base border border-cream/15">
                   <option value="resend">Verified Domain — Resend API (Recommended for Bulk)</option>
-                  <option value="amazon_ses">Verified Domain — Amazon SES (Recommended for Bulk)</option>
                   <option value="google_oauth_gmail">Google Workspace / Gmail OAuth 2.0 (Lower Daily Limits)</option>
-                  <option value="microsoft_365">Microsoft 365 Verified Relay</option>
-                  <option value="custom_smtp">Custom Verified SMTP</option>
+                  <option value="smtp">Verified Custom SMTP Relay</option>
                 </select>
               </div>
               <div>
@@ -151,10 +149,11 @@ export default function EmailConfigurationView() {
               </div>
               <div>
                 <label className="block text-cream/65 mb-1">Domain / Provider Verification Status</label>
-                <select value={form.verification_status} onChange={(e) => setForm({ ...form, verification_status: e.target.value })} className="w-full h-9 px-2.5 rounded-lg bg-base border border-cream/15">
-                  <option value="pending_verification">Pending Domain / OAuth Verification</option>
-                  <option value="verified">Verified (DNS DKIM/SPF Confirmed)</option>
-                </select>
+                <input
+                  readOnly
+                  value="Pending server DNS/OAuth verification"
+                  className="w-full h-9 px-3 rounded-lg bg-base/60 border border-cream/10 text-cream/60 cursor-not-allowed"
+                />
               </div>
               <div className="flex items-end pb-1.5">
                 <label className="flex items-center gap-2 text-cream/85 cursor-pointer">

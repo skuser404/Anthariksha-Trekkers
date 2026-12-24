@@ -3,6 +3,7 @@ import Lenis from '@studio-freight/lenis';
 
 import AppRouter from './app/AppRouter.jsx';
 import { applyRouteSeo } from './lib/seo.js';
+import { logError } from './lib/logger.js';
 
 // The admin panel is unchanged and still selected by pathname. It is now
 // code-split so public visitors no longer download every admin screen.
@@ -24,7 +25,7 @@ class AdminLoadBoundary extends Component {
     return { failed: true };
   }
   componentDidCatch(error) {
-    console.error('[control-room] failed to load:', error?.message || error);
+    logError('portal-loader', 'chunk_load_failed', error, { label: this.props.label || 'Control Room' });
   }
   render() {
     if (!this.state.failed) return this.props.children;

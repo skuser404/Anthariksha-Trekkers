@@ -63,7 +63,7 @@ create trigger trg_certificate_batches_approval_guard
   before update on public.certificate_batches
   for each row execute function public.fn_certificate_batches_approval_guard();
 
--- 1b. Lock down certificate_batch_items once parent batch is approved/dispatched
+-- 1b. Lock down certificate_batch_items (INSERT/UPDATE/DELETE) once parent batch is approved/dispatched
 create or replace function public.fn_certificate_batch_items_approval_guard()
 returns trigger
 language plpgsql
@@ -72,31 +72,46 @@ set search_path = pg_catalog, pg_temp
 as $$
 declare
   v_parent_status text;
+  v_new_parent_status text;
+  v_target_batch_id uuid;
 begin
   if current_setting('role', true) = 'service_role'
      or coalesce(current_setting('anth.cert_batch_rpc', true), '') = '1' then
-    return new;
+    return case when tg_op = 'DELETE' then old else new end;
   end if;
+  v_target_batch_id := case when tg_op = 'INSERT' then new.batch_id else old.batch_id end;
   select status into v_parent_status
     from public.certificate_batches
-   where id = old.batch_id;
+   where id = v_target_batch_id;
   if v_parent_status in ('approved', 'dispatched') then
+    if tg_op in ('INSERT', 'DELETE') then
+      raise exception 'Approved or dispatched certificate batches cannot add or remove participant items directly.' using errcode = '42501';
+    end if;
     if new.recipient_email is distinct from old.recipient_email
        or new.approval_selected is distinct from old.approval_selected
        or new.email_status is distinct from old.email_status
        or new.participant_name is distinct from old.participant_name
        or new.certificate_ref is distinct from old.certificate_ref
-       or new.eligibility_status is distinct from old.eligibility_status then
+       or new.eligibility_status is distinct from old.eligibility_status
+       or new.batch_id is distinct from old.batch_id then
       raise exception 'Approved or dispatched certificate batch items cannot be modified directly.' using errcode = '42501';
     end if;
   end if;
-  return new;
+  if tg_op = 'UPDATE' and new.batch_id is distinct from old.batch_id then
+    select status into v_new_parent_status
+      from public.certificate_batches
+     where id = new.batch_id;
+    if v_new_parent_status in ('approved', 'dispatched') then
+      raise exception 'Participant items cannot be moved into an approved or dispatched certificate batch.' using errcode = '42501';
+    end if;
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
 end;
 $$;
 
 drop trigger if exists trg_certificate_batch_items_approval_guard on public.certificate_batch_items;
 create trigger trg_certificate_batch_items_approval_guard
-  before update on public.certificate_batch_items
+  before insert or update or delete on public.certificate_batch_items
   for each row execute function public.fn_certificate_batch_items_approval_guard();
 
 -- 2. Add FK on certificate_batch_items.review_id (when public.testimonials exists and no orphans)

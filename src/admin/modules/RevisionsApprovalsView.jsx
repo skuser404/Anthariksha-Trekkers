@@ -10,7 +10,8 @@ import { useAdminControl } from '../adminSessionContext.jsx';
 import { EditorShell, Button, toast, useTable } from '../editors/_shared.jsx';
 
 export default function RevisionsAndApprovalsView() {
-  const { user, canMutate, requestStepUp } = useAdminControl();
+  const { user, canMutate: canMutateFn, requestStepUp } = useAdminControl();
+  const canMutate = () => canMutateFn('cms', 'publish') || canMutateFn('treks', 'publish');
   const [tab, setTab] = useState('approvals');
   const [reasonDrafts, setReasonDrafts] = useState({});
   const [busyId, setBusyId] = useState(null);

@@ -10,6 +10,7 @@ import { supabase } from '../../lib/supabase.js';
 import { formatPaise } from '../../lib/pricing.js';
 import { EditorShell, useTable } from '../editors/_shared.jsx';
 import CouponManagerView from './CouponManagerView.jsx';
+import { ExpenseRegisterPanel, DepartureProfitabilityPanel } from './FinanceOperationsPanels.jsx';
 
 // Older enquiries carry the channel as a text tag in special requests; enquiries from the
 // structured booking request (steps 68 + 70) have preferred_contact_channel.
@@ -108,6 +109,8 @@ export default function BusinessFinanceView({ initialTab = 'finance' }) {
       <div className="flex flex-wrap gap-2 mb-6">
         {[
           ['finance', 'Finance & Revenue Audit'],
+          ['expenses', 'Expense Register'],
+          ['profitability', 'Departure Profitability'],
           ['coupons', 'Coupons Manager'],
           ['customers', 'Customers Directory']
         ].map(([k, label]) => (
@@ -128,8 +131,8 @@ export default function BusinessFinanceView({ initialTab = 'finance' }) {
             {[
               ['Total Enquiries / Bookings', bookings.rows.length, TrendingUp],
               ['Confirmed Trips', totals.confirmedCount, Users],
-              ['Quoted Subtotal (INR)', formatPaise(totals.grossPaise), Ticket],
-              ['Discounts + Net Snapshot', `${formatPaise(totals.discountPaise)} off -> ${formatPaise(totals.netPaise)}`, ShieldAlert]
+              ['Quoted Booking Value (Not Cash)', formatPaise(totals.grossPaise), Ticket],
+              ['Discounts + Net Quoted Snapshot', `${formatPaise(totals.discountPaise)} off -> ${formatPaise(totals.netPaise)}`, ShieldAlert]
             ].map(([label, val, Icon]) => (
               <div key={label} className="rounded-2xl border border-cream/10 bg-cream/[0.03] p-5">
                 <div className="flex justify-between text-xs text-cream/55"><span>{label}</span><Icon size={15} className="text-ember" /></div>
@@ -153,6 +156,10 @@ export default function BusinessFinanceView({ initialTab = 'finance' }) {
           </div>
         </div>
       )}
+
+      {tab === 'expenses' && <ExpenseRegisterPanel />}
+
+      {tab === 'profitability' && <DepartureProfitabilityPanel />}
 
       {tab === 'coupons' && <CouponManagerView embedded />}
 

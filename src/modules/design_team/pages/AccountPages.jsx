@@ -29,7 +29,7 @@ export function WishlistPage() {
         <Container>
           <p className="mb-6 flex items-start gap-2 text-[13.5px] text-muted">
             <Info size={15} className="mt-[2px] shrink-0 text-sky-700" aria-hidden />
-            Saved on this device only. Syncing across devices arrives with customer accounts.
+            Saved on this browser device only. Signed-in cross-device wishlist syncing is not enabled yet.
           </p>
           {saved.length ? (
             <>

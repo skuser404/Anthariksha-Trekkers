@@ -1,6 +1,5 @@
 import { supabase, supabaseEnabled } from './supabase.js';
 import { BUSINESS_IDENTITY, POLICY_VERSIONS } from '../config/complianceConfig.js';
-import { generateBookingPdfDocument } from './pdfDocument.js';
 import { buildBookingRequest, isMissingRpc, toE164, WHATSAPP_CONSENT_VERSION } from './bookingRequest.js';
 import { assertClientBookingAllowed } from './protectionState.js';
 import { isCampaignVariantTrek } from './transportOptions.js';
@@ -202,6 +201,22 @@ export async function getSignedBookingDocumentUrl(storagePath, expiresSec = 180)
  */
 export async function submitCustomerEnquiry({ user, trek, form, business, clientRequestId: providedRequestId = null, couponCode = null, contact = null }) {
   assertClientBookingAllowed('booking');
+  if (
+    trek?.availabilityStatus === 'coming_soon' ||
+    trek?.availability_status === 'coming_soon' ||
+    trek?.availabilityStatus === 'closed' ||
+    trek?.availability_status === 'closed' ||
+    trek?.bookable === false ||
+    trek?.bookingAllowed === false ||
+    trek?.isOpen === false ||
+    trek?.is_open === false
+  ) {
+    throw new Error(
+      trek?.availabilityStatus === 'coming_soon' || trek?.availability_status === 'coming_soon'
+        ? 'This trek is marked Coming Soon; bookings and payments are currently disabled.'
+        : 'Bookings are currently closed or unavailable for this trek.'
+    );
+  }
   if (!supabaseEnabled || !supabase || !user?.id) {
     throw new Error('Please sign in before submitting a trek booking enquiry.');
   }
@@ -292,6 +307,9 @@ export async function submitCustomerEnquiry({ user, trek, form, business, client
       p_package_variant: variantKey,
     }));
     if (error && isMissingRpc(error)) {
+      if (variantKey === 'without_transport') {
+        throw new Error('Without Transport campaign booking requires database migration 90/111. Please contact our team to complete this booking.');
+      }
       error = null;
       data = null;
     } else if (!error && data) {
@@ -407,6 +425,7 @@ export async function submitCustomerEnquiry({ user, trek, form, business, client
     displayedUnitPaise !== authoritativeUnitPaise
   );
 
+  const { generateBookingPdfDocument } = await import('./pdfDocument.js');
   const pdfResult = generateBookingPdfDocument({
     documentKind: 'enquiry_ack',
     enquiryRef: data.enquiry_ref,

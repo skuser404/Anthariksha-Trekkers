@@ -233,10 +233,33 @@ export default function TrekLeadParticipantSheetPanel({
         .filter((g) => g.guide_name.length >= 2);
 
       if (validGuides.length > 0) {
-        const { error: delGuideErr } = await supabase.from('trek_lead_plan_guides').delete().eq('plan_id', planRow.id);
-        if (delGuideErr) throw delGuideErr;
-        const { error: gErr } = await supabase.from('trek_lead_plan_guides').insert(validGuides);
+        const { data: oldGuides, error: oldGuideErr } = await supabase
+          .from('trek_lead_plan_guides')
+          .select('id')
+          .eq('plan_id', planRow.id);
+        if (oldGuideErr) throw oldGuideErr;
+        const oldIds = (oldGuides || []).map((g) => g.id);
+
+        // Insert new guide rows FIRST so a failure never destroys the existing guide list.
+        const { data: insertedGuides, error: gErr } = await supabase
+          .from('trek_lead_plan_guides')
+          .insert(validGuides)
+          .select('id');
         if (gErr) throw gErr;
+
+        if (oldIds.length > 0) {
+          const { error: delGuideErr } = await supabase
+            .from('trek_lead_plan_guides')
+            .delete()
+            .in('id', oldIds);
+          if (delGuideErr) {
+            const newIds = (insertedGuides || []).map((g) => g.id);
+            if (newIds.length > 0) {
+              await supabase.from('trek_lead_plan_guides').delete().in('id', newIds);
+            }
+            throw delGuideErr;
+          }
+        }
       }
 
       if (parsedPreview?.validRows?.length > 0) {

@@ -34,7 +34,8 @@ let tempSeq = 0;
 const keyOf = (l) => l.id || l.tempId;
 
 export default function SocialLinksEditor() {
-  const { canMutate } = useAdminControl();
+  const { canMutate: canMutateFn } = useAdminControl();
+  const canMutate = () => canMutateFn('cms', 'edit') || canMutateFn('cms', 'publish');
   const [original, setOriginal] = useState([]);
   const [working, setWorking] = useState([]);
   const [loading, setLoading] = useState(true);

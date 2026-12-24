@@ -37,8 +37,8 @@ import {
 } from '../../lib/groupTemplates.js';
 
 export default function GroupUpdatesView() {
-  const { user, canAccess, canMutate: canMutateFn } = useAdminControl();
-  const canMutate = canMutateFn();
+  const { user, canAccess, canMutate: canMutateFn, requestStepUp } = useAdminControl();
+  const canMutate = canMutateFn('bookings', 'update') || canMutateFn('bookings', 'approve');
   const [treks, setTreks] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [senders, setSenders] = useState([]);
@@ -379,9 +379,11 @@ export default function GroupUpdatesView() {
     }
     setBusy(true);
     try {
+      const priv = await requestStepUp('ops_send_test_campaign_email');
       const { data, error } = await supabase.functions.invoke('admin-secure-ops', {
         body: {
           action: 'ops_send_test_campaign_email',
+          privileged_session_id: priv?.sessionId || '',
           test_email: testEmail.trim(),
           template_key: templateKey,
           subject: emailPreview.subject,

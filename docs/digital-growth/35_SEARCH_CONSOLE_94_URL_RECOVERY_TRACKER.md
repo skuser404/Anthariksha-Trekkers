@@ -126,3 +126,10 @@ The tool writes these columns, as the brief requires: **URL · Google exclusion 
 | Classifier tool | **Completed** (tested on a synthetic export) | [tools/gsc_classify.mjs](tools/gsc_classify.mjs) |
 | 94 URLs classified by Google's reason | **Blocked**: owner export (D-02) | §2 |
 | Corrective releases (B1, lastmod, unknown-slug 404) | **Implemented but not published** (B1) / **Awaiting approval** (E-08, E-14) | doc 30, doc 33 |
+
+## 8. Update, 24 Dec 2026 afternoon (doc 42)
+
+- **H-N1 / H-N2 now have a code-level mechanism.** `prerenderSitemapRoutes` skips any sitemap URL it cannot build from the static catalogue, so in a production (database) build such a URL is listed but served the noindex app shell. **Fix:** the sitemap now lists only prerendered pages (doc 42 T-04, patch E-24). It is implemented, not published. When the export arrives, check whether the R6 URLs are database-only state places or renamed trek slugs; that would confirm it.
+- **New pattern:** unknown state slugs (`/<state>/destinations/<x>`, `/<state>/itineraries/<x>`) lose noindex after JavaScript, and get a self-canonical, on the live site (doc 42 F-14). **Fixed in the patch** (T-03). Candidate reason in the export: "Soft 404" or "Crawled – currently not indexed" (R7).
+- **Database-only treks** `/experiences/gadaikallu` and `/experiences/bandaje-ballalarayana-durga`: static noindex, runtime indexable, not in the sitemap. Expect them under R6. Owner decision **D-27**.
+- Still **blocked**: no URL-level export (D-02).

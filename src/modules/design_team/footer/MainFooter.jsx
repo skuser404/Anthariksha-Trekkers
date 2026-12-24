@@ -263,7 +263,7 @@ export default function MainFooter() {
             <div
               data-testid="footer-leadership-attribution"
               aria-label="Organisational leadership and team"
-              className="w-full lg:w-auto lg:min-w-[540px] lg:max-w-[680px] rounded-2xl border border-sand-100/15 bg-white/[0.03] px-5 py-4 space-y-3.5"
+              className="w-full min-w-0 lg:flex-1 lg:max-w-[640px] rounded-2xl border border-sand-100/15 bg-white/[0.03] px-5 py-4 space-y-3.5"
             >
               <div className="border-b border-sand-100/15 pb-3">
                 <div className="serif text-[17px] font-medium text-sand-100 tracking-wide">R. Manoj</div>

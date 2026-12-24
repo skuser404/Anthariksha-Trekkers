@@ -30,7 +30,7 @@ html, body {
   background: #0E120F;
   color: #F4EFE6;
   font-family: 'Manrope', system-ui, sans-serif;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Native cursor hidden ONLY where the custom cursor is rendered

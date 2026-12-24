@@ -66,7 +66,7 @@ export function buildTicketQrPayload(booking) {
 
 export default function TicketBookingManagementView({ initialTab = 'A' }) {
   const { canAccess, canMutate: canMutateFn, requestStepUp } = useAdminControl();
-  const canMutate = canMutateFn();
+  const canMutate = canMutateFn('bookings', 'update') || canMutateFn('bookings', 'approve');
   const [tab, setTab] = useState(initialTab);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -211,7 +211,7 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
   };
 
   const confirmedBookings = useMemo(
-    () => bookings.filter((b) => b.status === 'confirmed' || b.status === 'pending'),
+    () => bookings.filter((b) => b.status === 'confirmed' || b.status === 'new' || b.status === 'contacted' || b.status === 'pending'),
     [bookings]
   );
   const completedBookings = useMemo(
@@ -295,6 +295,7 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
         p_booking_id: booking.id,
         p_batch_code: certBatchCode.trim() || null,
         p_participant_name: booking.full_name || null,
+        p_traveller_id: null,
       });
       if (error) {
         if (error.code === 'PGRST202' || /could not find the function/i.test(error.message || '')) {
@@ -382,14 +383,18 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
     const headers = ['Booking ID', 'Customer', 'Email', 'Trek', 'Departure', 'Travellers', 'Status', 'Payment Status', 'Total (INR)', 'Paid (INR)', 'Outstanding (INR)'];
     const sanitizeCell = (v) => {
       const s = String(v ?? '');
-      const escaped = /^[=+\-@]/.test(s) ? `'${s}` : s;
+      const escaped = /^[=+\-@\t\r\n]/.test(s) ? `'${s}` : s;
       return `"${escaped.replace(/"/g, '""')}"`;
     };
     const lines = [headers.join(',')];
     for (const b of bookings.filter(matchSearch)) {
-      const tot = Number(b.total_amount_paise ?? b.final_amount_paise ?? 0) / 100;
-      const pd = Number(b.total_paid_paise ?? 0) / 100;
-      const out = Number(b.outstanding_paise ?? Math.max(0, (tot - pd) * 100)) / 100;
+      const basePaise = Number(b.total_amount_paise ?? b.final_amount_paise ?? 0);
+      const taxPaise = Number(b.tax_amount_paise ?? 0);
+      const totPaise = basePaise + taxPaise;
+      const pdPaise = Number(b.total_paid_paise ?? 0);
+      const tot = totPaise / 100;
+      const pd = pdPaise / 100;
+      const out = Number(b.outstanding_paise ?? Math.max(0, totPaise - pdPaise)) / 100;
       lines.push(
         [
           b.booking_code || b.booking_ref || b.id,
@@ -1280,7 +1285,7 @@ function RecordPaymentModal({ booking, business, payments, onClose, onSaved }) {
       const storagePath = `${booking.user_id || 'manual-customers'}/${booking.id}/${data.invoice_number}.pdf`;
       const up = await uploadPrivateBookingPdf({ storagePath, pdfBytes: pdf.bytes });
       if (up.ok) {
-        await supabase.from('booking_documents').insert({
+        const { error: docErr } = await supabase.from('booking_documents').insert({
           booking_id: booking.id,
           invoice_id: data.invoice_id,
           user_id: booking.user_id || null,
@@ -1290,6 +1295,7 @@ function RecordPaymentModal({ booking, business, payments, onClose, onSaved }) {
           mime_type: 'application/pdf',
           file_size_bytes: pdf.bytes.byteLength,
         });
+        if (docErr) toast(`Payment recorded, but PDF metadata save failed: ${docErr.message}`, 'error');
       }
 
       const tmpl = data.payment_status === 'fully_paid' || data.payment_status === 'paid'
@@ -1403,9 +1409,40 @@ function CancellationPanel({ cancellations, bookings, canMutate, business, onUpd
   async function processDecision(e) {
     e.preventDefault();
     if (!active || !canMutate) return;
+    const bkForCheck = bookings.find((b) => b.id === active.booking_id);
+    const parsedRefundInr = refundAmountInr === '' ? 0 : Number(refundAmountInr);
+    if (!Number.isFinite(parsedRefundInr) || parsedRefundInr < 0) {
+      toast('Refund amount must be a valid non-negative number.', 'error');
+      return;
+    }
+    const amountPaise = refundAmountInr !== '' ? inrToPaise(parsedRefundInr) : 0;
+    const paidCapPaise = Number(bkForCheck?.total_paid_paise ?? 0);
+    if (bkForCheck && amountPaise > paidCapPaise) {
+      toast(`Refund amount cannot exceed verified paid amount (₹${(paidCapPaise / 100).toLocaleString('en-IN')}).`, 'error');
+      return;
+    }
+    if (active.status === 'approved' || active.status === 'rejected') {
+      toast(`Cancellation request is already finalized (${active.status}).`, 'error');
+      return;
+    }
+    if (decision === 'rejected' && ['approved', 'refund_processing', 'partially_refunded', 'refunded'].includes(refundStatus)) {
+      toast('Rejected cancellations cannot use an approved or payout refund status.', 'error');
+      return;
+    }
+    if (decision === 'rejected' && amountPaise > 0) {
+      toast('Rejected cancellations must have a zero refund amount.', 'error');
+      return;
+    }
+    if ((refundStatus === 'refunded' || refundStatus === 'partially_refunded') && amountPaise <= 0) {
+      toast('Enter a positive refund amount before marking refunded or partially refunded.', 'error');
+      return;
+    }
+    if ((refundStatus === 'refunded' || refundStatus === 'partially_refunded') && !refundRef.trim()) {
+      toast('Enter a bank/UPI/Razorpay refund reference before marking refunded.', 'error');
+      return;
+    }
     setBusy(true);
     try {
-      const amountPaise = refundAmountInr !== '' ? inrToPaise(Number(refundAmountInr)) : 0;
       const { data, error } = await supabase.rpc('admin_process_cancellation_refund', {
         p_cancellation_id: active.id,
         p_decision: decision,
@@ -1529,7 +1566,7 @@ function CancellationPanel({ cancellations, bookings, canMutate, business, onUpd
               <option value="refunded">Fully Refunded</option>
               <option value="rejected">No Refund / Rejected</option>
             </select>
-            <input type="number" min={0} placeholder="Refund Amount (INR)" value={refundAmountInr} onChange={(e) => setRefundAmountInr(e.target.value)} className="h-9 px-2.5 rounded bg-cream/[0.04] border border-cream/15" />
+            <input type="number" min={0} step="0.01" placeholder="Refund Amount (INR)" value={refundAmountInr} onChange={(e) => setRefundAmountInr(e.target.value)} className="h-9 px-2.5 rounded bg-cream/[0.04] border border-cream/15" />
             <input placeholder="Bank / Refund Ref" value={refundRef} onChange={(e) => setRefundRef(e.target.value)} className="h-9 px-2.5 rounded bg-cream/[0.04] border border-cream/15" />
           </div>
           <input placeholder="Finance approval notes" value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full h-9 px-2.5 rounded bg-cream/[0.04] border border-cream/15" />

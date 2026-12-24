@@ -97,6 +97,25 @@ export function corsHeadersFor(origin, allowedRaw) {
 const json = (body, status = 200, extra = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra } });
 
+function resolveCorrelationId(req) {
+  const raw = String(req?.headers?.get?.('X-Correlation-ID') || '').trim();
+  if (/^[A-Za-z0-9._-]{8,64}$/.test(raw)) return raw;
+  const rand = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID().slice(0, 12)
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  return `pay-${rand}`;
+}
+
+function logPaymentEvent(level, event, correlationId, meta = {}) {
+  const safe = {};
+  for (const [k, v] of Object.entries(meta)) {
+    safe[k] = /secret|token|signature|key|email|phone|authorization/i.test(k) ? '[REDACTED]' : v;
+  }
+  const line = JSON.stringify({ ts: new Date().toISOString(), level, service: 'payment-gateway', event, correlationId, ...safe });
+  if (level === 'error') console.error(line);
+  else console.info(line);
+}
+
 function serviceClient(deps) {
   const url = deps.getEnv('SUPABASE_URL') || '';
   const key = deps.getEnv('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -105,21 +124,31 @@ function serviceClient(deps) {
 }
 
 export async function handlePaymentGatewayRequest(req, deps) {
+  const corrId = resolveCorrelationId(req);
   const url = new URL(req.url);
-  if (/\/webhook\/?$/.test(url.pathname)) return handleWebhook(req, deps);
+  if (/\/webhook\/?$/.test(url.pathname)) {
+    const whRes = await handleWebhook(req, deps);
+    const whHeaders = new Headers(whRes.headers);
+    whHeaders.set('X-Correlation-ID', corrId);
+    if (whRes.status >= 400) logPaymentEvent('error', 'webhook_error', corrId, { status: whRes.status });
+    return new Response(whRes.body, { status: whRes.status, headers: whHeaders });
+  }
 
   const allowedRaw = deps.getEnv('ALLOWED_ORIGINS');
   const origin = req.headers.get('Origin');
   const cors = corsHeadersFor(origin, allowedRaw);
-  if (origin && !cors['Access-Control-Allow-Origin']) return json({ error: 'Origin not allowed.' }, 403, cors);
-  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-  if (req.method !== 'POST') return json({ error: 'POST required.' }, 405, cors);
-  if (Number(req.headers.get('Content-Length') || 0) > MAX_BODY) return json({ error: 'Payload too large.' }, 413, cors);
+  const withCorr = (extra = {}) => ({ ...extra, 'X-Correlation-ID': corrId });
+  if (origin && !cors['Access-Control-Allow-Origin']) return json({ error: 'Origin not allowed.', correlationId: corrId }, 403, withCorr(cors));
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: withCorr(cors) });
+  if (req.method !== 'POST') return json({ error: 'POST required.', correlationId: corrId }, 405, withCorr(cors));
+  if (Number(req.headers.get('Content-Length') || 0) > MAX_BODY) return json({ error: 'Payload too large.', correlationId: corrId }, 413, withCorr(cors));
 
   const res = await handleCustomer(req, deps);
   const headers = new Headers(res.headers);
   headers.delete('Access-Control-Allow-Origin');
   for (const [k, v] of Object.entries(cors)) headers.set(k, v);
+  headers.set('X-Correlation-ID', corrId);
+  if (res.status >= 500) logPaymentEvent('error', 'customer_handler_error', corrId, { status: res.status });
   return new Response(res.body, { status: res.status, headers });
 }
 
@@ -249,7 +278,12 @@ async function handleWebhook(req, deps) {
   // so a payment already in flight is still recorded.
   if (!cfg.webhookSecret) return json({ error: 'Webhook not configured.' }, 503);
   if (Number(req.headers.get('Content-Length') || 0) > MAX_BODY) return json({ error: 'Payload too large.' }, 413);
-  const raw = await req.text();
+  let raw;
+  try {
+    raw = await req.text();
+  } catch {
+    return json({ error: 'Unable to read request body.' }, 400);
+  }
   if (new TextEncoder().encode(raw).byteLength > MAX_BODY) return json({ error: 'Payload too large.' }, 413);
 
   const signature = req.headers.get('X-Razorpay-Signature') || '';

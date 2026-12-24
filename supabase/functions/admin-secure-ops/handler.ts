@@ -76,7 +76,7 @@ export function hasCrLfOrNull(value) {
   return HEADER_INJECTION_RE.test(String(value || ''));
 }
 
-export function validateTrustedSmtpConfig({ smtpRow, smtpSecret, approvedHostsRaw }) {
+export function validateTrustedSmtpConfig({ smtpRow, smtpSecret, approvedHostsRaw, enforceAllowlistRaw }) {
   if (!smtpRow || typeof smtpRow !== 'object') {
     return { ok: false, error: 'SMTP configuration missing in email_settings.' };
   }
@@ -129,8 +129,17 @@ export function validateTrustedSmtpConfig({ smtpRow, smtpSecret, approvedHostsRa
     if (approvedHosts.length > 0 && !approvedHosts.includes(smtpHost)) {
       return { ok: false, error: 'Configured SMTP host is not in APPROVED_SMTP_HOSTS allowlist.' };
     }
-    if (approvedHosts.length === 0 && String(globalThis?.Deno?.env?.get?.('ENFORCE_SMTP_ALLOWLIST') || '').toLowerCase() === 'true') {
-      return { ok: false, error: 'APPROVED_SMTP_HOSTS allowlist is required when ENFORCE_SMTP_ALLOWLIST=true.' };
+    const enforceVal = enforceAllowlistRaw !== undefined ? enforceAllowlistRaw : globalThis?.Deno?.env?.get?.('ENFORCE_SMTP_ALLOWLIST');
+    const runtimeEnv = String(
+      globalThis?.Deno?.env?.get?.('ENVIRONMENT') ||
+      globalThis?.Deno?.env?.get?.('APP_ENV') ||
+      ''
+    ).toLowerCase();
+    const allowlistRequired =
+      String(enforceVal || '').toLowerCase() === 'true' ||
+      (enforceVal === undefined && runtimeEnv === 'production');
+    if (approvedHosts.length === 0 && allowlistRequired) {
+      return { ok: false, error: 'APPROVED_SMTP_HOSTS allowlist is required when ENFORCE_SMTP_ALLOWLIST=true or in production.' };
     }
   }
 
@@ -151,7 +160,7 @@ export async function sendSecurityNotification({ deps, adminClient, to, subject,
     const { data: smtpRow, error } = await adminClient.from('email_settings').select('*').eq('id', 1).maybeSingle();
     if (error || !smtpRow) return { sent: false, reason: 'smtp_not_configured' };
     const smtpSecret = deps.getEnv('SMTP_SECRET') || '';
-    const validated = validateTrustedSmtpConfig({ smtpRow, smtpSecret, approvedHostsRaw: deps.getEnv('APPROVED_SMTP_HOSTS') });
+    const validated = validateTrustedSmtpConfig({ smtpRow, smtpSecret, approvedHostsRaw: deps.getEnv('APPROVED_SMTP_HOSTS'), enforceAllowlistRaw: deps.getEnv('ENFORCE_SMTP_ALLOWLIST') });
     if (!validated.ok) return { sent: false, reason: 'smtp_invalid' };
     const cfg = validated.config;
     const from = cfg.senderName ? `${cfg.senderName} <${cfg.senderEmail}>` : cfg.senderEmail;

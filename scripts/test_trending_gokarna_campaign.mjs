@@ -64,7 +64,7 @@ await test('3. Gokarna NY 2027 campaign never sets unconditional discounted offe
   assert.equal(GOKARNA_NY27_CAMPAIGN.savingsInr, 1501);
   assert.equal(GOKARNA_NY27_CAMPAIGN.couponCode, 'ATNEWYEAR2027');
   assert.equal(GOKARNA_NY27_CAMPAIGN.departureReference, '30 December night from Bangalore');
-  assert.equal(GOKARNA_NY27_CAMPAIGN.contactPhone, '9187876375');
+  assert.equal(GOKARNA_NY27_CAMPAIGN.contactPhone, '9902704361');
 });
 
 await test('4. Gokarna NY 2027 preserves exact 11 highlights, 4 inclusions & 2D/1N itinerary with optional Honnavara', () => {

@@ -21,6 +21,8 @@ begin
   end if;
 end $$;
 
+drop trigger if exists trg_certificate_batch_items_approval_guard on public.certificate_batch_items;
+drop function if exists public.fn_certificate_batch_items_approval_guard();
 drop trigger if exists trg_certificate_batches_approval_guard on public.certificate_batches;
 drop function if exists public.fn_certificate_batches_approval_guard();
 alter table public.certificate_batch_items drop constraint if exists certificate_batch_items_review_id_fkey;

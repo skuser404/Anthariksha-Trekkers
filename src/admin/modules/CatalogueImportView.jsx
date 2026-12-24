@@ -225,6 +225,7 @@ export default function CatalogueImportView() {
       });
 
       const batchId = Array.isArray(batchRow) ? batchRow[0]?.id : batchRow?.id;
+      const appliedKeys = new Set();
       let appliedCount = 0;
 
       for (const r of chosen.slice(0, 250)) {
@@ -279,6 +280,7 @@ export default function CatalogueImportView() {
             pricing_status: 'coming_soon',
             booking_enabled: false
           }, { onConflict: 'id' });
+          appliedKeys.add(r.targetKey);
           appliedCount += 1;
         } else if (importType === 'faqs') {
           const n = r.normalized;
@@ -294,6 +296,7 @@ export default function CatalogueImportView() {
               source_url: n.source_url,
               publication_status: 'draft'
             });
+            appliedKeys.add(r.targetKey);
             appliedCount += 1;
           } catch {
             // Do not count failed FAQ rows as applied.
@@ -310,9 +313,12 @@ export default function CatalogueImportView() {
           validation_status: r.validationStatus,
           errors: r.errors,
           warnings: r.warnings,
-          applied: true
+          applied: appliedKeys.has(r.targetKey)
         }));
-        await supabase.from('catalogue_import_rows').insert(auditRows).catch(() => {});
+        const { error: auditErr } = await supabase.from('catalogue_import_rows').insert(auditRows);
+        if (auditErr) {
+          toast(`Imported ${appliedCount} record(s), but audit row logging failed: ${auditErr.message}`, 'warning');
+        }
       }
 
       setStageIdx(7);

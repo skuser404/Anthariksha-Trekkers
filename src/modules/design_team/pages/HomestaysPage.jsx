@@ -302,9 +302,16 @@ export default function HomestaysPage() {
                               type="button"
                               onClick={() => openBooking({
                                 id: exp.id || exp.slug,
+                                slug: exp.slug,
                                 name: exp.title,
-                                price: exp.price,
-                                offerPrice: exp.offerPrice,
+                                region: exp.location,
+                                priceInr: pricing.hasPrice && pricing.sellingPaise != null ? Math.round(pricing.sellingPaise / 100) : exp.price,
+                                displayedUnitPricePaise: pricing.hasPrice && pricing.sellingPaise != null ? Math.round(pricing.sellingPaise) : null,
+                                originalPriceInr: exp.price,
+                                pricing,
+                                pricingTier: exp.pricingTier || null,
+                                supportsTransportVariants: true,
+                                durationDays: exp.durationDays,
                                 availabilityStatus: pricing.availabilityStatus,
                                 bookingAllowed: true
                               })}

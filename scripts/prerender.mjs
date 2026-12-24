@@ -88,8 +88,26 @@ function htmlEscape(value) {
 const truncateDesc = clampDescription;
 
 function absImg(imgPath) {
-  if (!imgPath) return `${SITE_ORIGIN}/images/logo.png`;
+  if (!imgPath) return `${SITE_ORIGIN}/images/web/hero-sunrise-1600.webp`;
   return String(imgPath).startsWith('http') ? imgPath : `${SITE_ORIGIN}${imgPath.startsWith('/') ? '' : '/'}${imgPath}`;
+}
+
+function statePrimaryImage(state, candidateSlugs = []) {
+  const bySlug = new Map(state.destinations.map((d) => [d.slug, d]));
+  const pickFromDest = (dest) => {
+    if (!dest) return null;
+    const imgs = (state.images[dest.id] || []).filter((img) => img?.image_url);
+    return (imgs.find((i) => i.is_primary) || imgs[0] || null)?.image_url || null;
+  };
+  for (const slug of candidateSlugs) {
+    const found = pickFromDest(bySlug.get(slug));
+    if (found) return found;
+  }
+  for (const dest of state.destinations) {
+    const found = pickFromDest(dest);
+    if (found) return found;
+  }
+  return null;
 }
 
 function navLinksHtml() {
@@ -225,10 +243,19 @@ export function resolvePagePayload(pathname) {
     const stateLinks = STATE_GUIDES.map(
       (g) => `<li><a href="${g.prefix}">${htmlEscape(STATE_BY_PREFIX[g.prefix]?.name || g.code)} Tourism Guide</a></li>`
     ).join('');
+    const extraLinksHtml = pathname === '/offers'
+      ? `<section><h2>Active Seasonal Campaigns</h2><ul><li><a href="/new-year-gokarna-2027">Gokarna Beachside New Year 2027 — Coastal Celebration &amp; Trek</a></li></ul></section>`
+      : (pathname === '/packages' || pathname === '/destinations')
+        ? `<section><h2>Extended &amp; Outstation Getaways</h2><ul>${['wayanad', 'manali', 'coorg', 'chikmagalur-backpacking']
+            .map((id) => TREKS.find((t) => t.id === id))
+            .filter(Boolean)
+            .map((t) => `<li><a href="/experiences/${htmlEscape(t.slug || t.id)}">${htmlEscape(t.name)} — ${htmlEscape(t.region)} (${htmlEscape(t.duration)})</a></li>`)
+            .join('')}</ul></section>`
+        : '';
     return {
       title: m.title,
       description: truncateDesc(m.description),
-      image: `${SITE_ORIGIN}${m.hero || '/images/web/hero-sunrise-1600.webp'}`,
+      image: `${SITE_ORIGIN}${m.hero || m.ogImage || '/images/web/hero-sunrise-1600.webp'}`,
       hero: m.hero || null,
       chunk: STATIC_CHUNKS[pathname] || null,
       schemas: pathname === '/' ? [WEBSITE_LD] : [],
@@ -239,6 +266,7 @@ export function resolvePagePayload(pathname) {
           <p>${htmlEscape(m.description)}</p>
           ${m.intro ? `<p>${htmlEscape(m.intro)}</p>` : ''}
         </section>
+        ${extraLinksHtml}
         <section>
           <h2>Karnataka Trekking Guides</h2>
           <ul>${guideLinks}</ul>
@@ -303,7 +331,7 @@ export function resolvePagePayload(pathname) {
             ${(story.length ? story : [desc]).map((p) => `<p>${htmlEscape(p)}</p>`).join('')}
             ${highlights.length ? `<h2>Trek Highlights</h2><ul>${highlights.map((h) => `<li>${htmlEscape(h)}</li>`).join('')}</ul>` : ''}
             ${itinerary.length ? `<h2>Itinerary Overview</h2>${itinerary.map((d) => `<section><h3>${htmlEscape(d.title || 'Day Plan')}</h3>${Array.isArray(d.items) ? `<ul>${d.items.map((it) => `<li>${htmlEscape(it)}</li>`).join('')}</ul>` : ''}</section>`).join('')}` : ''}
-            ${guideIds.length ? `<h2>Plan Your Trip</h2><ul>${guideIds.map((id) => `<li><a href="/destinations/${id}">${htmlEscape(DESTINATION_GUIDES[id].h1)}</a></li>`).join('')}</ul>` : ''}
+            ${guideIds.length ? `<h2>Plan Your Trip</h2><ul>${guideIds.map((id) => `<li><a href="/destinations/${id}">${htmlEscape(DESTINATION_GUIDES[id].h1)}</a></li>`).join('')}${trek.id === 'gokarna' ? '<li><a href="/new-year-gokarna-2027">Gokarna Beachside New Year 2027</a></li>' : ''}</ul>` : (trek.id === 'gokarna' ? '<h2>Seasonal Edition</h2><ul><li><a href="/new-year-gokarna-2027">Gokarna Beachside New Year 2027</a></li></ul>' : '')}
             <p><a href="/contact">Ask about dates or a private group</a></p>
             <h2>More Guided Treks</h2>
             <ul>${relatedLinks}</ul>
@@ -380,6 +408,7 @@ export function resolvePagePayload(pathname) {
       return {
         title: landingSeo.title,
         description: desc,
+        image: absImg(statePrimaryImage(state)),
         schemas: [],
         body: `<main>
           ${navLinksHtml()}
@@ -398,16 +427,24 @@ export function resolvePagePayload(pathname) {
     if (pathname === `${prefix}/itineraries`) {
       const indexSeo = stateItinerariesSeo(state.name);
       const desc = indexSeo.description;
+      const firstItnSlugs = state.itineraries.flatMap((i) => [
+        i.primary_destination_slug,
+        ...(i.days || []).flatMap((d) => (d.stops || []).map((st) => st.destination_slug))
+      ]).filter(Boolean);
       return {
         title: indexSeo.title,
         description: desc,
+        image: absImg(statePrimaryImage(state, firstItnSlugs)),
         schemas: [],
         body: `<main>
           ${navLinksHtml()}
           <article>
             <h1>${htmlEscape(state.name)} Multi-Day Curated Itineraries</h1>
             <p>${htmlEscape(desc)}</p>
+            <h2>All ${state.itineraries.length} ${htmlEscape(state.name)} itineraries</h2>
             <ul>${state.itineraries.map((i) => `<li><a href="${prefix}/itineraries/${htmlEscape(i.slug)}">${htmlEscape(i.title)} (${i.duration_days}D/${i.duration_nights}N)</a> — ${htmlEscape(i.subtitle || i.overview || '')}</li>`).join('')}</ul>
+            <h2>Plan your ${htmlEscape(state.name)} trip</h2>
+            <p><a href="${prefix}">${htmlEscape(state.name)} travel guide and destinations</a> · <a href="/contact">Ask us to plan a custom trip from Bangalore</a></p>
           </article>
         </main>`
       };
@@ -476,12 +513,18 @@ export function resolvePagePayload(pathname) {
           const d = st.destination_slug && state.destinations.find((x) => x.slug === st.destination_slug);
           return d ? `<a href="${prefix}/destinations/${htmlEscape(d.slug)}">${label}</a>` : label;
         };
+        const itnSlugs = [
+          itn.primary_destination_slug,
+          ...(itn.days || []).flatMap((d) => (d.stops || []).map((st) => st.destination_slug))
+        ].filter(Boolean);
+        const itnImg = statePrimaryImage(state, itnSlugs);
         const tripSchema = {
           '@context': 'https://schema.org',
           '@type': 'TouristTrip',
           name: itn.title,
           description: desc,
           url: `${SITE_ORIGIN}${pathname}`,
+          image: absImg(itnImg),
           provider: BRAND_REF
         };
         const days = Array.isArray(itn.days) ? itn.days : [];
@@ -490,6 +533,7 @@ export function resolvePagePayload(pathname) {
           leafName: itn.title,
           chunk: 'StateItineraryDetailPage',
           description: desc,
+          image: absImg(itnImg),
           schemas: [tripSchema],
           body: `<main>
             ${navLinksHtml()}
@@ -578,6 +622,16 @@ function injectHeadAndRoot(templateHtml, { pathname, payload, chunks = [] }) {
     out = out.replace(
       /<meta name="twitter:image" content="[^"]*"\s*\/?>/,
       `<meta name="twitter:image" content="${htmlEscape(payload.image)}" />`
+    );
+  }
+  if (payload.title) {
+    out = out.replace(
+      /<meta property="og:image:alt" content="[^"]*"\s*\/?>/,
+      `<meta property="og:image:alt" content="${htmlEscape(payload.title)}" />`
+    );
+    out = out.replace(
+      /<meta name="twitter:image:alt" content="[^"]*"\s*\/?>/,
+      `<meta name="twitter:image:alt" content="${htmlEscape(payload.title)}" />`
     );
   }
 

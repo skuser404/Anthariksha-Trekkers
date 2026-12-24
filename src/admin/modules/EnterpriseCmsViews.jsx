@@ -72,7 +72,8 @@ const DEFAULT_PAGES = [
 ];
 
 export function VisualPageBuilderView() {
-  const { user, canMutate } = useAdminControl();
+  const { user, canMutate: canMutateFn } = useAdminControl();
+  const canMutate = () => canMutateFn('cms', 'edit') || canMutateFn('cms', 'publish');
   const { rows: remotePages, reload } = useTable('visual_pages', { order: 'page_key' });
   const pages = remotePages.length ? remotePages : DEFAULT_PAGES;
 
@@ -305,7 +306,8 @@ export function VisualPageBuilderView() {
 
 // ── Unified Website CMS (Site Settings, Destinations, Reviews, FAQs, Banners) ──
 export function UnifiedCmsManagerView() {
-  const { user, canMutate } = useAdminControl();
+  const { user, canMutate: canMutateFn } = useAdminControl();
+  const canMutate = () => canMutateFn('cms', 'edit') || canMutateFn('cms', 'publish');
   const [tab, setTab] = useState('settings');
 
   const site = useTable('site_settings', { limit: 1 });
@@ -789,7 +791,8 @@ export function UnifiedCmsManagerView() {
 
 // ── Centralized Object Storage Media Library ───────────────────────────────────
 export function MediaLibraryView() {
-  const { canMutate } = useAdminControl();
+  const { canMutate: canMutateFn } = useAdminControl();
+  const canMutate = () => canMutateFn('gallery', 'upload') || canMutateFn('cms', 'edit');
   const [bucket, setBucket] = useState('trek-images');
   const [items, setItems] = useState([]);
   const [hasMore, setHasMore] = useState(false);

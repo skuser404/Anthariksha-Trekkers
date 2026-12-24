@@ -2,7 +2,16 @@
 -- 109R_PHASE2_BACKEND_SCHEMA_ROLLBACK.sql  (STAGING ONLY — NOT FOR PRODUCTION)
 -- Reverts ONLY the additive objects introduced by Step 109.
 -- Preserves all existing bookings, refunds, email logs, and campaigns.
+--
+-- WARNING (N-6 — PAIRED ROLLBACK REQUIRED):
+--   DO NOT run 109R while admin-secure-ops (Dec 2026+) is deployed.
+--   109R drops email_events.payment_id, group_communication_campaigns.category,
+--   group_communication_campaigns.is_marketing, and removes 'processing' /
+--   'delivered' / 'bounced' / 'skipped_invalid' status values used by
+--   operationsOps.ts. Roll back the Edge Function FIRST, then run 109R.
 -- ============================================================================
+
+begin;
 
 do $$
 declare
@@ -45,3 +54,7 @@ alter table public.email_campaign_recipients add constraint email_campaign_recip
 alter table public.email_campaign_recipients
   drop column if exists claimed_at,
   drop column if exists updated_at;
+
+notify pgrst, 'reload schema';
+
+commit;

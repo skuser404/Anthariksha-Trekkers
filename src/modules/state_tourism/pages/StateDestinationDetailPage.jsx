@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { Badge, Container, EmptyState, LoadingState, PageHero } from '../../../design/primitives.jsx';
 import { usePageTitle } from '../../../app/usePageTitle.js';
+import { useCatalogueItemSeo } from '../../../app/useCatalogueItemSeo.js';
 import { stateDestinationSeo } from '../../../config/seoMeta.js';
 import ImageLightbox from '../../../components/ImageLightbox.jsx';
 import {
@@ -44,6 +45,8 @@ export default function StateDestinationDetailPage({ stateCode = 'TN' }) {
     seo ? seo.title : `${cfg.name} Destination`,
     seo ? { description: seo.description, image: destination.primary_image?.image_url || undefined } : null
   );
+  // Unknown slugs stay noindex with no canonical once the catalogue has settled (doc 42 T-03).
+  useCatalogueItemSeo(slug, Boolean(destination), !loading);
 
   if (loading) {
     return (

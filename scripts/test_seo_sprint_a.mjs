@@ -268,7 +268,7 @@ await test('A4: index.html holds the one TravelAgency entity, with the shared @i
   assert.equal(indexLd['@id'], ORGANIZATION_ID);
   assert.equal(indexLd.name, 'Anthariksha Trekkers');
   assert.equal(indexLd.url, `${SITE_ORIGIN}/`);
-  assert.deepEqual(indexLd.sameAs, ['https://www.instagram.com/anthariksha_trekkers/'], 'only the published Instagram profile');
+  assert.deepEqual(indexLd.sameAs, ['https://www.instagram.com/anthariksha_trekkers/', 'https://www.linkedin.com/company/anthariksha-trekkers/'], 'only verified public Instagram and LinkedIn company profiles');
   for (const k of ['aggregateRating', 'review', 'offers', 'alternateName', 'legalName', 'streetAddress', 'award']) assert.ok(!(k in indexLd), `no ${k}`);
   assert.ok(!('streetAddress' in (indexLd.address || {})), 'no street address');
   assert.ok(fs.existsSync(path.join(ROOT, 'public', new URL(indexLd.logo).pathname)), 'logo file exists');

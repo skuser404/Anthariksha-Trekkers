@@ -46,7 +46,8 @@ function rowToForm(h) {
 }
 
 export default function HomestayManagerView() {
-  const { canAccess, canMutate } = useAdminControl();
+  const { canAccess, canMutate: canMutateFn } = useAdminControl();
+  const canMutate = () => canMutateFn('treks', 'edit') || canMutateFn('cms', 'edit');
   const homestays = useTable('homestays', { order: 'display_order' });
   const treks = useTable('treks', { select: 'id, name, publication_status', order: 'name' });
   const states = useTable('catalogue_states', { select: 'code, name, display_order', order: 'display_order' });

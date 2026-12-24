@@ -29,7 +29,6 @@ import {
   savePendingBookingTrek,
   submitCustomerEnquiry,
 } from '../lib/bookingService.js';
-import { triggerPdfDownload } from '../lib/pdfDocument.js';
 import { buildWhatsAppEnquiryUrl, WHATSAPP_API_STATUS, PAYMENT_GATEWAY_STATUS } from '../lib/integrations.js';
 import { buildTemplateWhatsAppHandoffUrl } from '../lib/whatsappTemplates.js';
 import { toE164, contactChoiceErrors } from '../lib/bookingRequest.js';
@@ -118,13 +117,31 @@ export default function BookingModal() {
   const [whatsappServiceConsent, setWhatsappServiceConsent] = useState(false);
   const [submitBusy, setSubmitBusy] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const seededForRef = useRef('');
+  const inFlightRef = useRef(false);
   const [submitted, setSubmitted] = useState(null);
 
   const nameRef = useRef(null);
   const userRef = useRef(user);
   userRef.current = user;
 
+  const isTrekUnavailable = (candidate) =>
+    Boolean(
+      candidate?.availabilityStatus === 'coming_soon' ||
+      candidate?.availability_status === 'coming_soon' ||
+      candidate?.availabilityStatus === 'closed' ||
+      candidate?.availability_status === 'closed' ||
+      candidate?.bookable === false ||
+      candidate?.bookingAllowed === false ||
+      candidate?.isOpen === false ||
+      candidate?.is_open === false
+    );
+
   const hydrateAndOpenForTrek = (selectedTrek, justAuthenticated = false) => {
+    if (isTrekUnavailable(selectedTrek)) {
+      clearPendingBookingTrek();
+      return;
+    }
     setTrek(selectedTrek);
     setSubmitted(null);
     setSubmitError('');
@@ -154,6 +171,10 @@ export default function BookingModal() {
   useEffect(() => {
     const onOpen = (e) => {
       const detail = e.detail || {};
+      if (isTrekUnavailable(detail)) {
+        clearPendingBookingTrek();
+        return;
+      }
       const currentUser = userRef.current;
       if (!currentUser || currentUser.is_anonymous) {
         savePendingBookingTrek(detail);
@@ -187,15 +208,21 @@ export default function BookingModal() {
     const seedName = displayName(user) || '';
     const seedEmail = user.email || '';
 
-    setForm((prev) => ({
-      ...EMPTY_FORM,
-      customerName: seedName,
-      customerEmail: seedEmail,
-      departureDate: defaultDate,
-      packageVariant: prev.packageVariant === 'without_transport' ? 'without_transport' : 'with_transport',
-      transportPref: prev.packageVariant === 'without_transport' ? 'self_arrival' : 'group_coach',
-      travellers: resizeTravellers(EMPTY_FORM.travellers, EMPTY_FORM.travellerCount, seedName),
-    }));
+    const intendedVar = trek?.packageVariant === 'without_transport' ? 'without_transport' : 'with_transport';
+    const seedKey = `${trek.id || ''}:${trek.packageVariant || ''}:${user.id || ''}`;
+    const shouldReset = seededForRef.current !== seedKey;
+    seededForRef.current = seedKey;
+    if (shouldReset) {
+      setForm(() => ({
+        ...EMPTY_FORM,
+        customerName: seedName,
+        customerEmail: seedEmail,
+        departureDate: defaultDate,
+        packageVariant: intendedVar,
+        transportPref: intendedVar === 'without_transport' ? 'self_arrival' : 'group_coach',
+        travellers: resizeTravellers(EMPTY_FORM.travellers, EMPTY_FORM.travellerCount, seedName),
+      }));
+    }
 
     Promise.all([fetchCustomerProfile(user).catch(() => null), fetchBusinessBillingConfig()]).then(
       ([prof, biz]) => {
@@ -217,7 +244,7 @@ export default function BookingModal() {
     return () => {
       alive = false;
     };
-  }, [trek, user]);
+  }, [trek, user?.id]);
 
   const setField = (key) => (e) => {
     const val = e.target.value;
@@ -336,6 +363,17 @@ export default function BookingModal() {
       if (!waCheck.valid) next.whatsappNumber = waCheck.error;
     }
     if (!form.departureDate) next.departureDate = 'Select your preferred departure date.';
+    else if (form.departureDate < todayIso()) next.departureDate = 'Choose today or an upcoming departure date.';
+    if (Array.isArray(form.travellers)) {
+      const missingName = form.travellers.some((tr) => String(tr?.full_name || '').trim().length < 2);
+      const badAge = form.travellers.some((tr) => {
+        if (tr?.age === '' || tr?.age == null) return false;
+        const n = Number(tr.age);
+        return !Number.isFinite(n) || n < 5 || n > 90;
+      });
+      if (missingName) next.travellers = 'Enter the full name for each listed traveller.';
+      else if (badAge) next.travellers = 'Traveller age must be between 5 and 90 years.';
+    }
     if (!form.pickupLocation.trim()) next.pickupLocation = 'Enter your preferred pickup location.';
     if (!form.emergencyContact.trim()) next.emergencyContact = 'Emergency contact name & phone is required.';
     if (!policyAccepted) next.policy = 'Please agree to Terms & Conditions and Cancellation Policy.';
@@ -363,13 +401,14 @@ export default function BookingModal() {
       );
       return;
     }
-    if (submitBusy) return;
+    if (inFlightRef.current || submitBusy) return;
     const rateGate = checkActionRateLimit({ action: 'booking_submit' });
     if (!rateGate.allowed) {
       setSubmitError(rateGate.message || 'Online booking is temporarily busy. Please try again shortly.');
       return;
     }
     if (!validateForm()) return;
+    inFlightRef.current = true;
     setSubmitBusy(true);
     setSubmitError('');
     try {
@@ -420,6 +459,7 @@ export default function BookingModal() {
     } catch (err) {
       setSubmitError(err?.message || 'Unable to submit enquiry. Please review your details.');
     } finally {
+      inFlightRef.current = false;
       setSubmitBusy(false);
     }
   }
@@ -538,7 +578,10 @@ export default function BookingModal() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
-                  onClick={() => triggerPdfDownload(submitted.pdfResult)}
+                  onClick={async () => {
+                    const { triggerPdfDownload } = await import('../lib/pdfDocument.js');
+                    triggerPdfDownload(submitted.pdfResult);
+                  }}
                   className="h-11 px-4 rounded-field border border-line-field bg-white font-bold text-[13.5px] text-forest-900 hover:bg-mist-50 inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <FileDown size={16} aria-hidden />

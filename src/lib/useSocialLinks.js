@@ -25,14 +25,22 @@ export function refreshSocialLinks() {
   if (!supabaseEnabled || !supabase) return Promise.resolve(state);
   if (inflight) return inflight;
   inflight = (async () => {
+    const fallbackTimer = typeof setTimeout === 'function'
+      ? setTimeout(() => {
+          if (!state.loaded) emit({ links: FALLBACK, loaded: false, fallback: true });
+        }, 1800)
+      : null;
     try {
       let res = await supabase
         .from('social_links')
         .select('platform, label, url, handle, icon_key, is_active, display_order')
         .eq('is_active', true)
         .order('display_order', { ascending: true });
-      // icon_key arrives with staging step 20; older schemas fall back to the original columns.
-      if (res.error) {
+      // icon_key arrives with staging step 20; older schemas fall back to the original columns
+      // ONLY when the error points at a missing column (never double-fetch on network errors).
+      const errMsg = String(res.error?.message || '');
+      const missingIconCol = Boolean(res.error) && (res.error.code === '42703' || res.error.code === 'PGRST204' || /icon_key/i.test(errMsg));
+      if (missingIconCol) {
         res = await supabase
           .from('social_links')
           .select('platform, label, url, handle, is_active, display_order')
@@ -45,6 +53,7 @@ export function refreshSocialLinks() {
       // Backend unreachable: show the static fallback only if nothing was loaded yet.
       if (!state.loaded) emit({ links: FALLBACK, loaded: true, fallback: true });
     } finally {
+      if (fallbackTimer) clearTimeout(fallbackTimer);
       inflight = null;
     }
     return state;
