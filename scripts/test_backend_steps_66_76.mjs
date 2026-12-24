@@ -64,11 +64,15 @@ await test('staging files name only the staging project, never production', () =
   }
 });
 
+const R00_REL = 'ANTHARIKSHA_PRODUCTION_SQL/PRODUCTION_RECONCILIATION_R00_READ_ONLY_INVENTORY.sql';
+const hasR00 = fs.existsSync(path.join(ROOT, R00_REL));
+
 await test('no secrets or keys in any step 66–76 file, R00 or the Edge Function', () => {
   const files = [...ALL.map((f) => resolveSqlRel(f)),
-    'ANTHARIKSHA_PRODUCTION_SQL/PRODUCTION_RECONCILIATION_R00_READ_ONLY_INVENTORY.sql',
+    ...(hasR00 ? [R00_REL] : []),
     'supabase/functions/whatsapp-messaging/handler.ts', 'supabase/functions/whatsapp-messaging/index.ts',
     'supabase/functions/whatsapp-messaging/README.md'];
+  if (!hasR00) console.log('NOTE  R00 secret scan skipped (gitignored local file absent)');
   for (const f of files) {
     const s = read(f);
     for (const re of SECRET_PATTERNS) assert.ok(!re.test(s), `${f} matches ${re}`);
@@ -160,7 +164,11 @@ await test('exports: CSV formula injection guarded, audited, export permission +
 });
 
 await test('production inventory R00: one read-only SELECT, names production, no personal data columns', () => {
-  const s = read('ANTHARIKSHA_PRODUCTION_SQL/PRODUCTION_RECONCILIATION_R00_READ_ONLY_INVENTORY.sql');
+  if (!hasR00) {
+    console.log('SKIP  production inventory R00 check (gitignored ANTHARIKSHA_PRODUCTION_SQL/ absent on CI runner)');
+    return;
+  }
+  const s = read(R00_REL);
   const body = strip(s);
   assert.ok(s.includes(PRODUCTION_REF), 'says which project it is for');
   // Keywords are checked outside string literals ('UPDATE', 'TRUNCATE' appear as privilege names) …
