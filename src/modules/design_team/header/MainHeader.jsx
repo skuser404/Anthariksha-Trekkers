@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Menu, X, Heart, LogIn, Phone, MessageCircle, Instagram, Linkedin, UserRound, CalendarCheck, Mail, ArrowRight, ChevronDown, Search as SearchIcon } from 'lucide-react';
@@ -95,12 +95,12 @@ export default function MainHeader() {
   }, [openMenu]);
 
   const closeDrawer = useCallback(() => setDrawer(false), []);
-  const iconBtn = `relative h-10 w-10 grid place-items-center rounded-full outline-none transition-colors focus-visible:ring-4 focus-visible:ring-sky-500/30 ${
+  const iconBtn = `relative h-8 w-8 min-[360px]:h-9 min-[360px]:w-9 sm:h-10 sm:w-10 grid place-items-center rounded-full outline-none transition-colors focus-visible:ring-4 focus-visible:ring-sky-500/30 ${
     festive ? 'text-white hover:bg-white/10' : 'text-forest-900 hover:bg-surface-green'
   }`;
 
-  // Publish actual rendered header height so sticky sub-navs sit at 0px overlap across themes & zoom levels.
-  useEffect(() => {
+  // Publish actual rendered header height before paint so pt-header & sticky sub-navs sit at 0px overlap across themes & zoom levels.
+  useLayoutEffect(() => {
     const el = headerRef.current;
     if (!el || typeof window === 'undefined') return undefined;
     const sync = () => {
@@ -138,7 +138,7 @@ export default function MainHeader() {
           Skip to content
         </a>
         {festive && <FestiveContactBar />}
-        <div className="mx-auto max-w-container px-4 sm:px-6 lg:px-8 h-header-row flex items-center gap-3">
+        <div className="mx-auto max-w-container px-2 min-[360px]:px-3 sm:px-6 lg:px-8 h-header-row flex items-center gap-1 min-[360px]:gap-2 sm:gap-3">
           <BrandLogo tone={festive ? 'light' : 'dark'} />
 
           <nav
@@ -176,7 +176,7 @@ export default function MainHeader() {
             )}
           </nav>
 
-          <div className="ml-auto xl:ml-0 flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <div className="ml-auto xl:ml-0 flex items-center gap-0.5 sm:gap-1.5 shrink-0">
             {linkedinHref && (
               <a
                 href={linkedinHref}
@@ -252,7 +252,7 @@ export default function MainHeader() {
               aria-label="Open menu"
               aria-expanded={drawer}
               aria-controls="mobile-nav"
-              className={`xl:hidden h-10 w-10 grid place-items-center rounded-full outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30 ${
+              className={`xl:hidden h-8 w-8 min-[360px]:h-9 min-[360px]:w-9 sm:h-10 sm:w-10 grid place-items-center rounded-full outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30 ${
                 festive ? 'bg-white/10 text-white hover:bg-white/20' : 'text-forest-900 bg-surface-green hover:bg-mountain-100'
               }`}
             >

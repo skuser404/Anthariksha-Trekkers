@@ -96,7 +96,7 @@ export default function HomeHero({ category, onCategoryChange }) {
         </Container>
       </div>
 
-      <Container id="search" className="relative z-20 -mt-20 sm:-mt-24 lg:-mt-28 scroll-mt-24">
+      <Container id="search" className="relative z-20 -mt-20 sm:-mt-24 lg:-mt-28 scroll-mt-header-gap">
         <motion.div
           className="mx-0 sm:mx-4 lg:mx-8"
           initial={{ opacity: 0, y: 24 }}

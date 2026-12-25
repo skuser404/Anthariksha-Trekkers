@@ -40,8 +40,8 @@ export default function DestinationDetailPage({ placeId }) {
 
   if (!detail) {
     return (
-      <section className="bg-mist-50 pt-[120px] pb-20 min-h-[70vh]">
-        <Container>
+      <section className="bg-mist-50 pt-header pb-20 min-h-[70vh]">
+        <Container className="pt-10">
           <EmptyState
             icon={AlertCircle}
             title="Destination not found"

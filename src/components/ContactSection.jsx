@@ -50,7 +50,7 @@ export default function ContactSection() {
   }
 
   return (
-    <section id="contact" aria-labelledby="contact-title" className="bg-white py-section-sm lg:py-section border-t border-line scroll-mt-24">
+    <section id="contact" aria-labelledby="contact-title" className="bg-white py-section-sm lg:py-section border-t border-line scroll-mt-header-gap">
       <div className="mx-auto w-full max-w-container px-4 sm:px-6 lg:px-8">
         <motion.div
           initial={{ opacity: 0, y: 16 }}

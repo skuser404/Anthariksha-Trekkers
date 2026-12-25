@@ -228,7 +228,7 @@ export default function DestinationExplorerPage({ view = 'india' }) {
                 </div>
               )}
 
-              <div id="states-and-uts" className="scroll-mt-28">
+              <div id="states-and-uts" className="scroll-mt-header-gap">
                 {indiaFiltered.length === 0 ? (
                   <div className="mt-8"><NoResults onReset={resetFilters} what="states or union territories" /></div>
                 ) : (

@@ -233,7 +233,7 @@ export default function GokarnaNewYearPage() {
       </section>
 
       {/* Sticky Section Nav */}
-      <nav aria-label="Package sections" className="sticky top-[calc(var(--ann-h,0px)+var(--anth-header-h,calc(4.5rem+var(--anth-header-extra,0px))))] z-30 glass-header border-b border-line">
+      <nav aria-label="Package sections" className="sticky top-header z-30 glass-header border-b border-line">
         <Container className="flex gap-2 overflow-x-auto py-3 scrollbar-none">
           {SECTION_LINKS.map((s) => (
             <a
@@ -250,7 +250,7 @@ export default function GokarnaNewYearPage() {
       <Container className="mt-8 lg:mt-10 grid lg:grid-cols-12 gap-8 items-start">
         {/* Left Main Content */}
         <div className="lg:col-span-7 space-y-8">
-          <section id="overview" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-32">
+          <section id="overview" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-header-nav">
             <div className="text-eyebrow font-bold uppercase text-mountain-600">Overview</div>
             <h2 className="serif mt-1.5 text-[28px] font-medium text-forest-900">
               Coastal Celebration &amp; Heritage Circuit
@@ -273,7 +273,7 @@ export default function GokarnaNewYearPage() {
             </div>
           </section>
 
-          <section id="highlights" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-32">
+          <section id="highlights" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-header-nav">
             <div className="text-eyebrow font-bold uppercase text-mountain-600">Package Highlights</div>
             <h2 className="serif mt-1.5 text-[28px] font-medium text-forest-900">What Awaits on the Coast</h2>
             <ul className="mt-4 grid sm:grid-cols-2 gap-2.5">
@@ -292,7 +292,7 @@ export default function GokarnaNewYearPage() {
             </p>
           </section>
 
-          <section id="itinerary" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-32">
+          <section id="itinerary" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-header-nav">
             <div className="text-eyebrow font-bold uppercase text-mountain-600">2D / 1N Itinerary</div>
             <h2 className="serif mt-1.5 text-[28px] font-medium text-forest-900">Day-by-Day Coastal Flow</h2>
             <ol className="mt-5 space-y-4">
@@ -317,7 +317,7 @@ export default function GokarnaNewYearPage() {
             </ol>
           </section>
 
-          <section id="inclusions" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-32">
+          <section id="inclusions" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-header-nav">
             <div className="grid sm:grid-cols-2 gap-6">
               <div>
                 <div className="text-eyebrow font-bold uppercase text-emerald-700">Inclusions</div>
@@ -360,7 +360,7 @@ export default function GokarnaNewYearPage() {
             )}
           </section>
 
-          <section id="policies" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-32 space-y-4">
+          <section id="policies" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-header-nav space-y-4">
             <div className="text-eyebrow font-bold uppercase text-mountain-600">Conditions &amp; Policies</div>
             <h2 className="serif text-[26px] font-medium text-forest-900">Booking Conditions &amp; Cancellation</h2>
             <ul className="space-y-2 text-[14px] text-charcoal">
@@ -382,13 +382,13 @@ export default function GokarnaNewYearPage() {
             </div>
           </section>
 
-          <section id="reviews" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-32">
+          <section id="reviews" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-header-nav">
             <TrekReviews trekId={GOKARNA_NY27_CAMPAIGN.id} trekName={GOKARNA_NY27_CAMPAIGN.title} />
           </section>
         </div>
 
         {/* Right Sticky Pricing & Coupon Card */}
-        <aside id="pricing" className="lg:col-span-5 lg:sticky lg:top-[calc(var(--ann-h,0px)+var(--anth-header-h,calc(4.5rem+var(--anth-header-extra,0px)))+64px)] scroll-mt-32 min-w-0">
+        <aside id="pricing" className="lg:col-span-5 lg:sticky lg:top-[calc(var(--ann-h,0px)+var(--anth-header-h,calc(4.5rem+var(--anth-header-extra,0px)))+64px)] scroll-mt-header-nav min-w-0">
           <div className="rounded-panel bg-[#0A1728] text-white border border-amber-300/40 p-5 sm:p-6 shadow-panel flex flex-col gap-4 lg:max-h-[calc(100svh-var(--ann-h,0px)-var(--anth-header-h,calc(4.5rem+var(--anth-header-extra,0px)))-76px)] lg:overflow-hidden">
             <div className="flex items-center justify-between gap-2 shrink-0">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#0A1728]">

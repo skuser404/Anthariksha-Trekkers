@@ -25,7 +25,7 @@ const B = BUSINESS_IDENTITY;
 
 function SectionBlock({ id, num, title, children }) {
   return (
-    <section id={id} className="scroll-mt-24 space-y-3">
+    <section id={id} className="scroll-mt-header-gap space-y-3">
       <h2 className="serif text-[22px] sm:text-[24px] font-medium text-forest-900">
         {num}. {title}
       </h2>

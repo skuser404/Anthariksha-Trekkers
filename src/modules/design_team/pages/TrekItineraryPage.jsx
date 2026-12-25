@@ -145,18 +145,20 @@ export default function TrekItineraryPage() {
 
   if (loading && !detail) {
     return (
-      <div className="min-h-[75vh] bg-mist-50 pt-[120px] pb-20 flex items-start justify-center text-muted" role="status">
-        <span className="inline-flex items-center gap-2 text-small">
-          <Loader2 size={18} className="animate-spin text-mountain-600" aria-hidden /> Loading full trek itinerary…
-        </span>
+      <div className="min-h-[75vh] bg-mist-50 pt-header pb-20" role="status">
+        <div className="pt-12 flex items-start justify-center text-muted">
+          <span className="inline-flex items-center gap-2 text-small">
+            <Loader2 size={18} className="animate-spin text-mountain-600" aria-hidden /> Loading full trek itinerary…
+          </span>
+        </div>
       </div>
     );
   }
 
   if (!detail || !trek) {
     return (
-      <section className="min-h-[70vh] bg-mist-50 pt-[120px] pb-20 px-4">
-        <Container className="max-w-2xl">
+      <section className="min-h-[70vh] bg-mist-50 pt-header pb-20 px-4">
+        <Container className="max-w-2xl pt-10">
           <EmptyState
             icon={SearchX}
             title="This trek itinerary isn't available"
@@ -299,7 +301,7 @@ export default function TrekItineraryPage() {
   return (
     <article className="bg-mist-50 min-h-screen pb-20" data-testid="trek-itinerary-page">
       {/* Hero Banner */}
-      <header className="relative bg-forest-950 text-white pt-[92px] pb-10 sm:pt-[108px] sm:pb-14 overflow-hidden">
+      <header className="relative bg-forest-950 text-white pt-header overflow-hidden">
         {detail.image && (
           <DriveImage
             src={detail.image}
@@ -311,7 +313,7 @@ export default function TrekItineraryPage() {
           />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-forest-950 via-forest-950/60 to-forest-950/45" aria-hidden />
-        <Container className="relative z-10">
+        <Container className="relative z-10 pt-7 pb-10 sm:pt-10 sm:pb-14">
           <nav aria-label="Breadcrumb" className="mb-5 flex flex-wrap items-center gap-2 text-[12.5px] text-white/80">
             <Link to="/" className="hover:text-white hover:underline">Home</Link>
             <span aria-hidden>/</span>
@@ -380,7 +382,7 @@ export default function TrekItineraryPage() {
       </header>
 
       {/* Sticky Section Jump Nav */}
-      <nav aria-label="Itinerary sections" className="sticky top-[calc(var(--ann-h,0px)+var(--anth-header-h,calc(4.5rem+var(--anth-header-extra,0px))))] z-20 border-b border-line bg-white/95 backdrop-blur-md">
+      <nav aria-label="Itinerary sections" className="sticky top-header z-20 border-b border-line bg-white/95 backdrop-blur-md">
         <Container>
           <ul className="flex gap-1.5 py-2.5 overflow-x-auto scrollbar-none">
             {jumpLinks.map(([id, label]) => (
@@ -415,7 +417,7 @@ export default function TrekItineraryPage() {
           {/* Left 8 Columns: Full Content */}
           <div className="lg:col-span-8 space-y-10">
             {/* Overview & Highlights */}
-            <section id="itinerary-overview" className="scroll-mt-32 surface-card p-6 sm:p-8 space-y-6">
+            <section id="itinerary-overview" className="scroll-mt-header-nav surface-card p-6 sm:p-8 space-y-6">
               <div>
                 <span className="eyebrow text-mountain-600">Overview</span>
                 <h2 className="serif text-2xl sm:text-3xl font-medium text-forest-900 mt-1">About {detail.title}</h2>
@@ -468,7 +470,7 @@ export default function TrekItineraryPage() {
 
             {/* Photo Gallery with Fullscreen Lightbox */}
             {galleryItems.length > 0 && (
-              <section id="itinerary-gallery" className="scroll-mt-32 surface-card p-6 sm:p-8">
+              <section id="itinerary-gallery" className="scroll-mt-header-nav surface-card p-6 sm:p-8">
                 <div className="flex items-end justify-between gap-3 mb-5">
                   <div>
                     <span className="eyebrow text-mountain-600">Photo Gallery</span>
@@ -504,7 +506,7 @@ export default function TrekItineraryPage() {
             )}
 
             {/* Complete Day-Wise Itinerary */}
-            <section id="itinerary-plan" className="scroll-mt-32 surface-card p-6 sm:p-8">
+            <section id="itinerary-plan" className="scroll-mt-header-nav surface-card p-6 sm:p-8">
               <div className="mb-6">
                 <span className="eyebrow text-mountain-600 flex items-center gap-1.5"><Calendar size={12} aria-hidden /> Day-Wise Schedule</span>
                 <h2 className="serif text-2xl sm:text-3xl font-medium text-forest-900 mt-1">Complete Itinerary</h2>
@@ -553,7 +555,7 @@ export default function TrekItineraryPage() {
 
             {/* Inclusions, Exclusions & Optional Extras */}
             {(inclusions.length > 0 || exclusions.length > 0 || extras?.length > 0) && (
-              <section id="itinerary-inclusions" className="scroll-mt-32 surface-card p-6 sm:p-8 space-y-6">
+              <section id="itinerary-inclusions" className="scroll-mt-header-nav surface-card p-6 sm:p-8 space-y-6">
                 <div>
                   <span className="eyebrow text-mountain-600">What&apos;s Covered</span>
                   <h2 className="serif text-2xl sm:text-3xl font-medium text-forest-900 mt-1">Inclusions &amp; Exclusions</h2>
@@ -609,7 +611,7 @@ export default function TrekItineraryPage() {
 
             {/* Pickup & Drop-Off Points */}
             {pickupPoints.length > 0 && (
-              <section id="itinerary-pickup" className="scroll-mt-32 surface-card p-6 sm:p-8">
+              <section id="itinerary-pickup" className="scroll-mt-header-nav surface-card p-6 sm:p-8">
                 <span className="eyebrow text-mountain-600">Boarding &amp; Transport</span>
                 <h2 className="serif text-2xl sm:text-3xl font-medium text-forest-900 mt-1 mb-5">Pickup Points</h2>
                 <div className="grid sm:grid-cols-2 gap-3">
@@ -632,7 +634,7 @@ export default function TrekItineraryPage() {
 
             {/* What to Carry */}
             {thingsToCarry.length > 0 && (
-              <section id="itinerary-carry" className="scroll-mt-32 surface-card p-6 sm:p-8">
+              <section id="itinerary-carry" className="scroll-mt-header-nav surface-card p-6 sm:p-8">
                 <span className="eyebrow text-mountain-600">Packing Checklist</span>
                 <h2 className="serif text-2xl sm:text-3xl font-medium text-forest-900 mt-1 mb-5">Things to Carry</h2>
                 <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -701,7 +703,7 @@ export default function TrekItineraryPage() {
 
             {/* FAQs */}
             {faqs.length > 0 && (
-              <section id="itinerary-faqs" className="scroll-mt-32 surface-card p-6 sm:p-8">
+              <section id="itinerary-faqs" className="scroll-mt-header-nav surface-card p-6 sm:p-8">
                 <span className="eyebrow text-mountain-600">Good to Know</span>
                 <h2 className="serif text-2xl sm:text-3xl font-medium text-forest-900 mt-1 mb-5">Frequently Asked Questions</h2>
                 <div className="space-y-3">
@@ -727,7 +729,7 @@ export default function TrekItineraryPage() {
             )}
 
             {/* Existing Customer Reviews & Group Pictures */}
-            <section id="itinerary-reviews" className="scroll-mt-32">
+            <section id="itinerary-reviews" className="scroll-mt-header-nav">
               <TrekReviews trekId={trek.id} trekName={trek.name} />
             </section>
 
@@ -749,7 +751,7 @@ export default function TrekItineraryPage() {
           </div>
 
           {/* Right 4 Columns: Sticky Transparent Pricing & Booking Card */}
-          <aside id="itinerary-pricing" className="scroll-mt-32 lg:col-span-4 lg:sticky lg:top-[calc(var(--ann-h,0px)+var(--anth-header-h,calc(4.5rem+var(--anth-header-extra,0px)))+64px)] space-y-4 min-w-0">
+          <aside id="itinerary-pricing" className="scroll-mt-header-nav lg:col-span-4 lg:sticky lg:top-[calc(var(--ann-h,0px)+var(--anth-header-h,calc(4.5rem+var(--anth-header-extra,0px)))+64px)] space-y-4 min-w-0">
             <div className="surface-card p-5 shadow-card border border-line flex flex-col gap-3.5 lg:max-h-[calc(100svh-var(--ann-h,0px)-var(--anth-header-h,calc(4.5rem+var(--anth-header-extra,0px)))-76px)] lg:overflow-hidden">
               <div className="shrink-0">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-mountain-600">

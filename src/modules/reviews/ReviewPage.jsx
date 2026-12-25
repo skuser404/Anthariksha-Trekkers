@@ -67,7 +67,7 @@ const OVERALL_SENTIMENTS = [
 ];
 
 const CARD_CLASS =
-  'rounded-3xl border border-[#E7E1D5] bg-white p-6 sm:p-9 shadow-[0_1px_2px_rgba(20,37,30,0.04),0_14px_36px_-22px_rgba(20,37,30,0.14)] scroll-mt-28';
+  'rounded-3xl border border-[#E7E1D5] bg-white p-6 sm:p-9 shadow-[0_1px_2px_rgba(20,37,30,0.04),0_14px_36px_-22px_rgba(20,37,30,0.14)] scroll-mt-header-gap';
 
 const LABEL_CLASS = 'block text-[13px] font-semibold text-[#1E2622]';
 

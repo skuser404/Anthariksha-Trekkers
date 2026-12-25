@@ -518,7 +518,7 @@ export function Newsletter({ id = "newsletter" }) {
   }
 
   return (
-    <section id={id} aria-labelledby="newsletter-title" className="bg-mist-50 pb-16 lg:pb-24 scroll-mt-24">
+    <section id={id} aria-labelledby="newsletter-title" className="bg-mist-50 pb-16 lg:pb-24 scroll-mt-header-gap">
       <Container>
         <Reveal className="relative overflow-hidden rounded-panel bg-forest-900 text-white px-6 py-10 sm:px-10 lg:px-14 lg:py-14">
           <img src="/images/web/cta-mist-1600.webp" alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-25" loading="lazy" />

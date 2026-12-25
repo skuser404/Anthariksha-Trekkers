@@ -75,7 +75,11 @@ input[type='password']::-ms-clear {
 /* ── Public site: Premium Light + Forest Green ─────────────────────────────
    Scoped to body.public-site (set in App.jsx) so the admin panel keeps its
    own dark theme untouched. */
-html:has(body.public-site) { background: var(--anth-mist-50, #F7F8F5); color-scheme: light; }
+html:has(body.public-site) {
+  background: var(--anth-mist-50, #F7F8F5);
+  color-scheme: light;
+  scroll-padding-top: calc(var(--anth-header-h, calc(4.5rem + var(--anth-header-extra, 0px))) + var(--ann-h, 0px) + 1rem);
+}
 body.public-site {
   background: var(--anth-mist-50, #F7F8F5);
   color: #18201D;

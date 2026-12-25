@@ -93,8 +93,8 @@ class PublicErrorBoundary extends Component {
   render() {
     if (this.state.hasError) {
       return (
-        <section role="alert" className="min-h-[70vh] bg-mist-50 pt-[120px] pb-20 px-4 flex items-center justify-center">
-          <div className="max-w-lg w-full surface-card p-8 text-center">
+        <section role="alert" className="min-h-[70vh] bg-mist-50 pt-header pb-20 px-4 flex items-center justify-center">
+          <div className="max-w-lg w-full surface-card p-8 text-center my-10">
             <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-error-50 text-error">
               <AlertTriangle size={22} aria-hidden />
             </div>
@@ -125,8 +125,8 @@ class PublicErrorBoundary extends Component {
 function PageFallback() {
   // Full screen height keeps the footer out of view until the page arrives, so it does not jump.
   return (
-    <div className="min-h-screen bg-mist-50 pt-[120px] flex items-start justify-center text-muted" role="status">
-      <span className="inline-flex items-center gap-2 text-small"><Loader2 size={18} className="animate-spin text-mountain-600" aria-hidden /> Loading…</span>
+    <div className="min-h-screen bg-mist-50 pt-header flex items-start justify-center text-muted" role="status">
+      <span className="mt-14 inline-flex items-center gap-2 text-small"><Loader2 size={18} className="animate-spin text-mountain-600" aria-hidden /> Loading…</span>
     </div>
   );
 }

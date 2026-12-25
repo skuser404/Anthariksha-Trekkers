@@ -32,7 +32,7 @@ export default function OffersPage() {
       <section className="bg-mist-50 py-14 lg:py-20">
         <Container>
           <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {offers.map((o) => <li key={o.id} id={o.id} className="scroll-mt-28"><OfferCard {...o} /></li>)}
+            {offers.map((o) => <li key={o.id} id={o.id} className="scroll-mt-header-gap"><OfferCard {...o} /></li>)}
           </ul>
         </Container>
       </section>
