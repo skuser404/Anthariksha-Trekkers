@@ -47,6 +47,7 @@ import {
 } from '../../lib/reviewCompliance.js';
 import { triggerXlsxDownload } from '../../lib/xlsxExport.js';
 import AdminDialog from './AdminDialog.jsx';
+import ImageLightbox from '../../components/ImageLightbox.jsx';
 import ReviewQrAndExportPanel from './ReviewQrAndExportPanel.jsx';
 import {
   useTable,
@@ -92,6 +93,22 @@ const SOURCE_OPTIONS = [
   { value: 'customer', label: 'Customer (authenticated)' },
   { value: 'guest', label: 'Customer / Guest (open link)' },
   { value: 'editorial', label: 'Editorial / legacy' }
+];
+
+const RATING_OPTIONS = [
+  { value: 'all', label: 'All ratings' },
+  { value: '5', label: '5 stars' },
+  { value: '4', label: '4 stars' },
+  { value: '3', label: '3 stars' },
+  { value: '2', label: '2 stars' },
+  { value: '1', label: '1 star' }
+];
+
+const SORT_OPTIONS = [
+  { value: 'newest', label: 'Newest first' },
+  { value: 'oldest', label: 'Oldest first' },
+  { value: 'highest', label: 'Highest rating' },
+  { value: 'lowest', label: 'Lowest rating' }
 ];
 
 const STATUS_STYLE = {
@@ -153,6 +170,8 @@ export default function ReviewModerationView({ embedded = false }) {
   const [activeTab, setActiveTab] = useState('all');
   const [status, setStatus] = useState('pending');
   const [source, setSource] = useState('all');
+  const [ratingFilter, setRatingFilter] = useState('all');
+  const [sortOrder, setSortOrder] = useState('newest');
   const [trekId, setTrekId] = useState('all');
   const [homestayFilter, setHomestayFilter] = useState('all');
   const [leaderFilter, setLeaderFilter] = useState('all');
@@ -169,6 +188,8 @@ export default function ReviewModerationView({ embedded = false }) {
   const [trekDialog, setTrekDialog] = useState(null);
   const [detailDialog, setDetailDialog] = useState(null);
   const [detailPhotos, setDetailPhotos] = useState([]);
+  const [detailPhotosLoading, setDetailPhotosLoading] = useState(false);
+  const [detailPhotoViewer, setDetailPhotoViewer] = useState(null);
   const [reviewPolicy, setReviewPolicy] = useState({ require_customer_login_for_reviews: false, server_configured: false, updated_at: null });
   const [policyBusy, setPolicyBusy] = useState(false);
   const [verifyDraft, setVerifyDraft] = useState({ identity_verified: false, participation_verified: false, internal_moderation_notes: '' });
@@ -214,13 +235,19 @@ export default function ReviewModerationView({ embedded = false }) {
   useEffect(() => {
     if (!detailDialog) {
       setDetailPhotos([]);
+      setDetailPhotosLoading(false);
+      setDetailPhotoViewer(null);
       return;
     }
     let alive = true;
+    const hasPaths = Array.isArray(detailDialog.photo_paths) && detailDialog.photo_paths.length > 0;
+    setDetailPhotosLoading(hasPaths);
     attachAdminReviewPhotoUrls([detailDialog]).then(([enriched]) => {
       if (alive) setDetailPhotos(Array.isArray(enriched?.signed_photos) ? enriched.signed_photos : []);
     }).catch(() => {
       if (alive) setDetailPhotos([]);
+    }).finally(() => {
+      if (alive) setDetailPhotosLoading(false);
     });
     return () => { alive = false; };
   }, [detailDialog]);
@@ -283,6 +310,7 @@ export default function ReviewModerationView({ embedded = false }) {
       if (source === 'customer' && r.source !== 'customer') return false;
       if (source === 'guest' && r.source !== 'guest') return false;
       if (source === 'editorial' && (r.source === 'customer' || r.source === 'guest')) return false;
+      if (ratingFilter !== 'all' && Number(r.rating) !== Number(ratingFilter)) return false;
       if (trekId !== 'all' && r.trek_id !== trekId) return false;
 
       if (activeTab === 'homestay' && homestayFilter !== 'all' && String(r.homestay_name || '').toLowerCase() !== homestayFilter.toLowerCase()) return false;
@@ -295,12 +323,19 @@ export default function ReviewModerationView({ embedded = false }) {
       if (dateTo && dStr && dStr > dateTo) return false;
 
       if (q) {
-        const hay = `${r.reviewer_name} ${r.private_traveller_name || ''} ${r.body || ''} ${r.overall_review || ''} ${r.trek_id || ''} ${r.batch_label || ''} ${r.homestay_name || ''} ${r.trek_leader_name || ''}`.toLowerCase();
+        const mappedTrek = r.trek_id ? (trekName[r.trek_id] || '') : '';
+        const hay = `${r.reviewer_name} ${r.private_traveller_name || ''} ${r.submitter_email || ''} ${r.body || ''} ${r.overall_review || ''} ${r.enjoyed_most || ''} ${r.could_improve || ''} ${r.trek_id || ''} ${r.trek_name || ''} ${mappedTrek} ${r.batch_label || ''} ${r.homestay_name || ''} ${r.trek_leader_name || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
+    }).sort((a, b) => {
+      if (sortOrder === 'highest') return (Number(b.rating) || 0) - (Number(a.rating) || 0);
+      if (sortOrder === 'lowest') return (Number(a.rating) || 0) - (Number(b.rating) || 0);
+      const ta = new Date(a.submitted_at || a.created_at || a.review_date || 0).getTime() || 0;
+      const tb = new Date(b.submitted_at || b.created_at || b.review_date || 0).getTime() || 0;
+      return sortOrder === 'oldest' ? ta - tb : tb - ta;
     });
-  }, [rows, activeTab, status, source, trekId, homestayFilter, leaderFilter, busFilter, jeepFilter, dateFrom, dateTo, query]);
+  }, [rows, activeTab, status, source, ratingFilter, sortOrder, trekId, homestayFilter, leaderFilter, busFilter, jeepFilter, dateFrom, dateTo, query, trekName]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE));
   const visible = filtered.slice(page * PAGE, page * PAGE + PAGE);
@@ -674,17 +709,47 @@ export default function ReviewModerationView({ embedded = false }) {
         </div>
       ) : (
         <>
+          {/* Quick queue status counters */}
+          <div className="flex flex-wrap gap-2 mb-4" role="group" aria-label="Quick status filters">
+            {[
+              { id: 'pending', label: 'Pending', count: overview.pending_reviews ?? 0 },
+              { id: 'approved', label: 'Approved', count: overview.approved_reviews ?? 0 },
+              { id: 'rejected', label: 'Rejected', count: overview.rejected_reviews ?? 0 },
+              { id: 'all', label: 'All active', count: overview.total_reviews ?? rows.filter((x) => x.moderation_status !== 'deleted').length }
+            ].map((pill) => {
+              const activePill = status === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  aria-pressed={activePill}
+                  onClick={() => { setStatus(pill.id); setPage(0); }}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                    activePill
+                      ? 'border-cream bg-cream text-base'
+                      : 'border-cream/15 bg-cream/[0.03] text-cream/80 hover:border-cream/40'
+                  }`}
+                >
+                  <span>{pill.label}</span>
+                  <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${activePill ? 'bg-base/15 text-base' : 'bg-cream/10 text-cream'}`}>{pill.count}</span>
+                </button>
+              );
+            })}
+          </div>
+
           {/* C. Dynamic Filtering per Category */}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 mb-4">
             <Select value={status} onChange={(v) => { setStatus(v); setPage(0); }} options={STATUS_OPTIONS} aria-label="Filter by status" />
             <Select value={source} onChange={(v) => { setSource(v); setPage(0); }} options={SOURCE_OPTIONS} aria-label="Filter by source" />
+            <Select value={ratingFilter} onChange={(v) => { setRatingFilter(v); setPage(0); }} options={RATING_OPTIONS} aria-label="Filter by rating" />
             <Select
               value={trekId}
               onChange={(v) => { setTrekId(v); setPage(0); }}
               options={[{ value: 'all', label: 'All treks' }, ...(treks.rows || []).map((t) => ({ value: t.id, label: t.name }))]}
               aria-label="Filter by trek"
             />
-            <TextInput value={query} onChange={(v) => { setQuery(v); setPage(0); }} placeholder="Search name, batch or comment…" aria-label="Search reviews" />
+            <Select value={sortOrder} onChange={(v) => { setSortOrder(v); setPage(0); }} options={SORT_OPTIONS} aria-label="Sort reviews" />
+            <TextInput value={query} onChange={(v) => { setQuery(v); setPage(0); }} placeholder="Search name, trek, batch…" aria-label="Search reviews" />
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-5">
@@ -864,8 +929,9 @@ export default function ReviewModerationView({ embedded = false }) {
                           onClick={() => onDecision(r, d)}
                           loading={busy && !reasonDialog}
                           disabled={busy}
+                          title={d === 'approve' && r.moderation_status === 'rejected' ? 'Reconsider and approve this rejected review' : undefined}
                         >
-                          {MODERATION_DECISIONS[d].label}
+                          {d === 'approve' && r.moderation_status === 'rejected' ? 'Reconsider & Approve' : MODERATION_DECISIONS[d].label}
                         </Button>
                       ))}
                       {canModerate && (
@@ -911,14 +977,14 @@ export default function ReviewModerationView({ embedded = false }) {
           onCancel={() => setDetailDialog(null)}
           maxWidthClass="max-w-2xl"
         >
-          <div className="space-y-4 text-xs text-cream/80 max-h-[70vh] overflow-y-auto pr-1">
+          <div className="space-y-4 text-xs text-cream/80 min-w-0 break-words">
             <div className="grid sm:grid-cols-2 gap-3 rounded-xl border border-cream/10 bg-cream/[0.03] p-3">
-              <div><strong>Private Traveller:</strong> {detailDialog.private_traveller_name || '—'}</div>
-              <div><strong>Public Display Name:</strong> {detailDialog.public_name_consent ? detailDialog.reviewer_name : 'Anonymous (consent not checked)'}</div>
-              <div><strong>Verification Tiers:</strong> {describeReviewVerificationTiers(detailDialog).join(' · ')}</div>
-              <div><strong>Submitter Email:</strong> {detailDialog.submitter_email || detailDialog.certificate_email || '—'}</div>
-              <div><strong>Trek / Participation Date:</strong> {detailDialog.trek_name || (detailDialog.trek_id ? (trekName[detailDialog.trek_id] || detailDialog.trek_id) : '—')} {detailDialog.participation_date || detailDialog.batch_label ? `(${detailDialog.participation_date || detailDialog.batch_label})` : ''}</div>
-              <div><strong>Trek Leader:</strong> {detailDialog.trek_leader_name || '—'} ({scoreLabel(detailDialog.trek_leader_rating)})</div>
+              <div className="min-w-0 break-words"><strong>Private Traveller:</strong> {detailDialog.private_traveller_name || '—'}</div>
+              <div className="min-w-0 break-words"><strong>Public Display Name:</strong> {detailDialog.public_name_consent ? detailDialog.reviewer_name : 'Anonymous (consent not checked)'}</div>
+              <div className="min-w-0 break-words"><strong>Verification Tiers:</strong> {describeReviewVerificationTiers(detailDialog).join(' · ')}</div>
+              <div className="min-w-0 break-all"><strong>Submitter Email:</strong> {detailDialog.submitter_email || detailDialog.certificate_email || '—'}</div>
+              <div className="min-w-0 break-words"><strong>Trek / Participation Date:</strong> {detailDialog.trek_name || (detailDialog.trek_id ? (trekName[detailDialog.trek_id] || detailDialog.trek_id) : '—')} {detailDialog.participation_date || detailDialog.batch_label ? `(${detailDialog.participation_date || detailDialog.batch_label})` : ''}</div>
+              <div className="min-w-0 break-words"><strong>Trek Leader:</strong> {detailDialog.trek_leader_name || '—'} ({scoreLabel(detailDialog.trek_leader_rating)})</div>
               <div><strong>Trek Exp / Transport:</strong> {scoreLabel(detailDialog.trek_experience_rating ?? detailDialog.rating)} · Transport {scoreLabel(detailDialog.transportation_rating ?? detailDialog.bus_rating)}</div>
               <div><strong>Coord / Safety:</strong> Coord {scoreLabel(detailDialog.coordination_rating)} · Safety {scoreLabel(detailDialog.safety_rating)}</div>
               <div><strong>Marketing Opt-In:</strong> {detailDialog.marketing_consent ? 'Yes (separate opt-in)' : 'No (default)'}</div>
@@ -962,22 +1028,36 @@ export default function ReviewModerationView({ embedded = false }) {
               <div className="space-y-2 border-t border-cream/10 pt-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    <strong>Uploaded Photos</strong> · Photo publish permission: {detailDialog.photo_permission_granted ? 'Granted' : 'NOT granted'} · Status: {detailDialog.photo_moderation_status || 'pending'}
+                    <strong>Uploaded Photos ({detailDialog.photo_paths.length})</strong> · Photo publish permission: {detailDialog.photo_permission_granted ? 'Granted' : 'NOT granted'} · Status: {detailDialog.photo_moderation_status || 'pending'}
                   </span>
                   {canModerate && (
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <Button onClick={() => runPhotoDecision(detailDialog, 'approved')} loading={busyId === detailDialog.id}>Approve Photos</Button>
                       <Button variant="danger" onClick={() => runPhotoDecision(detailDialog, 'rejected')} loading={busyId === detailDialog.id}>Reject Photos</Button>
                     </div>
                   )}
                 </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {detailPhotos.map((p) => (
-                    <a key={p.path} href={p.url} target="_blank" rel="noopener noreferrer" className="block rounded-lg overflow-hidden border border-cream/15">
-                      <img src={p.url} alt="Submitted review attachment" className="h-24 w-full object-cover" />
-                    </a>
-                  ))}
-                </div>
+                {detailPhotosLoading ? (
+                  <div className="text-cream/55 py-2" role="status">Loading signed photo previews…</div>
+                ) : detailPhotos.length === 0 ? (
+                  <div className="rounded-lg border border-amber-400/25 bg-amber-500/10 p-2.5 text-amber-100">
+                    Photo preview links could not be signed (check private `review-photos` bucket policies).
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {detailPhotos.map((p, idx) => (
+                      <button
+                        key={p.path}
+                        type="button"
+                        onClick={() => setDetailPhotoViewer(idx)}
+                        aria-label={`View review photo ${idx + 1} full screen`}
+                        className="block rounded-lg overflow-hidden border border-cream/15 aspect-[4/3] bg-black/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+                      >
+                        <img src={p.url} alt={`Submitted review attachment ${idx + 1}`} className="h-full w-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1065,6 +1145,21 @@ export default function ReviewModerationView({ embedded = false }) {
             </div>
           </div>
         </AdminDialog>
+      )}
+
+      {detailPhotoViewer != null && detailPhotos[detailPhotoViewer] && (
+        <ImageLightbox
+          items={detailPhotos.map((p, idx) => ({
+            src: p.url,
+            alt: `Submitted review photo ${idx + 1}`,
+            caption: `Review photo ${idx + 1} of ${detailPhotos.length}`,
+            meta: detailDialog?.trek_name || (detailDialog?.trek_id ? (trekName[detailDialog.trek_id] || detailDialog.trek_id) : '')
+          }))}
+          index={detailPhotoViewer}
+          onIndex={setDetailPhotoViewer}
+          onClose={() => setDetailPhotoViewer(null)}
+          labelId="admin-review-photo-lightbox"
+        />
       )}
 
       {reasonDialog && (

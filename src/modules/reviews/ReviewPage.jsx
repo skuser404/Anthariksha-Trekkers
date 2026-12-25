@@ -40,13 +40,16 @@ import {
 } from '../../lib/reviewCompliance.js';
 import {
   DEFAULT_TREK_LEADERS,
+  MAX_REVIEW_PHOTOS,
   fetchMyReviewEligibility,
   fetchPublicTrekLeaders,
   fetchReviewSubmissionPolicy,
   resolveReviewQrToken,
   submitOpenReview,
-  uploadReviewPhoto
+  uploadReviewPhoto,
+  validateReviewPhotoCount
 } from '../../lib/reviews.js';
+import { validateImageFile } from '../../lib/imageValidation.js';
 
 const REVIEW_DRAFT_STORAGE_KEY = 'anth.review_draft.v1';
 
@@ -515,6 +518,20 @@ export default function ReviewPage() {
   const [foodRating, setFoodRating] = useState(null);
   const [photoPermission, setPhotoPermission] = useState(false);
   const [photoFiles, setPhotoFiles] = useState([]);
+  const [photoError, setPhotoError] = useState(null);
+  const [photoChecking, setPhotoChecking] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState('');
+  const photoPreviewUrls = useMemo(
+    () => photoFiles.map((f) => (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(f) : '')),
+    [photoFiles]
+  );
+  useEffect(() => () => {
+    photoPreviewUrls.forEach((u) => {
+      if (u && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        try { URL.revokeObjectURL(u); } catch {}
+      }
+    });
+  }, [photoPreviewUrls]);
 
   // Section 3 — Certificate & Privacy Consents (Field 16 + Notices)
   const [certificateName, setCertificateName] = useState(() => initialDraft.certificateName || '');
@@ -689,13 +706,59 @@ export default function ReviewPage() {
   );
 
   const handlePhotoPick = useCallback(
-    (ev) => {
-      const picked = Array.from(ev.target.files || []).slice(0, 4 - photoFiles.length);
-      if (!picked.length) return;
-      setPhotoFiles((prev) => [...prev, ...picked].slice(0, 4));
+    async (ev) => {
+      const rawFiles = Array.from(ev.target.files || []);
+      ev.target.value = '';
+      if (!rawFiles.length) return;
+      setPhotoError(null);
+
+      if (photoFiles.length + rawFiles.length > MAX_REVIEW_PHOTOS) {
+        const remaining = Math.max(0, MAX_REVIEW_PHOTOS - photoFiles.length);
+        setPhotoError(
+          remaining === 0
+            ? `Maximum ${MAX_REVIEW_PHOTOS} photos are allowed per review. Remove a photo before adding another.`
+            : `Maximum ${MAX_REVIEW_PHOTOS} photos are allowed per review. You can add up to ${remaining} more photo${remaining === 1 ? '' : 's'} (you selected ${rawFiles.length}).`
+        );
+        return;
+      }
+
+      setPhotoChecking(true);
+      const accepted = [];
+      const rejected = [];
+      try {
+        for (const f of rawFiles) {
+          try {
+            await validateImageFile(f);
+            accepted.push(f);
+          } catch (err) {
+            rejected.push(`${f.name}: ${err?.message || 'Unsupported image file.'}`);
+          }
+        }
+      } finally {
+        setPhotoChecking(false);
+      }
+
+      if (rejected.length > 0) {
+        setPhotoError(rejected.join(' '));
+      }
+      if (accepted.length > 0) {
+        setPhotoFiles((prev) => {
+          const next = [...prev, ...accepted];
+          if (next.length > MAX_REVIEW_PHOTOS) {
+            setPhotoError(`Maximum ${MAX_REVIEW_PHOTOS} photos are allowed per review.`);
+            return prev;
+          }
+          return next;
+        });
+      }
     },
     [photoFiles.length]
   );
+
+  const removePhotoAt = useCallback((idx) => {
+    setPhotoFiles((prev) => prev.filter((_, i) => i !== idx));
+    setPhotoError(null);
+  }, []);
 
   const section1Done = useMemo(() => {
     const hasTrek = trekId === '__other__' ? customTrekName.trim().length >= 2 : Boolean(trekId);
@@ -780,20 +843,36 @@ export default function ReviewPage() {
       return;
     }
 
+    const countProblem = validateReviewPhotoCount(photoFiles.length);
+    if (countProblem) {
+      setPhotoError(countProblem);
+      setSubmitError(countProblem);
+      return;
+    }
+
     setSubmitting(true);
+    setUploadStatus('');
     try {
       if (user && photoFiles.length > 0) {
         const uploaded = [];
-        for (const f of photoFiles) {
-          const path = await uploadReviewPhoto({ userId: user.id, file: f });
-          uploaded.push(path);
+        for (let i = 0; i < photoFiles.length; i += 1) {
+          const f = photoFiles[i];
+          setUploadStatus(`Uploading photo ${i + 1} of ${photoFiles.length}…`);
+          try {
+            const path = await uploadReviewPhoto({ userId: user.id, file: f });
+            uploaded.push(path);
+          } catch (uploadErr) {
+            throw new Error(`Could not upload "${f.name}" (photo ${i + 1} of ${photoFiles.length}): ${uploadErr?.message || 'Upload failed.'}`);
+          }
         }
         payload.photo_paths = uploaded;
+        setUploadStatus('Saving your review…');
       }
 
       const res = await submitOpenReview(payload);
       if (draftTimerRef.current) window.clearTimeout(draftTimerRef.current);
       clearSavedDraft();
+      setUploadStatus('');
       setSubmittedResult(res);
     } catch (err) {
       const msg = String(err?.message || '');
@@ -804,6 +883,7 @@ export default function ReviewPage() {
         setSubmitError(msg || 'Your review could not be submitted. Please try again.');
       }
     } finally {
+      setUploadStatus('');
       setSubmitting(false);
     }
   }
@@ -826,6 +906,8 @@ export default function ReviewPage() {
     setPublicNameConsent(false);
     setMarketingConsent(false);
     setPhotoFiles([]);
+    setPhotoError(null);
+    setUploadStatus('');
     setPhotoPermission(false);
     setSubmitError(null);
   }
@@ -1380,7 +1462,96 @@ export default function ReviewPage() {
                   />
                 </div>
 
-                {/* Collapsible Extended Service Breakdown & Signed-In Photos */}
+                {/* Always-visible Optional Trek Photos (0 to 5 images) */}
+                <div className="rounded-2xl border border-[#E7E1D5] bg-[#FAF8F4] p-5 space-y-3" data-testid="review-photos-section">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label htmlFor="review-photos" className="text-[13px] font-semibold text-[#1E2622] flex items-center gap-2">
+                      <Camera size={15} className="text-[#8E671F]" aria-hidden /> Optional Trek Photos (0–{MAX_REVIEW_PHOTOS} images)
+                    </label>
+                    <span className="text-[11.5px] font-semibold text-[#6D4E15]" data-testid="review-photo-count">
+                      {photoFiles.length} / {MAX_REVIEW_PHOTOS} selected
+                    </span>
+                  </div>
+                  <p className="text-[12px] text-[#5E6963]">
+                    Attach up to {MAX_REVIEW_PHOTOS} JPG, PNG, or WebP photos (max 5 MB each). Photos remain private until reviewed and approved by a moderator.
+                  </p>
+                  {user ? (
+                    <>
+                      <input
+                        id="review-photos"
+                        data-testid="review-photos-input"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                        multiple
+                        disabled={submitting || photoChecking}
+                        onChange={handlePhotoPick}
+                        className="block w-full text-xs text-[#56625A] file:mr-3 file:rounded-full file:border file:border-[#D4B46A]/60 file:bg-[#FAF4E4] file:px-4 file:py-1.5 file:text-xs file:font-semibold file:text-[#6D4E15] hover:file:bg-[#F3E9CB]"
+                      />
+                      {photoChecking && (
+                        <p role="status" className="text-xs text-[#5E6963] flex items-center gap-1.5">
+                          <Loader2 size={13} className="animate-spin" aria-hidden /> Checking image format, dimensions, and size…
+                        </p>
+                      )}
+                      {photoError && (
+                        <p role="alert" data-testid="review-photo-error" className="rounded-lg border border-[#E8C4C4] bg-[#FCF2F2] px-3 py-2 text-xs font-medium text-[#8E2F2F]">
+                          {photoError}
+                        </p>
+                      )}
+                      {uploadStatus && (
+                        <p role="status" data-testid="review-upload-progress" className="text-xs font-semibold text-[#6D4E15] flex items-center gap-1.5">
+                          <Loader2 size={13} className="animate-spin" aria-hidden /> {uploadStatus}
+                        </p>
+                      )}
+                      {photoFiles.length > 0 && (
+                        <>
+                          <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3" data-testid="review-photo-previews">
+                            {photoFiles.map((f, idx) => (
+                              <li key={`${f.name}-${f.size}-${idx}`} className="relative rounded-xl overflow-hidden border border-[#DDD7CB] bg-white">
+                                <div className="aspect-[4/3] bg-[#EFEAE0]">
+                                  {photoPreviewUrls[idx] ? (
+                                    <img src={photoPreviewUrls[idx]} alt={`Preview of ${f.name}`} className="h-full w-full object-cover" />
+                                  ) : (
+                                    <span className="h-full w-full grid place-items-center text-[10px] text-[#66736A]">Preview</span>
+                                  )}
+                                </div>
+                                <div className="px-2 py-1 text-[10.5px] text-forest-900 truncate">{f.name}</div>
+                                <button
+                                  type="button"
+                                  disabled={submitting}
+                                  onClick={() => removePhotoAt(idx)}
+                                  aria-label={`Remove ${f.name}`}
+                                  className="absolute top-1.5 right-1.5 h-6 w-6 grid place-items-center rounded-full bg-black/65 text-white hover:bg-black/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                                >
+                                  <X size={12} aria-hidden />
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                          <label className="flex items-start gap-2.5 text-xs text-[#4B5650] cursor-pointer pt-1">
+                            <input
+                              type="checkbox"
+                              checked={photoPermission}
+                              onChange={(e) => setPhotoPermission(e.target.checked)}
+                              disabled={submitting}
+                              className={CHECKBOX_CLASS}
+                            />
+                            <span>Allow Anthariksha Trekkers to display my uploaded photos on the website (subject to photo moderation).</span>
+                          </label>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <p className="text-xs text-[#4B5650] rounded-xl border border-dashed border-[#D4CEC2] bg-white px-3.5 py-2.5">
+                      Want to attach trek photos?{' '}
+                      <Link to={`/login?next=${encodeURIComponent('/review')}`} className="font-semibold text-[#8E671F] underline underline-offset-2 hover:text-forest-900">
+                        Sign in to upload photos
+                      </Link>{' '}
+                      (private photo storage verifies uploader identity). Written reviews and star ratings work without signing in.
+                    </p>
+                  )}
+                </div>
+
+                {/* Collapsible Extended Service Breakdown */}
                 <div className="rounded-2xl border border-[#E7E1D5] bg-[#FAF8F4] overflow-hidden">
                   <button
                     type="button"
@@ -1390,7 +1561,7 @@ export default function ReviewPage() {
                   >
                     <span className="inline-flex items-center gap-2">
                       <Compass size={15} className="text-[#8E671F] shrink-0" aria-hidden />
-                      Optional Service Breakdown (Bus, Homestay, Jeep, Food &amp; Photos)
+                      Optional Service Breakdown (Bus, Homestay, Jeep &amp; Food)
                     </span>
                     {showServiceExtras ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                   </button>
@@ -1410,50 +1581,6 @@ export default function ReviewPage() {
                             <StarRatingInput label="Jeep / Local Transfer" allowNA value={jeepRating} onChange={setJeepRating} disabled={submitting} />
                             <StarRatingInput label="Meals & Food" allowNA value={foodRating} onChange={setFoodRating} disabled={submitting} />
                           </div>
-                          {user && (
-                            <div className="rounded-xl border border-[#E7E1D5] bg-[#FAF8F4] p-4 space-y-3">
-                              <label htmlFor="review-photos" className="text-[13px] font-semibold text-[#1E2622] flex items-center gap-2">
-                                <Camera size={15} className="text-[#8E671F]" aria-hidden /> Upload Trek Photos (Up to 4 JPG/PNG/WebP images, optional)
-                              </label>
-                              <input
-                                id="review-photos"
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp"
-                                multiple
-                                disabled={photoFiles.length >= 4 || submitting}
-                                onChange={handlePhotoPick}
-                                className="block w-full text-xs text-[#56625A] file:mr-3 file:rounded-full file:border file:border-[#D4B46A]/60 file:bg-[#FAF4E4] file:px-4 file:py-1.5 file:text-xs file:font-semibold file:text-[#6D4E15] hover:file:bg-[#F3E9CB]"
-                              />
-                              {photoFiles.length > 0 && (
-                                <>
-                                  <ul className="flex flex-wrap gap-2">
-                                    {photoFiles.map((f, idx) => (
-                                      <li key={`${f.name}-${idx}`} className="inline-flex items-center gap-2 rounded-full border border-[#DDD7CB] bg-white px-3 py-1 text-xs text-forest-900">
-                                        <span className="truncate max-w-[160px]">{f.name}</span>
-                                        <button
-                                          type="button"
-                                          onClick={() => setPhotoFiles((prev) => prev.filter((_, i) => i !== idx))}
-                                          aria-label={`Remove ${f.name}`}
-                                          className="text-[#66736A] hover:text-forest-900"
-                                        >
-                                          <X size={13} />
-                                        </button>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                  <label className="flex items-start gap-2.5 text-xs text-[#4B5650] cursor-pointer pt-1">
-                                    <input
-                                      type="checkbox"
-                                      checked={photoPermission}
-                                      onChange={(e) => setPhotoPermission(e.target.checked)}
-                                      className={CHECKBOX_CLASS}
-                                    />
-                                    <span>Allow Anthariksha Trekkers to display my uploaded photos on the website (subject to photo moderation).</span>
-                                  </label>
-                                </>
-                              )}
-                            </div>
-                          )}
                         </div>
                       </motion.div>
                     )}
@@ -1647,7 +1774,7 @@ export default function ReviewPage() {
                     className="btn btn-primary h-12 px-8 text-[14.5px] font-semibold shadow-[0_10px_24px_-12px_rgba(20,37,30,0.45)] focus-visible:ring-4 focus-visible:ring-[#C59B43]/30"
                   >
                     {submitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} aria-hidden />}
-                    {submitting ? 'Submitting Review...' : !policyChecked ? 'Checking Availability...' : 'Submit Trek Review'}
+                    {submitting ? (uploadStatus || 'Submitting Review...') : !policyChecked ? 'Checking Availability...' : 'Submit Trek Review'}
                   </button>
                 </div>
               </fieldset>

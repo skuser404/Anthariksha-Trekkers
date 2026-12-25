@@ -172,13 +172,14 @@ export function AboutPage() {
       <VideoStory />
       <WhyUs />
       <Gallery />
-      <section className="bg-white py-10 border-t border-line" aria-label="Community group pictures">
+      <section id="group-photos" className="bg-white py-12 lg:py-16 border-t border-line scroll-mt-header-gap" aria-label="Community group pictures">
         <Container>
           <GroupPicturesGallery
-            variant="section"
-            featuredOnly
+            variant="page"
+            groupByBatch
+            treks={(experiences || []).map((e) => ({ id: e.id, title: e.title }))}
             trekNames={trekNames}
-            title="Approved Trek Batch Group Photos"
+            title="Trek Batch Group Photo Gallery"
           />
         </Container>
       </section>

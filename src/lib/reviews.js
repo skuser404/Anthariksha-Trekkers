@@ -24,6 +24,15 @@ export { NOT_PUBLIC_REASONS, describeModerationResult, DEFAULT_TREK_LEADERS };
 export const REVIEW_BUCKET = 'review-photos';
 export const REVIEW_MIN_CHARS = 10;
 export const REVIEW_MAX_CHARS = 1200;
+export const MAX_REVIEW_PHOTOS = 5;
+
+export function validateReviewPhotoCount(count) {
+  const n = Number(count) || 0;
+  if (n > MAX_REVIEW_PHOTOS) {
+    return `A maximum of ${MAX_REVIEW_PHOTOS} photos may be attached to a review.`;
+  }
+  return null;
+}
 
 export const MODERATION_LABELS = {
   pending: { label: 'Pending', tone: 'warning' },
@@ -93,6 +102,24 @@ export async function fetchPublicReviews({ trekId = null, limit = 24, offset = 0
   } catch {
     return list;
   }
+}
+
+/** Fetches all approved + consented public reviews across pages (capped at 500 for safety). */
+export async function fetchAllPublicReviews({ trekId = null, maxRows = 500 } = {}) {
+  const pageSize = 100;
+  const out = [];
+  const seen = new Set();
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    const batch = await fetchPublicReviews({ trekId, limit: pageSize, offset });
+    if (!Array.isArray(batch) || batch.length === 0) break;
+    for (const r of batch) {
+      if (r?.id && seen.has(r.id)) continue;
+      if (r?.id) seen.add(r.id);
+      out.push(r);
+    }
+    if (batch.length < pageSize) break;
+  }
+  return out;
 }
 
 /** Public list of approved active trek leaders (no private employee fields). */
@@ -416,6 +443,10 @@ export async function adminUpdateReviewCertificateDetails({ reviewId, certificat
 export async function submitOpenReview(payload) {
   const problem = validateOpenReviewPayload(payload);
   if (problem) throw new Error(problem);
+  if (Array.isArray(payload?.photo_paths)) {
+    const photoErr = validateReviewPhotoCount(payload.photo_paths.length);
+    if (photoErr) throw new Error(photoErr);
+  }
   const idempotencyKey = payload.idempotency_key || (
     typeof crypto !== 'undefined' && crypto.randomUUID
       ? crypto.randomUUID()
@@ -568,6 +599,10 @@ export async function uploadReviewPhoto({ userId, file }) {
 export async function submitDetailedReview(payload) {
   const err = validateDetailedReviewPayload(payload);
   if (err) throw new Error(err);
+  if (Array.isArray(payload?.photo_paths)) {
+    const photoErr = validateReviewPhotoCount(payload.photo_paths.length);
+    if (photoErr) throw new Error(photoErr);
+  }
   const idempotencyKey = payload.idempotency_key || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `rev-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   const cleanPayload = {
     ...payload,

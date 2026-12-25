@@ -4,6 +4,7 @@ import { BadgeCheck, Loader2, MessageSquareText, RefreshCw } from 'lucide-react'
 import { fetchPublicReviews, subscribePublicReviewInvalidation, subscribeReviewsRealtime, useTrekRatingSummaries } from '../../lib/reviews.js';
 import { resolvePublicReviewerName } from '../../lib/reviewCompliance.js';
 import { platformClient } from '../../services/platform/platformClient.js';
+import ImageLightbox from '../ImageLightbox.jsx';
 import { StarDisplay } from './StarRating.jsx';
 
 const PAGE = 6;
@@ -30,6 +31,7 @@ export default function TrekReviews({ trekId, trekName }) {
   const [error, setError] = useState(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [lightbox, setLightbox] = useState(null);
   const configured = platformClient.isConfigured();
 
   const load = useCallback(async () => {
@@ -38,7 +40,8 @@ export default function TrekReviews({ trekId, trekName }) {
     setError(null);
     try {
       const list = await fetchPublicReviews({ trekId, limit: PAGE, offset: 0 });
-      setRows(list);
+      // Defense-in-depth exact trek_id match (never approximate string matching).
+      setRows(list.filter((r) => r?.trek_id === trekId));
       setHasMore(list.length === PAGE);
     } catch (e) {
       setError(e?.message || 'Could not load reviews.');
@@ -58,7 +61,8 @@ export default function TrekReviews({ trekId, trekName }) {
     setLoadingMore(true);
     try {
       const list = await fetchPublicReviews({ trekId, limit: PAGE, offset: rows.length });
-      setRows((prev) => [...prev, ...list.filter((r) => !prev.some((p) => p.id === r.id))]);
+      const exact = list.filter((r) => r?.trek_id === trekId);
+      setRows((prev) => [...prev, ...exact.filter((r) => !prev.some((p) => p.id === r.id))]);
       setHasMore(list.length === PAGE);
     } catch (e) {
       setError(e?.message || 'Could not load more reviews.');
@@ -83,6 +87,10 @@ export default function TrekReviews({ trekId, trekName }) {
                 {summary.count} verified review{summary.count === 1 ? '' : 's'}
               </div>
             </div>
+          </div>
+        ) : rows.length > 0 ? (
+          <div className="text-xs font-semibold text-forest-900">
+            {rows.length}{hasMore ? '+' : ''} approved review{rows.length === 1 ? '' : 's'}
           </div>
         ) : (
           !loading && !error && <div className="text-xs text-muted">No ratings yet</div>
@@ -140,10 +148,32 @@ export default function TrekReviews({ trekId, trekName }) {
                     </div>
                   )}
                   {photos.length > 0 && (
-                    <div className="mt-3 grid grid-cols-3 gap-2">
-                      {photos.slice(0, 3).map((src, idx) => (
-                        <img key={`${r.id}-p-${idx}`} src={src} alt="Approved trekker photo" loading="lazy" className="h-16 w-full rounded-field object-cover border border-line" />
-                      ))}
+                    <div className="mt-3 grid grid-cols-3 sm:grid-cols-4 gap-2">
+                      {photos.slice(0, 4).map((src, idx) => {
+                        const extra = idx === 3 && photos.length > 4 ? photos.length - 4 : 0;
+                        return (
+                          <button
+                            key={`${r.id}-p-${idx}`}
+                            type="button"
+                            onClick={() => setLightbox({
+                              items: photos.map((pSrc, pIdx) => ({
+                                src: pSrc,
+                                alt: `Approved trekker photo ${pIdx + 1} for ${trekName || trekId}`,
+                                caption: `${resolvePublicReviewerName(r)} · ${trekName || trekId}`,
+                                meta: fmtMonth(r.review_date || r.created_at)
+                              })),
+                              index: idx
+                            })}
+                            aria-label={`Open trekker photo ${idx + 1}`}
+                            className="relative h-16 w-full overflow-hidden rounded-field border border-line bg-mist-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                          >
+                            <img src={src} alt="Approved trekker photo" loading="lazy" className="h-full w-full object-cover" />
+                            {extra > 0 && (
+                              <span className="absolute inset-0 grid place-items-center bg-black/55 text-xs font-bold text-white">+{extra}</span>
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                   <div className="mt-4 text-sm font-medium text-forest-900 flex items-center gap-1.5">
@@ -167,6 +197,15 @@ export default function TrekReviews({ trekId, trekName }) {
             <Link to={`/review?trek=${encodeURIComponent(trekId || '')}`} className="text-sm font-semibold text-sky-700 hover:underline">Write a review</Link>
           </div>
         </>
+      )}
+      {lightbox && lightbox.items[lightbox.index] && (
+        <ImageLightbox
+          items={lightbox.items}
+          index={lightbox.index}
+          onIndex={(next) => setLightbox((prev) => (prev ? { ...prev, index: next } : null))}
+          onClose={() => setLightbox(null)}
+          labelId={`trek-review-photo-${trekId}`}
+        />
       )}
     </section>
   );

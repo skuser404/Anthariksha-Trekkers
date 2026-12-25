@@ -12,6 +12,7 @@ import {
   FeaturedHomestays, InternationalAdventures, SpecialOffers, CustomerReviews, TravelGuides, HomepageFaqs, Newsletter
 } from '../home/HomepageSections.jsx';
 import DestinationExplorerCards from '../home/DestinationExplorerCards.jsx';
+import RecentGroupPhotos from '../../../components/RecentGroupPhotos.jsx';
 import { useCatalog } from '../../../lib/catalog.js';
 import { useCms } from '../../../lib/cms.js';
 import { useSiteTheme } from '../../../lib/theme.js';
@@ -21,7 +22,7 @@ import { usePageTitle } from '../../../app/usePageTitle.js';
 
 const DEFAULT_HOME_KEYS = [
   'hero', 'gokarna_ny27', 'destination_explorer', 'trending', 'ny27_treks', 'trending_seasonal', 'popular', 'weekend', 'activities', 'sightseeing',
-  'homestays', 'international', 'offers', 'reviews', 'guides', 'faqs', 'newsletter'
+  'homestays', 'international', 'offers', 'group_photos', 'reviews', 'guides', 'faqs', 'newsletter'
 ];
 
 // Orders saved before the destination explorer cards existed get them above
@@ -59,6 +60,7 @@ function withSeasonalSpotlightSections(ordered, hiddenSet = new Set()) {
     insertBeforeKey('ny27_treks', 'newsletter');
     insertBeforeKey('trending_seasonal', 'newsletter');
   }
+  insertBeforeKey('group_photos', out.some((s) => s.key === 'reviews') ? 'reviews' : 'newsletter');
   return out;
 }
 
@@ -153,6 +155,7 @@ export default function HomePage() {
     homestays: <FeaturedHomestays key="homestays" experiences={experiences} />,
     international: <InternationalAdventures key="international" />,
     offers: <SpecialOffers key="offers" experiences={experiences} />,
+    group_photos: <RecentGroupPhotos key="group_photos" />,
     reviews: <CustomerReviews key="reviews" />,
     guides: <TravelGuides key="guides" />,
     faqs: <HomepageFaqs key="faqs" />,

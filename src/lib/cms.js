@@ -12,7 +12,7 @@
 import { createContext, createElement, useContext, useEffect, useMemo, useState } from 'react';
 import { supabase, supabaseEnabled } from './supabase.js';
 import { contactChannels } from './contactChannels.js';
-import { fetchPublicReviews, subscribePublicReviewInvalidation, subscribeReviewsRealtime } from './reviews.js';
+import { fetchAllPublicReviews, subscribePublicReviewInvalidation, subscribeReviewsRealtime } from './reviews.js';
 
 export const DEFAULT_SITE_SETTINGS = {
   brand_name: 'Anthariksha Trekkers',
@@ -153,7 +153,7 @@ export function CmsProvider({ children }) {
         safeSelect(supabase.from('faqs').select('*').eq('publication_status', 'published').order('display_order', { ascending: true })),
         // Consent-gated server RPC: returns only published + approved + permission-granted
         // reviews, with safe columns (no reviewer account ids). Missing RPC → no reviews.
-        fetchPublicReviews({ limit: 60, offset: 0 }).catch(() => []),
+        fetchAllPublicReviews().catch(() => []),
         safeSelect(supabase.from('trek_pricing').select('*').eq('is_active', true)),
         safeSelect(supabase.from('trek_images').select('*').eq('publication_status', 'published').order('display_order', { ascending: true })),
         safeSelect(supabase.from('trek_itinerary_days').select('*').eq('publication_status', 'published').order('display_order', { ascending: true }).order('day_number', { ascending: true })),
@@ -271,7 +271,7 @@ export function CmsProvider({ children }) {
       clearTimeout(refreshTimer);
       refreshTimer = setTimeout(async () => {
         if (cancelled) return;
-        const fresh = await fetchPublicReviews({ limit: 60, offset: 0 }).catch(() => null);
+        const fresh = await fetchAllPublicReviews().catch(() => null);
         if (cancelled || !Array.isArray(fresh)) return;
         const nextApproved = fresh.filter((r) => r && Number(r.rating) >= 1 && Number(r.rating) <= 5);
         setState((prev) => ({

@@ -8,6 +8,7 @@ import {
   deleteGroupPicture,
   listAdminGroupPictures,
   replaceGroupPicture,
+  resolveGroupPictureBatchLabel,
   updateGroupPicture,
   uploadGroupPicture,
   validateGroupPictureFile
@@ -84,6 +85,8 @@ export default function GroupPicturesManager() {
   const [error, setError] = useState(null);
   const [trekFilter, setTrekFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortOrder, setSortOrder] = useState('newest');
   const [busyId, setBusyId] = useState(null);
   const [editing, setEditing] = useState(null);
   const [replacing, setReplacing] = useState(null);
@@ -107,12 +110,34 @@ export default function GroupPicturesManager() {
 
   useEffect(() => { load(); }, [load]);
 
-  const filtered = useMemo(
-    () => rows.filter((p) => (trekFilter === 'all' || p.trek_id === trekFilter) && matchesStatus(p, statusFilter)),
-    [rows, trekFilter, statusFilter]
-  );
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return rows
+      .filter((p) => {
+        if (trekFilter !== 'all' && p.trek_id !== trekFilter) return false;
+        if (!matchesStatus(p, statusFilter)) return false;
+        if (q) {
+          const batchLabel = resolveGroupPictureBatchLabel(p, batchById) || '';
+          const hay = `${batchLabel} ${trekName[p.trek_id] || ''} ${p.trek_id || ''} ${p.caption || ''} ${p.description || ''} ${p.trek_date || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const ta = new Date(a.trek_date || a.created_at || 0).getTime() || 0;
+        const tb = new Date(b.trek_date || b.created_at || 0).getTime() || 0;
+        return sortOrder === 'oldest' ? ta - tb : tb - ta;
+      });
+  }, [rows, trekFilter, statusFilter, searchQuery, sortOrder, batchById, trekName]);
 
   async function act(row, patch, successMsg) {
+    if (patch?.publication_status === 'published') {
+      const batchLabel = resolveGroupPictureBatchLabel(row, batchById);
+      if (!batchLabel) {
+        toast('A batch number is mandatory before publishing a group photo. Click Edit and link a Batch first.', 'error');
+        return;
+      }
+    }
     setBusyId(row.id);
     try {
       await updateGroupPicture(row.id, patch);
@@ -170,7 +195,13 @@ export default function GroupPicturesManager() {
         </>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 mb-6">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+        <TextInput
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search batch #, trek or caption…"
+          aria-label="Search group pictures by batch number, trek or caption"
+        />
         <Select
           value={trekFilter}
           onChange={setTrekFilter}
@@ -178,6 +209,15 @@ export default function GroupPicturesManager() {
           aria-label="Filter by trek"
         />
         <Select value={statusFilter} onChange={setStatusFilter} options={STATUS_FILTERS} aria-label="Filter by status" />
+        <Select
+          value={sortOrder}
+          onChange={setSortOrder}
+          options={[
+            { value: 'newest', label: 'Newest first' },
+            { value: 'oldest', label: 'Oldest first' }
+          ]}
+          aria-label="Sort group pictures"
+        />
       </div>
 
       {loading ? (
@@ -196,6 +236,8 @@ export default function GroupPicturesManager() {
             const consented = p.consent_status === 'all_participants_consented';
             const approved = p.moderation_status === 'approved';
             const published = p.publication_status === 'published';
+            const batchLabel = resolveGroupPictureBatchLabel(p, batchById);
+            const publishMissing = !approved ? 'Approve first' : !consented ? 'Record consent first' : !batchLabel ? 'Link a batch number first (mandatory for published photos)' : null;
             return (
               <article key={p.id} className="rounded-2xl overflow-hidden border border-cream/10 bg-cream/[0.03] flex flex-col">
                 <button
@@ -211,6 +253,7 @@ export default function GroupPicturesManager() {
                   )}
                   <span className="absolute top-2 right-2 h-7 w-7 grid place-items-center rounded-full bg-black/50 text-cream opacity-0 group-hover:opacity-100" aria-hidden><Maximize2 size={13} /></span>
                   <span className="absolute top-2 left-2 flex flex-col gap-1 items-start">
+                    {batchLabel && <Pill tone="live">Batch {batchLabel}</Pill>}
                     <Pill tone={approved ? 'ok' : p.moderation_status === 'rejected' ? 'bad' : 'warn'}>{p.moderation_status}</Pill>
                     <Pill tone={consented ? 'ok' : p.consent_status === 'withdrawn' ? 'bad' : 'warn'}>{CONSENT_LABELS[p.consent_status]}</Pill>
                     <Pill tone={published ? 'live' : 'muted'}>{published ? 'Public' : 'Private'}</Pill>
@@ -223,9 +266,12 @@ export default function GroupPicturesManager() {
                   <div className="text-sm font-medium text-cream truncate">{p.caption || <span className="text-cream/40">No caption</span>}</div>
                   <div className="text-cream/50">
                     {trekName[p.trek_id] || p.trek_id}
-                    {(batchById[p.batch_id]?.batch_code || batchById[p.batch_id]?.date_label) ? ` · Batch ${batchById[p.batch_id]?.batch_code || batchById[p.batch_id]?.date_label}` : ''}
+                    {batchLabel ? ` · Batch ${batchLabel}` : ' · No batch number linked'}
                     {p.trek_date ? ` · ${p.trek_date}` : ''} · {p.width}×{p.height} · {fmtBytes(p.file_size_bytes)}
                   </div>
+                  {!batchLabel && (
+                    <div className="text-amber-200/90">Batch number required before publishing (Edit → Batch).</div>
+                  )}
                   {p.moderation_reason && <div className="text-cream/45">Note: {p.moderation_reason}</div>}
                   {p.consent_notes && <div className="text-cream/45">Consent: {p.consent_notes}</div>}
 
@@ -246,8 +292,8 @@ export default function GroupPicturesManager() {
                         <Button variant="ghost" disabled={busy} onClick={() => act(p, { publication_status: 'private' }, 'Unpublished — now private')}><Lock size={13} aria-hidden /> Unpublish</Button>
                       ) : (
                         <Button
-                          disabled={busy || !approved || !consented}
-                          title={!approved || !consented ? 'Approve and record consent first' : undefined}
+                          disabled={busy || Boolean(publishMissing)}
+                          title={publishMissing || undefined}
                           onClick={() => act(p, { publication_status: 'published' }, 'Published')}
                         >
                           Publish

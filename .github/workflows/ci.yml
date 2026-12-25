@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   quality-and-security:
     runs-on: ubuntu-latest
@@ -24,11 +28,18 @@ jobs:
           node-version: '24'
           cache: 'npm'
 
-      - name: Install dependencies
+      - name: Install dependencies (clean lockfile check)
         run: npm ci
 
       - name: Generate production SQL package (offline, gitignored)
         run: node scripts/build_production_sql.mjs
+
+      - name: Verify no unresolved Git merge conflict markers
+        run: |
+          if git grep -nE '^(<<<<<<< |=======$|>>>>>>> )' -- ':!docs/**' ':!*.md'; then
+            echo "Unresolved merge conflict marker detected."
+            exit 1
+          fi
 
       - name: Staging Vite build check (offline sitemap, synthetic CI placeholder)
         env:
@@ -42,6 +53,27 @@ jobs:
       - name: Unified quality, security, SEO & regression gate
         run: npm run quality:gate
 
-      - name: Dependency vulnerability report (non-blocking until major upgrades land)
+      - name: Production Vite build & isolation check (offline sitemap, synthetic CI placeholder — never deployed)
+        env:
+          VITE_APP_ENV: production
+          VITE_EXPECTED_SUPABASE_REF: nyeuhreixmpajemmhhwb
+          VITE_SUPABASE_URL: https://nyeuhreixmpajemmhhwb.supabase.co
+          VITE_SUPABASE_ANON_KEY: ci-offline-build-placeholder-not-a-real-key
+          SITEMAP_OFFLINE: '1'
+        run: npm run build:production
+
+      - name: Write CI summary
+        if: always()
+        run: |
+          {
+            echo "### Anthariksha Trekkers CI Summary"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Ref: \`${GITHUB_REF}\`"
+            echo "- Dist HTML pages: $(find dist -name 'index.html' 2>/dev/null | wc -l || echo 0)"
+            echo "- Sitemap present: $(test -f dist/sitemap.xml && echo yes || echo no)"
+            echo "- Note: Production & Staging CI builds use synthetic offline placeholders only and are never deployed."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Dependency vulnerability report (non-blocking until SemVer-major upgrades land)
         continue-on-error: true
         run: npm audit --audit-level=high

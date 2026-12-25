@@ -89,8 +89,11 @@ export default function ReviewFormModal({ mode = 'create', booking, review, trek
             placeholder="How was the trail, the trek leaders, food and stay? What should others know?"
             className="mt-2 w-full rounded-field border border-line-field bg-white px-3.5 py-3 text-[15px] text-charcoal outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-500/15"
           />
-          <div id={`${textId}-count`} className="mt-1 text-right text-xs text-muted">
-            {len}/{REVIEW_MAX_CHARS} characters · optional
+          <div id={`${textId}-count`} className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+            <a href={`/review${booking?.trek_id ? `?trek=${encodeURIComponent(booking.trek_id)}` : ''}`} className="underline hover:text-forest-900">
+              Need to attach up to 5 trek photos? Use the full review form.
+            </a>
+            <span>{len}/{REVIEW_MAX_CHARS} characters · optional</span>
           </div>
         </div>
 
