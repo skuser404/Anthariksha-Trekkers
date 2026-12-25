@@ -450,7 +450,7 @@ export function TrekModal({ trek, onClose }) {
         animate={{ y: 0, opacity: 1, scale: 1 }}
         exit={{ y: 40, opacity: 0, scale: 0.98 }}
         transition={{ duration: isPresent ? 0.45 : 0.2, ease: [0.7, 0, 0.2, 1] }}
-        className="relative z-10 w-full lg:my-10 lg:mx-6 lg:max-w-5xl bg-white text-charcoal rounded-none lg:rounded-panel overflow-hidden flex flex-col max-h-[100vh] lg:max-h-[90vh]"
+        className="relative z-10 w-full lg:my-10 lg:mx-6 lg:max-w-5xl bg-white text-charcoal rounded-none lg:rounded-panel overflow-hidden flex flex-col max-h-[100dvh] lg:max-h-[90dvh]"
       >
         <div className="relative h-56 sm:h-72 lg:h-80 overflow-hidden group/slideshow">
           {(() => {

@@ -7,7 +7,7 @@ export default function CTABanner() {
   const y = useTransform(scrollYProgress, [0, 1], ['-8%', '8%']);
 
   return (
-    <section ref={ref} id="contact" className="relative h-[90vh] lg:h-[100vh] w-full overflow-hidden bg-base">
+    <section ref={ref} id="contact" className="relative h-[90svh] lg:h-[100svh] w-full overflow-hidden bg-base">
       <motion.div style={{ y }} className="absolute inset-0 scale-110">
         <img
           src="/images/cta-mist.jpg"

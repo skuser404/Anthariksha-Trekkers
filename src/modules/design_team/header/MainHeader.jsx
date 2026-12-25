@@ -334,7 +334,7 @@ function NavDropdown({ item, festive, open, setOpenMenu, active, pathname, searc
         {active && <ActiveUnderline festive={festive} />}
       </button>
       {open && (
-        <div id={panelId} ref={panelRef} className="absolute left-1/2 top-full z-50 w-[340px] -translate-x-1/2 pt-2">
+        <div id={panelId} ref={panelRef} className="absolute left-1/2 top-full z-50 w-[min(340px,calc(100vw-2rem))] -translate-x-1/2 pt-2">
           <div className="rounded-2xl border border-line bg-white p-2 text-charcoal shadow-modal">
             <ul className="space-y-0.5">
               {item.items.map((sub) => {

@@ -613,8 +613,8 @@ export default function GroupUpdatesView() {
                 )}
               </div>
 
-              <div className="max-h-48 overflow-y-auto rounded-lg border border-cream/10">
-                <table className="w-full text-[11px]">
+              <div className="max-h-48 overflow-x-auto overflow-y-auto rounded-lg border border-cream/10">
+                <table className="w-full min-w-[540px] text-[11px]">
                   <thead className="bg-base text-cream/55">
                     <tr>
                       <th className="py-2 px-2.5 text-left">Row</th>
@@ -990,8 +990,8 @@ export default function GroupUpdatesView() {
               </div>
 
               {campaignRecipients.length > 0 && (
-                <div className="max-h-48 overflow-y-auto border border-cream/10 rounded-lg">
-                  <table className="w-full text-[11px]">
+                <div className="max-h-48 overflow-x-auto overflow-y-auto border border-cream/10 rounded-lg">
+                  <table className="w-full min-w-[520px] text-[11px]">
                     <thead className="bg-base text-cream/55">
                       <tr>
                         <th className="py-2 px-3 text-left">Recipient</th>

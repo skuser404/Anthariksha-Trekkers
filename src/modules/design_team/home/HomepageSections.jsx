@@ -230,7 +230,7 @@ export function FeaturedHomestays({ experiences }) {
   return (
     <Band tone="sand" labelledBy="homestays-title" nature nextTone="mist">
       <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-        <div className="lg:col-span-4">
+        <div className="lg:col-span-4 min-w-0">
           <SectionHeader
             tone="tinted"
             id="homestays-title"
@@ -243,7 +243,7 @@ export function FeaturedHomestays({ experiences }) {
             <ButtonLink to="/contact?topic=homestay-partner" variant="outline"><Handshake size={16} aria-hidden /> List your homestay</ButtonLink>
           </div>
         </div>
-        <div className="lg:col-span-8">
+        <div className="lg:col-span-8 min-w-0">
           {withStay.length ? (
             <CardRail cols="lg:grid-cols-3" label="Trips with a homestay night">
               {withStay.map((x, i) => <RailItem key={x.slug}><ExperienceCard exp={x} index={i} /></RailItem>)}
@@ -538,15 +538,15 @@ export function Newsletter({ id = "newsletter" }) {
                 </div>
               </div>
             ) : (
-              <form onSubmit={submit} noValidate className="grid sm:grid-cols-[1fr_1.3fr_auto] gap-2.5">
+              <form onSubmit={submit} noValidate className="min-w-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto] gap-2.5">
                 <label className="sr-only" htmlFor="nl-name">Your name</label>
-                <input id="nl-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" className="h-12 rounded-full bg-white px-5 text-[15px] text-charcoal placeholder:text-muted outline-none focus:ring-4 focus:ring-sky-500/40" />
+                <input id="nl-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" className="w-full min-w-0 h-12 rounded-full bg-white px-5 text-[15px] text-charcoal placeholder:text-muted outline-none focus:ring-4 focus:ring-sky-500/40" />
                 <label className="sr-only" htmlFor="nl-email">E-mail address</label>
-                <input id="nl-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" className="h-12 rounded-full bg-white px-5 text-[15px] text-charcoal placeholder:text-muted outline-none focus:ring-4 focus:ring-sky-500/40" />
-                <button type="submit" disabled={state.status === 'busy'} className="btn btn-on-dark h-12 px-6">
+                <input id="nl-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" className="w-full min-w-0 h-12 rounded-full bg-white px-5 text-[15px] text-charcoal placeholder:text-muted outline-none focus:ring-4 focus:ring-sky-500/40" />
+                <button type="submit" disabled={state.status === 'busy'} className="btn btn-on-dark h-12 px-6 w-full sm:col-span-2 xl:col-span-1 xl:w-auto justify-center whitespace-nowrap">
                   {state.status === 'busy' ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Mail size={16} aria-hidden />} Subscribe
                 </button>
-                <label className="sm:col-span-3 flex items-start gap-2.5 text-[12.5px] text-sand-100/90 cursor-pointer pt-1">
+                <label className="sm:col-span-2 xl:col-span-3 flex items-start gap-2.5 text-[12.5px] text-sand-100/90 cursor-pointer pt-1">
                   <input
                     type="checkbox"
                     checked={consented}
@@ -560,7 +560,7 @@ export function Newsletter({ id = "newsletter" }) {
                   </span>
                 </label>
                 {state.error && (
-                  <p role="alert" className="sm:col-span-3 text-[13.5px] font-semibold text-[#FFD2BF]">
+                  <p role="alert" className="sm:col-span-2 xl:col-span-3 text-[13.5px] font-semibold text-[#FFD2BF]">
                     {state.error}{' '}
                     {!supabaseEnabled && <a href={CONTACT.instagram} target="_blank" rel="noopener noreferrer" className="underline inline-flex items-center gap-1"><Instagram size={13} aria-hidden /> Instagram</a>}
                   </p>

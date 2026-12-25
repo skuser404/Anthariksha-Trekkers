@@ -90,7 +90,7 @@ export default function TermsModal({ kind, onClose }) {
           animate={{ y: 0, opacity: 1, scale: 1 }}
           exit={{ y: 30, opacity: 0, scale: 0.98 }}
           transition={{ duration: 0.55, ease: [0.7, 0, 0.2, 1] }}
-          className="relative z-10 w-full lg:my-10 lg:mx-6 lg:max-w-3xl bg-white text-charcoal rounded-none lg:rounded-panel overflow-hidden flex flex-col max-h-[100vh] lg:max-h-[90vh] outline-none"
+          className="relative z-10 w-full lg:my-10 lg:mx-6 lg:max-w-3xl bg-white text-charcoal rounded-none lg:rounded-panel overflow-hidden flex flex-col max-h-[100dvh] lg:max-h-[90dvh] outline-none"
         >
           <header className="sticky top-0 z-10 px-6 lg:px-10 py-5 flex items-center justify-between bg-white border-b border-line">
             <div>

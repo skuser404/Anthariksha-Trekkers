@@ -629,7 +629,7 @@ export default function BookingModal() {
             </div>
           ) : (
             <form onSubmit={handleSubmit} noValidate className="bg-white text-charcoal">
-              <div className="p-5 sm:px-7 sm:py-6 space-y-5 max-h-[68vh] overflow-y-auto">
+              <div className="p-5 sm:px-7 sm:py-6 space-y-5 max-h-[min(68dvh,calc(100dvh-13rem))] overflow-y-auto">
                 {authBanner && (
                   <div role="status" className="rounded-card border border-emerald-500/35 bg-emerald-50 px-4 py-3 text-[12.5px] font-medium text-emerald-950 flex items-center gap-2">
                     <ShieldCheck size={16} className="text-emerald-700 shrink-0" aria-hidden />
