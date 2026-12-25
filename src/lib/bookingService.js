@@ -4,6 +4,7 @@ import { buildBookingRequest, isMissingRpc, toE164, WHATSAPP_CONSENT_VERSION } f
 import { assertClientBookingAllowed } from './protectionState.js';
 import { isCampaignVariantTrek } from './transportOptions.js';
 import { safeInternalPath } from './safeRedirect.js';
+import { logWarn } from './logger.js';
 
 export const PENDING_TREK_KEY = 'anth.pending_booking_trek.v1';
 const SIGNIN_NOTIFY_KEY = 'anth.signin_notified_user_hour.v1';
@@ -332,7 +333,7 @@ export async function submitCustomerEnquiry({ user, trek, form, business, client
           p_notify_staff: true,
         });
         structured = Boolean(!chErr && chData?.ok);
-        if (chErr) console.warn('[bookingService] contact channel save failed:', chErr.code || chErr.message);
+        if (chErr) logWarn('bookingService', 'contact_channel_save_failed', { code: chErr.code || 'unknown' });
       }
     }
   }
@@ -510,7 +511,7 @@ export async function submitCustomerCancellationRequest({ bookingId, reason, not
         cancellation_id: data.cancellation_id,
       },
     });
-    if (notifyErr) console.warn('[bookingService] cancellation notify failed:', notifyErr.message);
+    if (notifyErr) logWarn('bookingService', 'cancellation_notify_failed', { reason: notifyErr.code || 'edge_error' });
   } catch {
     // non-fatal: cancellation request is already saved in DB
   }

@@ -6,11 +6,14 @@ import {
   Layers, Sparkles, Mail, ShieldCheck, LayoutDashboard, Palette,
   GitPullRequest, Cloud, Database, HardDrive, Users, Ticket,
   TrendingUp, Lock, KeyRound, Search, Menu, X, Globe, Star, UsersRound, Compass,
-  MapPin, Flag, BedDouble, PackagePlus, ListChecks, BarChart3, MessageCircle, Award
+  MapPin, Flag, BedDouble, PackagePlus, ListChecks, BarChart3, MessageCircle, Award,
+  Bell, RefreshCw, CheckCheck, AlertTriangle
 } from 'lucide-react';
-import { supabase } from '../lib/supabase.js';
+import { supabase, supabaseEnabled } from '../lib/supabase.js';
 import { formatPaise } from '../lib/pricing.js';
 import { EXECUTIVE_KPI_DEFS, validateDateRange, formatKpiValue } from '../lib/executiveKpis.js';
+import { runClientSystemHealthChecks, formatHealthBadge } from '../lib/systemHealth.js';
+import { deriveOperationalAlerts, severityBadgeClass } from '../lib/adminAlerts.js';
 import { ToastHost } from './editors/_shared.jsx';
 import { AdminControlProvider, useAdminControl } from './adminSessionContext.jsx';
 
@@ -402,7 +405,7 @@ function DashboardShell({ user }) {
                   </p>
                 </div>
 
-                <LiveStatsRow />
+                <LiveStatsRow onOpenSection={setSection} />
 
                 <div className="space-y-10">
                   {visibleGroups.filter((g) => g.group !== 'Control Centre').map((g) => (
@@ -439,19 +442,43 @@ function DashboardShell({ user }) {
   );
 }
 
-function LiveStatsRow() {
+function LiveStatsRow({ onOpenSection = () => {} }) {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [trekFilter, setTrekFilter] = useState('');
   const [execState, setExecState] = useState({ data: null, missing: false, error: '' });
+  const [healthReport, setHealthReport] = useState({ overall: 'not_verified', checks: [], checkedAt: null, loading: true });
+  const [staffNotices, setStaffNotices] = useState({ rows: [], rpcAvailable: false });
+  const [markingRead, setMarkingRead] = useState(false);
   const [stats, setStats] = useState({
     treks: { count: null, active: null },
     bookings: { count: null, recent: null },
+    reviews: { pending: null, approved: null },
+    groupPhotos: [],
+    openIncidents: null,
+    lastBackupAt: null,
+    upcomingDepartures: null,
     gallery: null,
     announcements: null,
     summary: null,
     recentAudit: []
   });
+
+  async function runHealthProbe() {
+    setHealthReport((prev) => ({ ...prev, loading: true }));
+    try {
+      const report = await runClientSystemHealthChecks({
+        client: supabase,
+        isConfigured: supabaseEnabled,
+        supabaseUrl: import.meta.env.VITE_SUPABASE_URL || '',
+        anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY || '',
+        hasAdminSession: true,
+      });
+      setHealthReport({ ...report, loading: false });
+    } catch {
+      setHealthReport({ overall: 'unavailable', checks: [], checkedAt: new Date().toISOString(), loading: false });
+    }
+  }
 
   async function load() {
     const dr = validateDateRange(fromDate, toDate);
@@ -460,6 +487,11 @@ function LiveStatsRow() {
       bookingsAll, bookingsToday,
       galleryActive,
       annActive,
+      pendingRevRes, approvedRevRes,
+      groupPhotosRes,
+      incidentsRes,
+      healthSnapRpc,
+      staffNoticesRpc,
       summaryRpc,
       execRpc,
       auditRes
@@ -470,6 +502,12 @@ function LiveStatsRow() {
       supabase.from('bookings').select('id', { count: 'exact', head: true }).gte('created_at', new Date(Date.now() - 86400000).toISOString()),
       supabase.from('gallery_images').select('id', { count: 'exact', head: true }).eq('is_active', true),
       supabase.from('announcements').select('id', { count: 'exact', head: true }).eq('is_active', true),
+      supabase.from('testimonials').select('id', { count: 'exact', head: true }).eq('moderation_status', 'pending').then((r) => r, () => ({ count: null, error: true })),
+      supabase.from('testimonials').select('id', { count: 'exact', head: true }).eq('moderation_status', 'approved').then((r) => r, () => ({ count: null, error: true })),
+      supabase.from('trek_group_pictures').select('id, trek_id, batch_id, moderation_status, consent_status, is_published, created_at').order('created_at', { ascending: false }).limit(5).then((r) => r, () => ({ data: [], error: true })),
+      supabase.from('security_incidents').select('id', { count: 'exact', head: true }).neq('stage', 'closed').then((r) => r, () => ({ count: null, error: true })),
+      supabase.rpc('admin_system_health_snapshot').then((r) => r, () => ({ data: null, error: true })),
+      supabase.rpc('admin_list_staff_notifications', { p_unread_only: false, p_limit: 20 }).then((r) => r, () => ({ data: null, error: true })),
       supabase.rpc('admin_dashboard_summary').then((r) => r, () => ({ data: null, error: true })),
       dr.ok
         ? supabase.rpc('admin_executive_dashboard_kpis', {
@@ -488,9 +526,20 @@ function LiveStatsRow() {
       missing: isExecMissing,
       error: !dr.ok ? dr.error : (!isExecMissing && execErr ? String(execErr.message || 'Executive KPIs unavailable') : ''),
     });
+    const snap = healthSnapRpc && !healthSnapRpc.error && healthSnapRpc.data?.ok ? healthSnapRpc.data : null;
+    const noticesOk = Boolean(staffNoticesRpc && !staffNoticesRpc.error && Array.isArray(staffNoticesRpc.data));
+    setStaffNotices({ rows: noticesOk ? staffNoticesRpc.data : [], rpcAvailable: noticesOk });
     setStats({
       treks: { count: treksAll.count, active: treksLive.count },
       bookings: { count: bookingsAll.count, recent: bookingsToday.count },
+      reviews: {
+        pending: snap?.pending_reviews ?? (pendingRevRes && !pendingRevRes.error ? pendingRevRes.count : null),
+        approved: snap?.approved_reviews ?? (approvedRevRes && !approvedRevRes.error ? approvedRevRes.count : null),
+      },
+      groupPhotos: Array.isArray(groupPhotosRes?.data) ? groupPhotosRes.data : [],
+      openIncidents: snap?.open_security_incidents ?? (incidentsRes && !incidentsRes.error ? incidentsRes.count : null),
+      lastBackupAt: snap?.last_backup_at || null,
+      upcomingDepartures: snap?.upcoming_departures_30d ?? null,
       gallery: galleryActive.count,
       announcements: annActive.count,
       summary: summaryRpc && !summaryRpc.error ? summaryRpc.data : null,
@@ -498,8 +547,22 @@ function LiveStatsRow() {
     });
   }
 
+  async function markAllNoticesRead() {
+    if (!staffNotices.rpcAvailable || markingRead) return;
+    setMarkingRead(true);
+    try {
+      await supabase.rpc('admin_mark_staff_notifications_read', { p_ids: null });
+      await load();
+    } catch {
+      /* keep UI calm; next load reflects authoritative DB state */
+    } finally {
+      setMarkingRead(false);
+    }
+  }
+
   useEffect(() => {
     load();
+    runHealthProbe();
     let channel = null;
     let debounceTimer = null;
     let cancelled = false;
@@ -517,6 +580,8 @@ function LiveStatsRow() {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, scheduleReload)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'gallery_images' }, scheduleReload)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'announcements' }, scheduleReload)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'testimonials' }, scheduleReload)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'trek_group_pictures' }, scheduleReload)
         .subscribe();
     } catch {}
     return () => {
@@ -528,24 +593,45 @@ function LiveStatsRow() {
 
   const s = stats.summary;
   const formatRs = (paise) => (paise == null ? '—' : `₹${Math.round(Number(paise) / 100).toLocaleString('en-IN')}`);
-  const alertsCount = s ? Number(s.cancellations?.requested || 0) + Number(s.refunds?.open_count || 0) : null;
+  const alertsList = useMemo(() => deriveOperationalAlerts({
+    staffNotifications: staffNotices.rows,
+    summary: s,
+    pendingReviewsCount: stats.reviews.pending,
+    recentGroupPhotos: stats.groupPhotos,
+    healthChecks: healthReport.checks,
+    openIncidentsCount: stats.openIncidents,
+  }), [staffNotices.rows, s, stats.reviews.pending, stats.groupPhotos, healthReport.checks, stats.openIncidents]);
+  const unreadAlertsCount = alertsList.filter((a) => !a.read).length;
+  const overallBadge = formatHealthBadge(healthReport.overall);
+  const upcomingDeps = s?.departures_next_30_days ?? stats.upcomingDepartures;
 
   const items = [
     {
-      label: 'Enquiries (New / Confirmed)',
+      label: 'Enquiries (Total / Confirmed)',
       value: s ? s.enquiries?.total : stats.bookings.recent,
       total: s ? s.enquiries?.confirmed : stats.bookings.count,
       icon: ClipboardList,
       tint: 'text-ember',
-      subLabel: s ? `${s.enquiries?.pending ?? 0} pending review` : 'last 24h fallback'
+      subLabel: s ? `${s.enquiries?.pending ?? 0} pending review` : 'last 24h fallback',
+      section: 'bookings',
     },
     {
-      label: 'Confirmed Bookings',
+      label: 'Confirmed / Total Bookings',
       value: s ? s.bookings?.confirmed : stats.bookings.count,
       total: s ? s.bookings?.total : null,
       icon: Ticket,
       tint: 'text-moss',
-      subLabel: s ? `${s.bookings?.cancelled ?? 0} cancelled · ${s.departures_next_30_days ?? 0} departures (30d)` : 'all bookings'
+      subLabel: s ? `${s.bookings?.cancelled ?? 0} cancelled · ${upcomingDeps ?? 0} departures (30d)` : `${upcomingDeps ?? '—'} departures (30d)`,
+      section: 'ticketing',
+    },
+    {
+      label: 'Reviews (Pending / Approved)',
+      value: stats.reviews.pending,
+      total: stats.reviews.approved,
+      icon: Star,
+      tint: (stats.reviews.pending || 0) > 0 ? 'text-amber-300' : 'text-emerald-300',
+      subLabel: stats.reviews.pending == null ? 'Review count unavailable' : 'pending moderation / live approved',
+      section: 'reviews',
     },
     {
       label: 'Verified Collections / Due',
@@ -553,43 +639,193 @@ function LiveStatsRow() {
       total: null,
       icon: TrendingUp,
       tint: 'text-emerald-300',
-      subLabel: s ? `Due: ${formatRs(s.receivables?.outstanding_paise)} · Coupons: ${s.coupons?.redemptions ?? 0}` : 'Live summary unavailable'
+      subLabel: s ? `Due: ${formatRs(s.receivables?.outstanding_paise)} · Coupons: ${s.coupons?.redemptions ?? 0}` : 'Live summary unavailable',
+      section: 'collections',
     },
     {
-      label: 'Active Treks & Alerts',
+      label: 'Active Treks & Live Alerts',
       value: stats.treks.active,
       total: stats.treks.count,
       icon: Activity,
-      tint: alertsCount ? 'text-amber-300' : 'text-moss',
-      subLabel: s ? `${alertsCount} alert(s) · ${stats.announcements ?? 0} banners` : `${stats.gallery ?? 0} photos · ${stats.announcements ?? 0} banners`
+      tint: unreadAlertsCount > 0 ? 'text-amber-300' : 'text-moss',
+      subLabel: `${unreadAlertsCount} alert(s) · ${stats.announcements ?? 0} banners · ${stats.gallery ?? 0} gallery`,
+      section: 'treks',
     }
   ];
 
   return (
     <div className="mb-10 space-y-4">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
         {items.map((it, i) => {
           const Icon = it.icon;
           return (
-            <motion.div
+            <motion.button
+              type="button"
               key={it.label}
+              onClick={() => onOpenSection(it.section)}
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: i * 0.04 }}
-              className="rounded-2xl bg-white/[0.03] backdrop-blur-sm border border-cream/10 p-5"
+              className="text-left rounded-2xl bg-white/[0.03] hover:bg-white/[0.055] backdrop-blur-sm border border-cream/10 hover:border-ember/35 p-4 transition-colors"
             >
-              <div className="flex items-center justify-between">
-                <span className="eyebrow text-cream/55">{it.label}</span>
-                <Icon size={14} className={it.tint} />
+              <div className="flex items-center justify-between gap-2">
+                <span className="eyebrow text-cream/55 leading-snug">{it.label}</span>
+                <Icon size={14} className={`${it.tint} shrink-0`} />
               </div>
               <div className="mt-3 serif text-2xl sm:text-3xl text-cream leading-none">
                 {it.value == null ? <span className="text-cream/30">—</span> : it.value}
-                {it.total != null && <span className="ml-2 text-base text-cream/30">/ {it.total}</span>}
+                {it.total != null && <span className="ml-1.5 text-sm text-cream/35">/ {it.total}</span>}
               </div>
-              {it.subLabel && <div className="mt-1.5 text-[11px] text-cream/45">{it.subLabel}</div>}
-            </motion.div>
+              {it.subLabel && <div className="mt-1.5 text-[11px] text-cream/45 leading-snug">{it.subLabel}</div>}
+            </motion.button>
           );
         })}
+      </div>
+
+      {/* Live System Health Strip (distinguishes Operational / Degraded / Unavailable / Not verified) */}
+      <section aria-label="Live System Health" className="rounded-2xl border border-cream/10 bg-white/[0.02] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="eyebrow text-cream/55 text-[10px]">Live System Health</span>
+            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${overallBadge.tone}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${overallBadge.dot}`} />
+              {healthReport.loading ? 'Checking…' : overallBadge.label}
+            </span>
+            {healthReport.checkedAt && (
+              <span className="text-[10.5px] text-cream/40">
+                Checked {new Date(healthReport.checkedAt).toLocaleTimeString('en-IN')}
+                {stats.lastBackupAt ? ` · Last export ${new Date(stats.lastBackupAt).toLocaleDateString('en-IN')}` : ''}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={runHealthProbe}
+              disabled={healthReport.loading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-cream/15 px-2.5 py-1 text-[11px] text-cream/80 hover:border-ember disabled:opacity-50"
+            >
+              <RefreshCw size={11} className={healthReport.loading ? 'animate-spin' : ''} /> Re-check
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenSection('cloud')}
+              className="rounded-lg border border-cream/15 px-2.5 py-1 text-[11px] text-cream/75 hover:border-ember"
+            >
+              Cloud &amp; DB →
+            </button>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+          {healthReport.checks.map((c) => {
+            const b = formatHealthBadge(c.status);
+            return (
+              <div key={c.id} title={c.detail || c.label} className="rounded-xl border border-cream/10 bg-cream/[0.02] px-3 py-2">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[10.5px] text-cream/75 truncate">{c.label}</span>
+                  <span className={`h-2 w-2 rounded-full shrink-0 ${b.dot}`} aria-label={b.label} />
+                </div>
+                <div className="mt-1 flex items-center justify-between text-[10px] text-cream/45">
+                  <span>{b.label}</span>
+                  <span>{c.latencyMs != null ? `${c.latencyMs}ms` : '—'}</span>
+                </div>
+              </div>
+            );
+          })}
+          {!healthReport.loading && healthReport.checks.length === 0 && (
+            <div className="col-span-full text-xs text-cream/50">No live probe results available yet.</div>
+          )}
+        </div>
+      </section>
+
+      {/* Operational Alerts + Recent Group Photo Uploads */}
+      <div className="grid lg:grid-cols-12 gap-4">
+        <section aria-label="Operational Alerts" className="lg:col-span-7 rounded-2xl border border-cream/10 bg-white/[0.02] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Bell size={14} className={unreadAlertsCount > 0 ? 'text-amber-300' : 'text-cream/50'} />
+              <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-cream/75">
+                Operational Alerts ({alertsList.length})
+              </h2>
+            </div>
+            {staffNotices.rpcAvailable && staffNotices.rows.some((r) => !r.read) && (
+              <button
+                type="button"
+                onClick={markAllNoticesRead}
+                disabled={markingRead}
+                className="inline-flex items-center gap-1 rounded-lg border border-cream/15 px-2.5 py-1 text-[11px] text-cream/75 hover:border-ember disabled:opacity-50"
+              >
+                <CheckCheck size={12} /> Mark all read
+              </button>
+            )}
+          </div>
+          {alertsList.length === 0 ? (
+            <p className="text-xs text-cream/50 py-2">No active operational alerts reported by live database checks.</p>
+          ) : (
+            <ul className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              {alertsList.slice(0, 8).map((a) => (
+                <li key={a.id} className="rounded-xl border border-cream/10 bg-cream/[0.02] px-3 py-2.5 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] uppercase tracking-wider font-semibold ${severityBadgeClass(a.severity)}`}>
+                        {a.severity === 'critical' && <AlertTriangle size={10} />}
+                        {a.severity}
+                      </span>
+                      <span className="text-xs font-medium text-cream truncate">{a.title}</span>
+                    </div>
+                    {a.body && <p className="mt-1 text-[11px] text-cream/55 leading-snug">{a.body}</p>}
+                    {a.createdAt && <div className="mt-1 text-[10px] text-cream/35">{new Date(a.createdAt).toLocaleString('en-IN')}</div>}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenSection(a.section)}
+                    className="shrink-0 rounded-lg border border-cream/15 px-2.5 py-1 text-[10.5px] text-cream/80 hover:border-ember"
+                  >
+                    Open
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section aria-label="Recent Group Photo Uploads" className="lg:col-span-5 rounded-2xl border border-cream/10 bg-white/[0.02] p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-cream/75">
+              Recent Group Photos ({stats.groupPhotos.length})
+            </h2>
+            <button
+              type="button"
+              onClick={() => onOpenSection('group_pictures')}
+              className="rounded-lg border border-cream/15 px-2.5 py-1 text-[11px] text-cream/75 hover:border-ember"
+            >
+              Manage →
+            </button>
+          </div>
+          {stats.groupPhotos.length === 0 ? (
+            <p className="text-xs text-cream/50 py-2">No recent group photo submissions found (or table awaiting Step 13/92).</p>
+          ) : (
+            <ul className="space-y-2 max-h-64 overflow-y-auto pr-1 text-xs">
+              {stats.groupPhotos.map((gp) => (
+                <li key={gp.id} className="rounded-xl border border-cream/10 bg-cream/[0.02] px-3 py-2 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium text-cream truncate">{gp.trek_id || 'trek'}</div>
+                    <div className="text-[10.5px] text-cream/45">
+                      {gp.batch_id ? 'Batch linked' : 'No batch yet'} · {gp.consent_status || 'not_recorded'}
+                    </div>
+                  </div>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium border ${
+                    gp.is_published && gp.moderation_status === 'approved'
+                      ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300'
+                      : 'border-amber-400/35 bg-amber-500/15 text-amber-200'
+                  }`}>
+                    {gp.is_published ? 'Published' : (gp.moderation_status || 'pending')}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
 
       {stats.recentAudit.length > 0 && (

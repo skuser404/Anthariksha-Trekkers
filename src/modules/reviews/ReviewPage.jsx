@@ -50,6 +50,8 @@ import {
   validateReviewPhotoCount
 } from '../../lib/reviews.js';
 import { validateImageFile } from '../../lib/imageValidation.js';
+import { logError } from '../../lib/logger.js';
+import { makeCorrelationId, sanitizeUserErrorMessage } from '../../lib/resilience.js';
 
 const REVIEW_DRAFT_STORAGE_KEY = 'anth.review_draft.v1';
 
@@ -862,7 +864,9 @@ export default function ReviewPage() {
             const path = await uploadReviewPhoto({ userId: user.id, file: f });
             uploaded.push(path);
           } catch (uploadErr) {
-            throw new Error(`Could not upload "${f.name}" (photo ${i + 1} of ${photoFiles.length}): ${uploadErr?.message || 'Upload failed.'}`);
+            const corrId = makeCorrelationId('revup');
+            logError('ReviewPage', 'photo_upload_failed', uploadErr, { photoIndex: i + 1 }, corrId);
+            throw new Error(`Could not upload "${f.name}" (photo ${i + 1} of ${photoFiles.length}): ${sanitizeUserErrorMessage(uploadErr, 'Upload failed. Please retry.', corrId)}`);
           }
         }
         payload.photo_paths = uploaded;
@@ -880,7 +884,9 @@ export default function ReviewPage() {
         setPolicy((p) => ({ ...p, require_customer_login_for_reviews: true }));
         setSubmitError('An administrator recently enabled sign-in for reviews. Please sign in below — your draft inputs remain saved.');
       } else {
-        setSubmitError(msg || 'Your review could not be submitted. Please try again.');
+        const corrId = makeCorrelationId('revsub');
+        logError('ReviewPage', 'review_submit_failed', err, { hasPhotos: photoFiles.length > 0 }, corrId);
+        setSubmitError(sanitizeUserErrorMessage(err, 'Your review could not be submitted. Please try again.', corrId));
       }
     } finally {
       setUploadStatus('');
