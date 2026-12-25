@@ -13,6 +13,7 @@ import {
 } from '../home/HomepageSections.jsx';
 import DestinationExplorerCards from '../home/DestinationExplorerCards.jsx';
 import RecentGroupPhotos from '../../../components/RecentGroupPhotos.jsx';
+import ChristmasHomepageAccent from '../../../components/ChristmasHomepageAccent.jsx';
 import { useCatalog } from '../../../lib/catalog.js';
 import { useCms } from '../../../lib/cms.js';
 import { useSiteTheme } from '../../../lib/theme.js';
@@ -130,6 +131,7 @@ export default function HomePage() {
       <div key="hero">
         <ExperienceHero category={tab} onCategoryChange={onCategoryChange} />
         <MobileHomeDiscovery />
+        <ChristmasHomepageAccent />
       </div>
     ),
     festival_campaign: <ExperienceCampaignBand key="festival_campaign" id="festival-campaign" />,

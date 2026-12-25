@@ -18,6 +18,7 @@ import { computeDisplayPricing, formatPaise, validateCouponServer } from '../../
 import { resolveTrekTransportOptions, calculateTransportVariantQuote, isCampaignVariantTrek, isTransportOptionBookable } from '../../../lib/transportOptions.js';
 import { useTripExtras, describeTripExtra } from '../../../lib/tripExtras.js';
 import { useContactChannels } from '../../../lib/cms.js';
+import { ITINERARY_STATUS_META, normalizeItineraryStatus } from '../../../lib/announcements.js';
 import { usePageTitle } from '../../../app/usePageTitle.js';
 import { useTrekPageSeo } from '../../../app/useTrekPageSeo.js';
 import { trekMeta } from '../../../config/seoMeta.js';
@@ -507,10 +508,42 @@ export default function TrekItineraryPage() {
 
             {/* Complete Day-Wise Itinerary */}
             <section id="itinerary-plan" className="scroll-mt-header-nav surface-card p-6 sm:p-8">
-              <div className="mb-6">
-                <span className="eyebrow text-mountain-600 flex items-center gap-1.5"><Calendar size={12} aria-hidden /> Day-Wise Schedule</span>
-                <h2 className="serif text-2xl sm:text-3xl font-medium text-forest-900 mt-1">Complete Itinerary</h2>
-              </div>
+              {(() => {
+                const statusKey = normalizeItineraryStatus(trek.itinerary_status);
+                const statusMeta = ITINERARY_STATUS_META[statusKey];
+                const badgeCls =
+                  statusKey === 'confirmed'
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                    : statusKey === 'under_review'
+                      ? 'border-sky-300 bg-sky-50 text-sky-900'
+                      : statusKey === 'updated'
+                        ? 'border-indigo-300 bg-indigo-50 text-indigo-900'
+                        : 'border-amber-300 bg-amber-50 text-amber-950';
+                return (
+                  <div className="mb-6 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <span className="eyebrow text-mountain-600 flex items-center gap-1.5"><Calendar size={12} aria-hidden /> Day-Wise Schedule</span>
+                        <h2 className="serif text-2xl sm:text-3xl font-medium text-forest-900 mt-1">Complete Itinerary</h2>
+                      </div>
+                      <span
+                        data-testid="trek-itinerary-status-badge"
+                        className={`inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] ${badgeCls}`}
+                      >
+                        Status: {statusMeta.label}
+                      </span>
+                    </div>
+                    <p
+                      data-testid="trek-itinerary-advisory"
+                      role="note"
+                      className={`rounded-xl border px-3.5 py-2.5 text-[12.5px] leading-relaxed flex items-start gap-2 ${badgeCls}`}
+                    >
+                      <AlertCircle size={15} className="shrink-0 mt-0.5" aria-hidden />
+                      <span>{statusMeta.note}</span>
+                    </p>
+                  </div>
+                );
+              })()}
 
               {itinerary.length > 0 ? (
                 <ol className="relative space-y-7">

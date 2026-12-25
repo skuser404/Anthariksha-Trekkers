@@ -10,6 +10,7 @@ import { platformClient } from '../services/platform/platformClient.js';
 import { useCms } from '../lib/cms.js';
 import { useSession } from '../lib/auth.js';
 import { safeInternalPath } from '../lib/safeRedirect.js';
+import { HOMEPAGE_POPUP_ACTIVE_EVENT } from '../lib/announcements.js';
 
 const DISMISS_STORAGE_KEY = 'anth.campaign_popup_dismissed.v1';
 const PENDING_REDEEM_KEY = 'anth.pending_campaign_redeem.v1';
@@ -114,7 +115,15 @@ export default function CampaignPopup() {
   const { promotionalBanners } = useCms();
 
   const [open, setOpen] = useState(false);
+  const [annPopupActive, setAnnPopupActive] = useState(() => (typeof window !== 'undefined' ? Boolean(window.__anthHomepagePopupActive) : false));
   const [serverPopup, setServerPopup] = useState({ loaded: false, data: null });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onToggle = (e) => setAnnPopupActive(Boolean(e?.detail?.active));
+    window.addEventListener(HOMEPAGE_POPUP_ACTIVE_EVENT, onToggle);
+    return () => window.removeEventListener(HOMEPAGE_POPUP_ACTIVE_EVENT, onToggle);
+  }, []);
 
   // Query Step 66 authoritative server popup RPC (get_campaign_popup) when available
   useEffect(() => {
@@ -239,7 +248,10 @@ export default function CampaignPopup() {
   }, [serverPopup.data, available, campaigns, promotionalBanners]);
 
   useEffect(() => {
-    if (loading || !activeOffer) return;
+    if (loading || !activeOffer || annPopupActive) {
+      if (annPopupActive) setOpen(false);
+      return;
+    }
     if (SUPPRESSED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
       setOpen(false);
       return;
