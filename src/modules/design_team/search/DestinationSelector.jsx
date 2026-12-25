@@ -134,7 +134,7 @@ export default function DestinationSelector({
 
         <div
           hidden={!open}
-          className="absolute left-[-17px] right-[-17px] sm:right-auto sm:w-[360px] top-[calc(100%+14px)] z-40 rounded-card border border-line bg-white shadow-lift overflow-hidden"
+          className="absolute left-[-17px] right-[-17px] sm:right-auto sm:w-[360px] sm:max-w-[calc(100vw-3rem)] top-[calc(100%+14px)] z-40 rounded-card border border-line bg-white shadow-lift overflow-hidden"
         >
           <ul id={listId} role="listbox" aria-label={`${label} suggestions`} className="max-h-[320px] overflow-y-auto py-1.5" data-lenis-prevent>
             {open && loading && results.length === 0 && (

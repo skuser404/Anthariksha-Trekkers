@@ -275,7 +275,7 @@ export default function PlanTrip() {
                 )}
 
                 <div className="mt-7 flex flex-col sm:flex-row sm:items-center gap-4">
-                  <button type="submit" disabled={busy} aria-busy={busy || undefined} className="btn btn-primary btn-lg sm:min-w-[240px]">
+                  <button type="submit" disabled={busy} aria-busy={busy || undefined} className="btn btn-primary btn-lg w-full sm:w-auto sm:min-w-[240px]">
                     {busy ? 'Sending…' : 'Send my trip request'}
                   </button>
                   <p className="text-[12.5px] text-muted">
