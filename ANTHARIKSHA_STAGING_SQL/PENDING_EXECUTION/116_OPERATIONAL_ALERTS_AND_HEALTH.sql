@@ -253,8 +253,8 @@ begin
   end if;
 
   if pg_catalog.to_regclass('public.trek_group_pictures') is not null then
-    select count(*) filter (where moderation_status = 'pending' or is_published = false),
-           count(*) filter (where is_published = true and moderation_status = 'approved')
+    select count(*) filter (where moderation_status = 'pending' or publication_status <> 'published'),
+           count(*) filter (where publication_status = 'published' and moderation_status = 'approved')
       into v_pending_photos, v_published_photos
       from public.trek_group_pictures;
   end if;

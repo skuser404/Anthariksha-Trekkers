@@ -156,7 +156,7 @@ await test('4. adminAlerts deduplicates alerts, redacts PII, and maps admin sect
   const liveAlerts = deriveOperationalAlerts({
     summary: { enquiries: { pending: 3 }, cancellations: { requested: 1 }, refunds: { open_count: 1 } },
     pendingReviewsCount: 2,
-    recentGroupPhotos: [{ id: 'g1', is_published: false, moderation_status: 'pending' }],
+    recentGroupPhotos: [{ id: 'g1', publication_status: 'private', moderation_status: 'pending' }],
     openIncidentsCount: 1,
     healthChecks: [{ id: 'supabase_db', label: 'Database', status: 'unavailable', critical: true, detail: 'Timeout' }],
   });
@@ -235,6 +235,8 @@ await test('7. Step 116 SQL migration, verification & rollback invariants', () =
   assert.ok(mig.includes('staff_notifications_dedup_uidx'));
   assert.ok(mig.includes('set search_path = pg_catalog, pg_temp'));
   assert.ok(mig.includes('revoke all on function public.admin_system_health_snapshot() from public, anon'));
+  assert.ok(mig.includes("publication_status = 'published'"), '116 must use real column publication_status');
+  assert.ok(!mig.includes('is_published'), '116 must not reference nonexistent is_published column');
   assert.ok(ver.includes('01_dedup_key_column') && ver.includes('04_health_snapshot_rpc_acl'));
   assert.ok(rb.includes('drop function if exists public.admin_system_health_snapshot()'));
   assert.ok(rb.includes('attendance_audit'));

@@ -504,7 +504,7 @@ function LiveStatsRow({ onOpenSection = () => {} }) {
       supabase.from('announcements').select('id', { count: 'exact', head: true }).eq('is_active', true),
       supabase.from('testimonials').select('id', { count: 'exact', head: true }).eq('moderation_status', 'pending').then((r) => r, () => ({ count: null, error: true })),
       supabase.from('testimonials').select('id', { count: 'exact', head: true }).eq('moderation_status', 'approved').then((r) => r, () => ({ count: null, error: true })),
-      supabase.from('trek_group_pictures').select('id, trek_id, batch_id, moderation_status, consent_status, is_published, created_at').order('created_at', { ascending: false }).limit(5).then((r) => r, () => ({ data: [], error: true })),
+      supabase.from('trek_group_pictures').select('id, trek_id, batch_id, moderation_status, consent_status, publication_status, created_at').order('created_at', { ascending: false }).limit(5).then((r) => r, () => ({ data: [], error: true })),
       supabase.from('security_incidents').select('id', { count: 'exact', head: true }).neq('stage', 'closed').then((r) => r, () => ({ count: null, error: true })),
       supabase.rpc('admin_system_health_snapshot').then((r) => r, () => ({ data: null, error: true })),
       supabase.rpc('admin_list_staff_notifications', { p_unread_only: false, p_limit: 20 }).then((r) => r, () => ({ data: null, error: true })),
@@ -815,11 +815,11 @@ function LiveStatsRow({ onOpenSection = () => {} }) {
                     </div>
                   </div>
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium border ${
-                    gp.is_published && gp.moderation_status === 'approved'
+                    gp.publication_status === 'published' && gp.moderation_status === 'approved'
                       ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300'
                       : 'border-amber-400/35 bg-amber-500/15 text-amber-200'
                   }`}>
-                    {gp.is_published ? 'Published' : (gp.moderation_status || 'pending')}
+                    {gp.publication_status === 'published' ? 'Published' : (gp.moderation_status || 'pending')}
                   </span>
                 </li>
               ))}

@@ -195,7 +195,7 @@ export function deriveOperationalAlerts({
   }
 
   const pendingPhotos = Array.isArray(recentGroupPhotos)
-    ? recentGroupPhotos.filter((p) => p && (p.moderation_status === 'pending' || !p.is_published)).length
+    ? recentGroupPhotos.filter((p) => p && (p.moderation_status === 'pending' || p.publication_status !== 'published')).length
     : 0;
   if (pendingPhotos > 0) {
     list.push({
