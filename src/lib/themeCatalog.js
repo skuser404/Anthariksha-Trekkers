@@ -300,7 +300,7 @@ export const FESTIVAL_THEME_LIBRARY = [
       campaignTitle: 'Year-End Ridge Camps & Estate Stays',
       campaignCopy: 'Handpicked bonfire camps, misty coffee estates and guided summit trails curated for the holiday week.',
       campaignCtaLabel: 'See Holiday Batches',
-      campaignCtaTo: '/explore?category=trekking',
+      campaignCtaTo: '/experiences?filter=trekking',
       spotlightRegion: 'winter',
       footerNote: 'Season’s Greetings from the Anthariksha Trekkers Trail Crew · Leave No Trace in Winter Forests',
       sectionOrder: ['hero', 'festival_campaign', 'weekend', 'homestays', 'popular', 'trending', 'activities', 'offers', 'international', 'sightseeing', 'reviews', 'guides', 'newsletter']
@@ -372,7 +372,7 @@ export const FESTIVAL_THEME_LIBRARY = [
       campaignTitle: 'Private Estates, Slow Mornings & Guided Ridges',
       campaignCopy: 'Limited-seat holiday departures with curated dining, estate trails and flexible custom group bookings.',
       campaignCtaLabel: 'Browse Homestays',
-      campaignCtaTo: '/explore?category=homestays',
+      campaignCtaTo: '/homestays',
       spotlightRegion: 'homestays',
       footerNote: 'Warm Festive Regards from Anthariksha Trekkers Bespoke Journeys',
       sectionOrder: ['hero', 'festival_campaign', 'homestays', 'international', 'trending', 'popular', 'offers', 'weekend', 'activities', 'sightseeing', 'reviews', 'guides', 'newsletter']
@@ -652,7 +652,7 @@ export const FESTIVAL_THEME_LIBRARY = [
       campaignTitle: 'Historic Forts, Canyon Ruins & Summit Ridges',
       campaignCopy: 'Curated heritage treks and state tourism experiences celebrating India’s extraordinary landscapes.',
       campaignCtaLabel: 'Explore Heritage Sightseeing',
-      campaignCtaTo: '/explore?category=sightseeing',
+      campaignCtaTo: '/search?cat=sightseeing',
       spotlightRegion: 'india_heritage',
       footerNote: 'Satyameva Jayate · Proudly Guiding Responsible Travel Across India',
       sectionOrder: ['hero', 'festival_campaign', 'sightseeing', 'popular', 'trending', 'weekend', 'activities', 'homestays', 'offers', 'international', 'reviews', 'guides', 'newsletter']
@@ -688,7 +688,7 @@ export const FESTIVAL_THEME_LIBRARY = [
       campaignTitle: 'Quiet Vigil Nights & Mountain Dawn Sanctuaries',
       campaignCopy: 'Discover temple hill walks, Kalasa valley heritage and low-impact night departures respectful of local traditions.',
       campaignCtaLabel: 'View Sightseeing & Hill Treks',
-      campaignCtaTo: '/explore?category=sightseeing',
+      campaignCtaTo: '/search?cat=sightseeing',
       spotlightRegion: 'spiritual_hills',
       footerNote: 'Har Har Mahadev · Travel With Reverence for Mountains, Rivers & Heritage Shrines',
       sectionOrder: ['hero', 'festival_campaign', 'sightseeing', 'trending', 'popular', 'weekend', 'homestays', 'activities', 'offers', 'reviews', 'guides', 'newsletter']
@@ -724,7 +724,7 @@ export const FESTIVAL_THEME_LIBRARY = [
       campaignTitle: 'Group Departures Built for Friends & Clubs',
       campaignCopy: 'Safe, organic-colour-friendly camps, river treks and community batches open for group reservations.',
       campaignCtaLabel: 'Explore Group Activities',
-      campaignCtaTo: '/explore?category=activities',
+      campaignCtaTo: '/search?cat=activities',
       spotlightRegion: 'groups',
       footerNote: 'Wishing You Vibrant Health, Friendship & Wildflower Trails',
       sectionOrder: ['hero', 'festival_campaign', 'activities', 'weekend', 'popular', 'trending', 'offers', 'homestays', 'reviews', 'guides', 'newsletter']

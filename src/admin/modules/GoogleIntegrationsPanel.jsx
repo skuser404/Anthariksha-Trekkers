@@ -84,19 +84,23 @@ export default function GoogleIntegrationsPanel({ canMutate = false }) {
     }
   }
 
-  async function checkEdgeSecrets() {
+  async function checkEdgeSecrets(verifyLive = false) {
     setBusy(true);
     try {
       const { data, error } = await supabase.functions.invoke('admin-secure-ops', {
-        body: { action: 'ops_check_google_integration' }
+        body: { action: 'ops_check_google_integration', verify_live: verifyLive }
       });
       if (error) throw error;
       setSecretCheck(data || null);
-      toast(
-        data?.ready
-          ? 'Google Edge Function OAuth secrets are configured cleanly.'
-          : `Pending server secrets: ${(data?.missingSecrets || GOOGLE_REQUIRED_EDGE_SECRETS).join(', ')}`
-      );
+      if (data?.ready) {
+        toast('Google Workspace token refresh and Gmail/Drive/Sheets permissions verified.');
+      } else if (data?.error) {
+        toast(data.error, 'error');
+      } else if ((data?.missingSecrets || []).length > 0) {
+        toast(`Pending server secrets: ${(data?.missingSecrets || GOOGLE_REQUIRED_EDGE_SECRETS).join(', ')}`, 'warning');
+      } else {
+        toast('Edge secrets found — run Live Token & Scope Check to verify each permission.');
+      }
     } catch (err) {
       toast(err?.message || 'Unable to inspect Edge secret readiness.', 'error');
     } finally {
@@ -188,22 +192,50 @@ export default function GoogleIntegrationsPanel({ canMutate = false }) {
           <button
             type="button"
             disabled={busy}
-            onClick={checkEdgeSecrets}
+            onClick={() => checkEdgeSecrets(false)}
             className="px-3.5 py-2 rounded-lg border border-cream/25 text-xs inline-flex items-center gap-1.5"
           >
             <RefreshCw size={12} /> Verify Server Secrets
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => checkEdgeSecrets(true)}
+            className="px-3.5 py-2 rounded-lg border border-sky-400/35 text-sky-200 text-xs inline-flex items-center gap-1.5"
+          >
+            <CheckCircle2 size={12} /> Test Token &amp; Scopes
           </button>
         </div>
       </form>
 
       {secretCheck && (
-        <div className={`rounded-xl border p-3 text-[11.5px] flex items-start gap-2 ${secretCheck.ready ? 'border-emerald-400/35 bg-emerald-500/10 text-emerald-200' : 'border-amber-400/35 bg-amber-500/10 text-amber-100'}`}>
-          {secretCheck.ready ? <CheckCircle2 size={14} className="shrink-0 mt-0.5" /> : <KeyRound size={14} className="shrink-0 mt-0.5" />}
-          <div>
-            {secretCheck.ready
-              ? 'Server Edge Function confirmed GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET & GOOGLE_REFRESH_TOKEN are loaded.'
-              : `OAuth credentials remain disabled until Supabase Edge Secrets are configured: ${(secretCheck.missingSecrets || []).join(', ')}`}
+        <div className="space-y-2.5">
+          <div className={`rounded-xl border p-3 text-[11.5px] flex items-start gap-2 ${secretCheck.ready ? 'border-emerald-400/35 bg-emerald-500/10 text-emerald-200' : 'border-amber-400/35 bg-amber-500/10 text-amber-100'}`}>
+            {secretCheck.ready ? <CheckCircle2 size={14} className="shrink-0 mt-0.5" /> : <KeyRound size={14} className="shrink-0 mt-0.5" />}
+            <div>
+              {secretCheck.ready
+                ? 'Server Edge Function verified token refresh and all Gmail, Drive & Sheets scopes.'
+                : secretCheck.error
+                  ? `Verification failed (integration stays disabled): ${secretCheck.error}`
+                  : (secretCheck.missingSecrets || []).length > 0
+                    ? `OAuth integration remains disabled until Supabase Edge Secrets are configured: ${(secretCheck.missingSecrets || []).join(', ')}`
+                    : 'Secrets are present; click "Test Token & Scopes" to verify token refresh and individual permissions.'}
+            </div>
           </div>
+          {secretCheck.scopeResults && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {GOOGLE_OAUTH_SCOPES.map((sc) => {
+                const st = secretCheck.scopeResults[sc.id] || 'unconfigured';
+                const ok = st === 'verified';
+                return (
+                  <div key={sc.id} className={`rounded-lg border px-3 py-2 text-[11px] flex items-center justify-between gap-2 ${ok ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200' : 'border-cream/15 bg-base/60 text-cream/70'}`}>
+                    <span className="truncate">{sc.label.split(' (')[0]}</span>
+                    <span className="uppercase font-bold text-[10px] shrink-0">{st.replace(/_/g, ' ')}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

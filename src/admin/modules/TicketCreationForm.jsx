@@ -72,10 +72,17 @@ export default function TicketCreationForm({
     );
     // An enquiry with no catalogue trip is a custom trip: keep its trip name.
     const customTrip = !matchedTrek && !preselectedEnquiry.trek_id;
-    const estTotal =
-      matchedTrek?.priceInr && preselectedEnquiry.traveller_count
-        ? String(Number(matchedTrek.priceInr) * Number(preselectedEnquiry.traveller_count))
+    // Prefer the authoritative server quote stored on the enquiry (never overwrite a
+    // Without-Transport enquiry quote with the catalogue With-Transport price).
+    const quotedTotalInr =
+      preselectedEnquiry.quote_final_paise != null && Number(preselectedEnquiry.quote_final_paise) > 0
+        ? String((Number(preselectedEnquiry.quote_final_paise) / 100).toFixed(Number(preselectedEnquiry.quote_final_paise) % 100 === 0 ? 0 : 2))
         : '';
+    const estTotal = quotedTotalInr || (
+      preselectedEnquiry.package_variant !== 'without_transport' && matchedTrek?.priceInr && preselectedEnquiry.traveller_count
+        ? String(Number(matchedTrek.priceInr) * Number(preselectedEnquiry.traveller_count))
+        : ''
+    );
 
     setForm((prev) => ({
       ...prev,
@@ -90,15 +97,17 @@ export default function TicketCreationForm({
       traveller_count: Number(preselectedEnquiry.traveller_count || 1),
       pickup_point: preselectedEnquiry.pickup_location || '',
       special_requests: preselectedEnquiry.special_requests || '',
-      total_amount_inr: estTotal || prev.total_amount_inr,
-      admin_notes: `Converted from Enquiry ${preselectedEnquiry.enquiry_ref}`,
+      total_amount_inr: estTotal || (preselectedEnquiry.package_variant === 'without_transport' ? '' : prev.total_amount_inr),
+      admin_notes: `Converted from Enquiry ${preselectedEnquiry.enquiry_ref}${preselectedEnquiry.package_variant ? ` (${preselectedEnquiry.package_variant === 'without_transport' ? 'Without Transport' : 'With Transport'})` : ''}`,
     }));
     setError('');
   }, [preselectedEnquiry, catalogList]);
 
   const taxConfigured = Boolean(businessConfig?.tax_enabled && Number(businessConfig?.tax_rate_bps || 0) > 0);
   const totalBasePaise = inrToPaise(Number(form.total_amount_inr || 0));
-  const taxRateBps = form.apply_configured_tax && taxConfigured ? Number(businessConfig.tax_rate_bps || 0) : 0;
+  // Server `admin_create_ticket` unconditionally applies configured tax when tax_enabled && tax_rate_bps > 0,
+  // so preview math and PDF must match the authoritative DB ledger rather than an unchecked toggle.
+  const taxRateBps = taxConfigured ? Number(businessConfig.tax_rate_bps || 0) : 0;
   const taxAmountPaise = Math.round((totalBasePaise * taxRateBps) / 10000);
   const advancePaise = inrToPaise(Number(form.advance_received_inr || 0));
   const additionalPaise = inrToPaise(Number(form.additional_payment_inr || 0));
@@ -201,7 +210,15 @@ export default function TicketCreationForm({
       if (rpcErr) throw new Error(explainTicketError(rpcErr, { custom: trip.custom }));
       if (!data?.ok) throw new Error(data?.error || 'Could not create ticket.');
 
-      // Generate authoritative PDF matching payment state
+      const variantLabel = preselectedEnquiry?.package_variant === 'without_transport'
+        ? 'Without Transport'
+        : preselectedEnquiry?.package_variant === 'with_transport'
+          ? 'With Transport'
+          : null;
+      const resolvedTaxRateBps = data.tax_rate_bps != null ? Number(data.tax_rate_bps) : taxRateBps;
+      const resolvedTaxAmountPaise = data.tax_amount_paise != null ? Number(data.tax_amount_paise) : taxAmountPaise;
+      const resolvedTaxLabel = data.tax_label || payload.tax_label;
+      // Generate authoritative PDF matching payment state & server-computed tax
       const pdfResult = generateBookingPdfDocument({
         documentKind: data.document_kind,
         bookingCode: data.booking_code,
@@ -210,14 +227,16 @@ export default function TicketCreationForm({
         customerEmail: payload.customer_email,
         contactPhone: payload.contact_phone,
         trekName: payload.trek_name,
+        packageVariantLabel: variantLabel,
         departureDate: payload.departure_date,
         returnDate: payload.return_date,
         travellerCount: payload.party_size,
         pickupLocation: payload.pickup_location,
+        transportPref: preselectedEnquiry?.transport_pref || (preselectedEnquiry?.package_variant === 'without_transport' ? 'self_arrival' : undefined),
         totalAmountPaise: totalBasePaise,
-        taxRateBps,
-        taxAmountPaise,
-        taxLabel: payload.tax_label,
+        taxRateBps: resolvedTaxRateBps,
+        taxAmountPaise: resolvedTaxAmountPaise,
+        taxLabel: resolvedTaxLabel,
         totalPaidPaise: data.total_paid_paise,
         paymentStatus: data.payment_status,
         currency: payload.currency,
@@ -240,7 +259,7 @@ export default function TicketCreationForm({
       const storagePath = `${payload.user_id || 'manual-customers'}/${data.booking_id}/${data.invoice_number}.pdf`;
       const up = await uploadPrivateBookingPdf({ storagePath, pdfBytes: pdfResult.bytes });
       if (up.ok) {
-        await supabase.from('booking_documents').insert({
+        const { error: docErr } = await supabase.from('booking_documents').insert({
           booking_id: data.booking_id,
           invoice_id: data.invoice_id,
           user_id: payload.user_id || null,
@@ -250,6 +269,7 @@ export default function TicketCreationForm({
           mime_type: 'application/pdf',
           file_size_bytes: pdfResult.bytes.byteLength,
         });
+        if (docErr) toast(`Ticket created, but PDF metadata save failed: ${docErr.message}`, 'error');
       }
 
       if (sendEmailNow) {
@@ -268,7 +288,9 @@ export default function TicketCreationForm({
             idempotency_key: `ticket_init:${data.booking_id}:${data.invoice_id}`,
             attachment: pdfResult.base64 ? { filename: pdfResult.fileName, contentBase64: pdfResult.base64 } : undefined,
           },
-        }).catch(() => {});
+        }).catch((mailErr) => {
+          toast(`Ticket created, but confirmation email failed: ${mailErr?.message || 'dispatch error'}`, 'warning');
+        });
       }
 
       await queueGoogleSheetSyncPrep(supabase, {
@@ -302,7 +324,21 @@ export default function TicketCreationForm({
         <div className="rounded-xl border border-ember/40 bg-ember/10 px-4 py-3 flex items-center justify-between gap-3 text-xs">
           <span>
             Converting Enquiry <strong className="font-mono text-ember">{preselectedEnquiry.enquiry_ref}</strong> for{' '}
-            <strong>{preselectedEnquiry.customer_name}</strong> ({preselectedEnquiry.trek_name}).
+            <strong>{preselectedEnquiry.customer_name}</strong> ({preselectedEnquiry.trek_name})
+            {preselectedEnquiry.package_variant && (
+              <>
+                {' · '}
+                <strong className="px-1.5 py-0.5 rounded bg-cream/15 text-cream text-[10.5px]">
+                  {preselectedEnquiry.package_variant === 'without_transport' ? 'Without Transport' : 'With Transport'}
+                </strong>
+              </>
+            )}
+            {preselectedEnquiry.quote_final_paise != null && (
+              <>
+                {' · Quote: '}<strong>{formatPaise(preselectedEnquiry.quote_final_paise)}</strong>
+              </>
+            )}
+            .
           </span>
           <button type="button" onClick={onClearEnquiry} className="underline text-cream/70 hover:text-cream">
             Clear Prefill
@@ -423,14 +459,10 @@ export default function TicketCreationForm({
             </div>
 
             {taxConfigured ? (
-              <label className="flex items-center gap-2 text-xs text-cream/85 bg-cream/[0.04] p-2 rounded-lg border border-cream/10">
-                <input
-                  type="checkbox"
-                  checked={form.apply_configured_tax}
-                  onChange={(e) => setForm({ ...form, apply_configured_tax: e.target.checked })}
-                />
-                <span>Apply confirmed {businessConfig.tax_label} ({(businessConfig.tax_rate_bps / 100).toFixed(2)}%)</span>
-              </label>
+              <div className="flex items-center justify-between gap-2 text-xs text-cream/85 bg-cream/[0.04] p-2 rounded-lg border border-cream/10">
+                <span>Configured {businessConfig.tax_label} ({(businessConfig.tax_rate_bps / 100).toFixed(2)}%)</span>
+                <span className="text-[10.5px] font-semibold text-moss">Applied automatically by ledger</span>
+              </div>
             ) : (
               <div className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-400/20 rounded-lg px-2.5 py-1.5">
                 Taxes / GST hidden: disabled until business tax settings are confirmed.

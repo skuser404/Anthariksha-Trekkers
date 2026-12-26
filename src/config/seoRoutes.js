@@ -11,6 +11,14 @@
 /** The authoritative canonical host in sitemaps, canonical links and og:url. */
 export const SITE_ORIGIN = 'https://antharikshatrekkers.com';
 
+/**
+ * The one brand entity in structured data (Sprint A A4). The full TravelAgency block lives in
+ * index.html, which every page carries; other blocks (WebSite, TouristTrip provider) refer to it
+ * by this @id instead of repeating the brand's details. Kept equal by scripts/test_seo_content.mjs.
+ */
+export const ORGANIZATION_ID = `${SITE_ORIGIN}/#organization`;
+export const WEBSITE_ID = `${SITE_ORIGIN}/#website`;
+
 /** Domain aliases consolidated to SITE_ORIGIN to prevent duplicate indexing. */
 export const ALTERNATE_ORIGINS = ['https://antharikshatrekkers.in'];
 
@@ -143,6 +151,36 @@ export function absoluteUrl(path) {
 }
 
 /**
+ * The slug of a trek detail address (/experiences/<slug>), or null for any other path.
+ * routeSeo() treats every well-formed slug as public; whether the trek really exists is only
+ * known from the catalogue, so the app confirms it at runtime (src/lib/seo.js, Sprint A A5).
+ */
+export function experienceSlugOf(pathname) {
+  const parts = normalizePath(pathname).split('/').filter(Boolean);
+  return parts.length === 2 && parts[0] === 'experiences' && SLUG_PATTERN.test(parts[1]) ? parts[1] : null;
+}
+
+/**
+ * The catalogue item an address shows, or null. Whether the item really exists is only known
+ * from the catalogue, so the app confirms it at runtime (src/lib/seo.js):
+ *   /experiences/<slug>                → { type: 'trek', slug }
+ *   /<state>/destinations/<slug>       → { type: 'state-destination', slug, stateCode }
+ *   /<state>/itineraries/<slug>        → { type: 'state-itinerary', slug, stateCode }
+ */
+export function catalogueItemOf(pathname) {
+  const path = normalizePath(pathname);
+  const trekSlug = experienceSlugOf(path);
+  if (trekSlug) return { type: 'trek', slug: trekSlug };
+  const guide = STATE_GUIDES.find((g) => matchesPrefix(path, g.prefix));
+  if (!guide) return null;
+  const rest = path.slice(guide.prefix.length).split('/').filter(Boolean);
+  if (rest.length !== 2 || !SLUG_PATTERN.test(rest[1])) return null;
+  if (rest[0] === 'destinations') return { type: 'state-destination', slug: rest[1], stateCode: guide.code };
+  if (rest[0] === 'itineraries') return { type: 'state-itinerary', slug: rest[1], stateCode: guide.code };
+  return null;
+}
+
+/**
  * Search-engine treatment of a route.
  *   kind: 'public'   → indexable; `canonical` is the absolute production URL.
  *                      Explorer places without a guide are public but noindex, follow.
@@ -151,6 +189,7 @@ export function absoluteUrl(path) {
  *         'unknown'  → no route matches (the 404 page): noindex.
  * Query strings never make a separate canonical URL, except the legacy
  * /destinations?place=<id> form, which points at /destinations/<id>.
+ * Trek detail slugs are checked against the catalogue in the app (experienceSlugOf above).
  */
 export function routeSeo(pathname, search = '') {
   const path = normalizePath(pathname);

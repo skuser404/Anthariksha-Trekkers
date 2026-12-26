@@ -42,7 +42,8 @@ export const STEP_UP_REQUIRED_ACTIONS = new Set([
   'test_smtp',
   'send_test_email',
   'generate_encrypted_backup_manifest',
-  'ops_save_sender_identity'
+  'ops_save_sender_identity',
+  'ops_send_test_campaign_email'
 ]);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

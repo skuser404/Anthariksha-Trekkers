@@ -167,7 +167,14 @@ function buildStaticStateCatalog(stateCode) {
     .map((d) => mergeDestinationWithImages(d, {}, {}, cfg.images));
   const itineraries = cfg.itineraries
     .filter((i) => i.publication_status === 'published')
-    .sort((a, b) => (a.display_order || 999) - (b.display_order || 999));
+    .sort((a, b) => (a.display_order || 999) - (b.display_order || 999))
+    .map((i) => ({
+      ...i,
+      // Research verification_status is NOT operational approval; static circuits default to 'tentative'.
+      itinerary_status: i.itinerary_status || 'tentative',
+      approved_by: i.approved_by || null,
+      approved_at: i.approved_at || null
+    }));
   return {
     state: cfg,
     destinations,
@@ -331,6 +338,10 @@ async function loadStateCatalog(stateCode) {
         return {
           ...local,
           ...row,
+          // Explicit operational approval status (SQL 120); never inferred from research verification_status.
+          itinerary_status: row.itinerary_status || 'tentative',
+          approved_by: row.approved_by || null,
+          approved_at: row.approved_at || null,
           days: finalDays,
           route_segments: (segsByItn[row.id] || []).length > 0 ? segsByItn[row.id] : (local.route_segments || []),
           sources: (srcsByItn[row.id] || []).length > 0 ? srcsByItn[row.id] : (local.sources || []),

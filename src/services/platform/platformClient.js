@@ -8,7 +8,7 @@
 import { PLATFORM_PROVIDERS } from './contracts.js';
 import { supabaseAdapter } from './supabaseAdapter.js';
 
-export function createGatewayAdapter(providerId, baseUrl) {
+export function createGatewayAdapter(providerId, baseUrl, { getAuthToken = null } = {}) {
   const cleanUrl = String(baseUrl || '').replace(/\/+$/, '');
   const isConfigured = () => /^https:\/\//i.test(cleanUrl);
 
@@ -16,9 +16,14 @@ export function createGatewayAdapter(providerId, baseUrl) {
     if (!isConfigured()) {
       throw new Error(`${providerId.toUpperCase()} BFF API gateway URL is not configured.`);
     }
+    const headers = { 'Content-Type': 'application/json' };
+    if (typeof getAuthToken === 'function') {
+      const token = await getAuthToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+    }
     const res = await fetch(`${cleanUrl}${path}`, {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       credentials: 'include',
       body: body !== undefined ? JSON.stringify(body) : undefined
     });

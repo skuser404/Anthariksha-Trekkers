@@ -1,7 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Mountain, BookOpen, Send, ArrowRight } from 'lucide-react';
-import ExplorerPhoto, { PhotoCredit } from './ExplorerPhoto.jsx';
 import { queuePlannerPrefill } from '../../../lib/plannerHandoff.js';
 import { EASE_EDITORIAL, VIEWPORT_ONCE } from '../../../design/motion.jsx';
 
@@ -9,12 +8,7 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * One Indian state or union territory in the explorer.
- * Shows only verified figures: published catalogue trips and the verified
- * places / itineraries of a state guide. Everything else is "Planned on request".
- * A state the admin marked unavailable shows "Currently Unavailable" and no
- * links or planning action.
- *
- * guideState: 'loading' | 'ready' | 'error' (state-guide counts load on demand)
+ * Clean typographic layout without third-party stock photographs or credits.
  */
 export default function RegionCard({ region, index = 0, festive = false, guideState = 'ready' }) {
   const navigate = useNavigate();
@@ -38,29 +32,22 @@ export default function RegionCard({ region, index = 0, festive = false, guideSt
       data-region-status={region.status}
     >
       {festive && <div aria-hidden="true" className="fx-card-accent absolute inset-x-0 top-0 z-10 h-1" />}
-      <div className="relative aspect-[4/3] overflow-hidden bg-forest-900">
-        <ExplorerPhoto
-          photo={region.photo}
-          className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.05]"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-forest-950/85 via-forest-950/15 to-transparent" aria-hidden="true" />
-        <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold tracking-[0.04em] text-forest-900 shadow-card">
+      <div className="bg-gradient-to-br from-forest-950 to-forest-800 px-4 py-4 text-white">
+        <span className="inline-block rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.06em] text-sand-100">
           {region.typeLabel}
         </span>
-        <div className="absolute inset-x-0 bottom-0 p-4">
-          <h3 className="serif text-[21px] font-medium leading-tight text-white">
-            {primary ? (
-              <Link
-                to={primary.to}
-                className="outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline"
-              >
-                {region.name}
-              </Link>
-            ) : (
-              region.name
-            )}
-          </h3>
-        </div>
+        <h3 className="serif mt-2.5 text-[22px] font-medium leading-tight text-white">
+          {primary ? (
+            <Link
+              to={primary.to}
+              className="outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline"
+            >
+              {region.name}
+            </Link>
+          ) : (
+            region.name
+          )}
+        </h3>
       </div>
 
       <div className="flex flex-1 flex-col p-4">
@@ -77,7 +64,6 @@ export default function RegionCard({ region, index = 0, festive = false, guideSt
               <BookOpen size={12} className="mt-[3px] shrink-0" aria-hidden="true" />
               {region.guide
                 ? (
-                  // Lines break between the parts, never inside "6 itineraries".
                   <span>
                     <span className="whitespace-nowrap">State guide</span>{' · '}
                     <span className="whitespace-nowrap">{plural(region.guide.places, 'verified place')}</span>{' · '}
@@ -102,7 +88,7 @@ export default function RegionCard({ region, index = 0, festive = false, guideSt
           <p className="mt-2 text-[12.5px] leading-relaxed text-muted">{region.unavailableMessage}</p>
         )}
 
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
           {primary ? (
             <span className="inline-flex items-center gap-1 text-[13px] font-bold text-sky-700 group-hover:underline" aria-hidden="true">
               {primary.label} <ArrowRight size={14} />
@@ -126,7 +112,6 @@ export default function RegionCard({ region, index = 0, festive = false, guideSt
             </Link>
           ))}
         </div>
-        <PhotoCredit photo={region.photo} className="relative z-10 mt-3" />
       </div>
     </motion.article>
   );

@@ -125,6 +125,9 @@ export default function CatalogueImportView() {
     setSequenceIssues([]);
     try {
       let objects = [];
+      if (file.size > 5 * 1024 * 1024) {
+        throw new Error('File exceeds the 5 MB upload limit.');
+      }
       if (/\.csv$/i.test(file.name)) {
         const text = await file.text();
         objects = csvTextToObjects(text);
@@ -203,6 +206,9 @@ export default function CatalogueImportView() {
     setBusy(true);
     setStageIdx(6);
     try {
+      if (importType !== 'treks' && importType !== 'destinations' && importType !== 'faqs') {
+        throw new Error(`Direct import for "${importType}" is not enabled yet. Import rows as treks, destinations, or FAQs.`);
+      }
       const batchRow = await platformClient.repository.insert('catalogue_import_batches', {
         source_name: fileName || `${importType}-manual-upload`,
         file_format: /\.xlsx$/i.test(fileName) ? 'xlsx' : 'csv',
@@ -219,6 +225,7 @@ export default function CatalogueImportView() {
       });
 
       const batchId = Array.isArray(batchRow) ? batchRow[0]?.id : batchRow?.id;
+      const appliedKeys = new Set();
       let appliedCount = 0;
 
       for (const r of chosen.slice(0, 250)) {
@@ -273,21 +280,27 @@ export default function CatalogueImportView() {
             pricing_status: 'coming_soon',
             booking_enabled: false
           }, { onConflict: 'id' });
+          appliedKeys.add(r.targetKey);
           appliedCount += 1;
         } else if (importType === 'faqs') {
           const n = r.normalized;
-          await platformClient.repository.insert('faqs', {
-            slug: n.slug,
-            category: n.category,
-            state_name: n.state_name,
-            country_name: n.country_name,
-            question: n.question,
-            answer: n.answer,
-            verification_status: 'needs_verification',
-            source_url: n.source_url,
-            publication_status: 'draft'
-          }).catch(() => {});
-          appliedCount += 1;
+          try {
+            await platformClient.repository.insert('faqs', {
+              slug: n.slug,
+              category: n.category,
+              state_name: n.state_name,
+              country_name: n.country_name,
+              question: n.question,
+              answer: n.answer,
+              verification_status: 'needs_verification',
+              source_url: n.source_url,
+              publication_status: 'draft'
+            });
+            appliedKeys.add(r.targetKey);
+            appliedCount += 1;
+          } catch {
+            // Do not count failed FAQ rows as applied.
+          }
         }
       }
 
@@ -300,9 +313,12 @@ export default function CatalogueImportView() {
           validation_status: r.validationStatus,
           errors: r.errors,
           warnings: r.warnings,
-          applied: true
+          applied: appliedKeys.has(r.targetKey)
         }));
-        await supabase.from('catalogue_import_rows').insert(auditRows).catch(() => {});
+        const { error: auditErr } = await supabase.from('catalogue_import_rows').insert(auditRows);
+        if (auditErr) {
+          toast(`Imported ${appliedCount} record(s), but audit row logging failed: ${auditErr.message}`, 'warning');
+        }
       }
 
       setStageIdx(7);

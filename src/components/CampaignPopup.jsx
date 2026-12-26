@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { experienceModalLinkState } from '../app/experienceNav.js';
 import { AnimatePresence } from 'framer-motion';
 import { ArrowRight, Calendar, Tag, TicketCheck } from 'lucide-react';
 import Modal from '../design/Modal.jsx';
@@ -11,6 +10,12 @@ import { platformClient } from '../services/platform/platformClient.js';
 import { useCms } from '../lib/cms.js';
 import { useSession } from '../lib/auth.js';
 import { safeInternalPath } from '../lib/safeRedirect.js';
+import {
+  HOMEPAGE_POPUP_ACTIVE_EVENT,
+  PROMO_MODAL_SHOWN_SESSION_KEY,
+  PROMO_MODAL_VISIBILITY_EVENT,
+  isHomepagePath
+} from '../lib/announcements.js';
 
 const DISMISS_STORAGE_KEY = 'anth.campaign_popup_dismissed.v1';
 const PENDING_REDEEM_KEY = 'anth.pending_campaign_redeem.v1';
@@ -20,7 +25,7 @@ const COOLDOWN_BY_FREQ = {
   once_per_week: 7 * 24 * 60 * 60 * 1000,
   once_per_campaign: 365 * 24 * 60 * 60 * 1000,
 };
-const SUPPRESSED_PREFIXES = ['/admin', '/login', '/my-bookings', '/trek-lead', '/account', '/privacy-dashboard', '/review'];
+const SUPPRESSED_PREFIXES = ['/control-room', '/antariksha-control-panel', '/login', '/register', '/profile', '/my-bookings', '/trek-lead', '/lead-portal', '/account', '/wishlist', '/unsubscribe', '/verify-certificate', '/review'];
 
 function readDismissedMap(freq = 'once_per_day') {
   if (typeof window === 'undefined') return {};
@@ -115,7 +120,15 @@ export default function CampaignPopup() {
   const { promotionalBanners } = useCms();
 
   const [open, setOpen] = useState(false);
+  const [annPopupActive, setAnnPopupActive] = useState(() => (typeof window !== 'undefined' ? Boolean(window.__anthHomepagePopupActive) : false));
   const [serverPopup, setServerPopup] = useState({ loaded: false, data: null });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onToggle = (e) => setAnnPopupActive(Boolean(e?.detail?.active));
+    window.addEventListener(HOMEPAGE_POPUP_ACTIVE_EVENT, onToggle);
+    return () => window.removeEventListener(HOMEPAGE_POPUP_ACTIVE_EVENT, onToggle);
+  }, []);
 
   // Query Step 66 authoritative server popup RPC (get_campaign_popup) when available
   useEffect(() => {
@@ -142,8 +155,8 @@ export default function CampaignPopup() {
     const pending = consumePendingRedeem();
     if (!pending?.targetPath) return;
     const dest = safeInternalPath(pending.targetPath, '/offers');
-    navigate(dest, dest.startsWith('/experiences/') ? { state: experienceModalLinkState(location) } : undefined);
-  }, [ready, user, navigate, location]);
+    navigate(dest);
+  }, [ready, user, navigate]);
 
   const activeOffer = useMemo(() => {
     const now = Date.now();
@@ -240,22 +253,60 @@ export default function CampaignPopup() {
   }, [serverPopup.data, available, campaigns, promotionalBanners]);
 
   useEffect(() => {
-    if (loading || !activeOffer) return;
+    if (loading || !activeOffer || annPopupActive) {
+      if (annPopupActive) setOpen(false);
+      return undefined;
+    }
     if (SUPPRESSED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
       setOpen(false);
-      return;
+      return undefined;
     }
     const freq = activeOffer.frequency || 'once_per_day';
-    if (isDismissedRecently(activeOffer.slug, freq)) return;
+    if (isDismissedRecently(activeOffer.slug, freq)) return undefined;
 
-    const timer = window.setTimeout(() => {
-      if (!isDismissedRecently(activeOffer.slug, freq)) {
-        setOpen(true);
+    // Respect single promotional modal per browser session so closing a holiday
+    // popup never triggers a second interrupting campaign modal on inner routes.
+    const alreadyShownInSession = () => {
+      if (typeof window === 'undefined') return false;
+      try { return Boolean(window.sessionStorage.getItem(PROMO_MODAL_SHOWN_SESSION_KEY)); } catch { return false; }
+    };
+    if (alreadyShownInSession()) return undefined;
+
+    // Delay starts after page load; homepage waits longer (2600ms) so AnnouncementBanner (950ms) wins priority.
+    const delayMs = isHomepagePath(pathname) ? 2600 : 1600;
+    let timer = 0;
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        if (window.__anthHomepagePopupActive || alreadyShownInSession()) return;
+        if (!isDismissedRecently(activeOffer.slug, freq)) {
+          try { window.sessionStorage.setItem(PROMO_MODAL_SHOWN_SESSION_KEY, `campaign:${activeOffer.slug}`); } catch { /* ignore */ }
+          setOpen(true);
+        }
+      }, delayMs);
+    };
+    if (document.readyState === 'complete') schedule();
+    else window.addEventListener('load', schedule, { once: true });
+
+    return () => {
+      window.removeEventListener('load', schedule);
+      window.clearTimeout(timer);
+    };
+  }, [loading, activeOffer, pathname, annPopupActive]);
+
+  // Coordinate visibility with CookieConsent so floating bars never stack behind an open modal.
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    try {
+      window.dispatchEvent(new CustomEvent(PROMO_MODAL_VISIBILITY_EVENT, { detail: { open, source: 'campaign' } }));
+    } catch { /* ignore */ }
+    return () => {
+      if (open) {
+        try {
+          window.dispatchEvent(new CustomEvent(PROMO_MODAL_VISIBILITY_EVENT, { detail: { open: false, source: 'campaign' } }));
+        } catch { /* ignore */ }
       }
-    }, 1600);
-
-    return () => window.clearTimeout(timer);
-  }, [loading, activeOffer, pathname]);
+    };
+  }, [open]);
 
   if (!activeOffer) return null;
 
@@ -284,7 +335,7 @@ export default function CampaignPopup() {
       return;
     }
 
-    navigate(targetPath, targetPath.startsWith('/experiences/') ? { state: experienceModalLinkState(location) } : undefined);
+    navigate(targetPath);
   };
 
   const expiryText = formatOfferDate(activeOffer.endsAt);
@@ -306,6 +357,9 @@ export default function CampaignPopup() {
                 <DriveImage
                   src={activeOffer.imageUrl}
                   alt={activeOffer.title}
+                  width={800}
+                  sizes="(max-width: 640px) 260px, 448px"
+                  loading="eager"
                   className="h-full w-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
@@ -380,7 +434,7 @@ export default function CampaignPopup() {
                 <button
                   type="button"
                   onClick={handleRedeem}
-                  className="btn btn-primary h-11 flex-1 inline-flex items-center justify-center gap-2 font-bold"
+                  className="btn btn-primary h-11 sm:flex-1 inline-flex items-center justify-center gap-2 font-bold"
                 >
                   <TicketCheck size={16} aria-hidden />
                   <span>{activeOffer.ctaLabel}</span>

@@ -37,7 +37,8 @@ import {
 } from '../../lib/groupTemplates.js';
 
 export default function GroupUpdatesView() {
-  const { user, canAccess, canMutate } = useAdminControl();
+  const { user, canAccess, canMutate: canMutateFn, requestStepUp } = useAdminControl();
+  const canMutate = canMutateFn('bookings', 'update') || canMutateFn('bookings', 'approve');
   const [treks, setTreks] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [senders, setSenders] = useState([]);
@@ -67,7 +68,7 @@ export default function GroupUpdatesView() {
     weather_guidance: 'Check evening mountain forecast before packing layers.',
     safety_instructions: 'Stay with the group sweep at all times.',
     trip_instructions: '',
-    emergency_contact: '+91 99027 04361',
+    emergency_contact: '+91 91878 76375',
   });
 
   const [waInviteUrl, setWaInviteUrl] = useState('');
@@ -112,12 +113,15 @@ export default function GroupUpdatesView() {
       supabase.from('email_template_versions').select('*').order('version_no', { ascending: false }).limit(200),
       supabase.from('group_communication_campaigns').select('*').order('created_at', { ascending: false }).limit(25),
       supabase.from('trek_lead_profiles').select('id, lead_name, lead_email, lead_phone, is_active').eq('is_active', true).order('lead_name'),
-      supabase.from('trek_lead_plan_participants').select('id, plan_id, booking_ref, participant_name, email, phone').limit(500),
+      supabase.from('trek_lead_plan_participants').select('id, plan_id, booking_ref, participant_name, email, phone, trek_lead_plans(trek_id)').limit(500),
     ]);
     setTreks(tRes.data || []);
     setBookings(bRes.data || []);
     setLeads(lRes.data || []);
-    setPlanParticipants(ppRes.data || []);
+    setPlanParticipants((ppRes.data || []).map((px) => ({
+      ...px,
+      trek_id: px.trek_id || px.trek_lead_plans?.trek_id || '',
+    })));
     setSenders(sRes.data || []);
     if (sRes.data?.[0]) setSenderId((prev) => prev || sRes.data[0].id);
     setTemplates(tplRes.data?.length ? tplRes.data : GROUP_OPS_TEMPLATES);
@@ -144,10 +148,13 @@ export default function GroupUpdatesView() {
           setDepartureId(data.id);
           if (data.whatsapp_group_link && !data.whatsapp_link_revoked_at) {
             setWaInviteUrl(data.whatsapp_group_link);
+          } else {
+            setWaInviteUrl('');
           }
           setWaPolicyMode(data.whatsapp_policy_mode || 'optional');
         } else {
           setDepartureId(null);
+          setWaInviteUrl('');
         }
       });
   }, [selectedTrekId, departureDate]);
@@ -227,6 +234,10 @@ export default function GroupUpdatesView() {
     const file = e.target.files?.[0];
     if (!file) return;
     setImportError('');
+    if (file.size > 5 * 1024 * 1024) {
+      setImportError('Spreadsheet exceeds the 5 MB upload limit.');
+      return;
+    }
     try {
       const buf = await file.arrayBuffer();
       const parsed = await parseSpreadsheetBuffer(buf, file.name);
@@ -368,9 +379,11 @@ export default function GroupUpdatesView() {
     }
     setBusy(true);
     try {
+      const priv = await requestStepUp('ops_send_test_campaign_email');
       const { data, error } = await supabase.functions.invoke('admin-secure-ops', {
         body: {
           action: 'ops_send_test_campaign_email',
+          privileged_session_id: priv?.sessionId || '',
           test_email: testEmail.trim(),
           template_key: templateKey,
           subject: emailPreview.subject,
@@ -476,7 +489,7 @@ export default function GroupUpdatesView() {
     <EditorShell
       title="Group Updates & Communication Centre"
       subtitle="Excel/CSV import validation, 12 versioned pre-trek templates, WhatsApp group invitation controls, desktop/mobile preview & batch dispatch."
-      actions={<LiveBadge />}
+      action={<LiveBadge />}
     >
       <div className="space-y-6 text-xs">
         {/* Step 1: Select Trek, Departure Date & Load / Upload Customers */}
@@ -600,8 +613,8 @@ export default function GroupUpdatesView() {
                 )}
               </div>
 
-              <div className="max-h-48 overflow-y-auto rounded-lg border border-cream/10">
-                <table className="w-full text-[11px]">
+              <div className="max-h-48 overflow-x-auto overflow-y-auto rounded-lg border border-cream/10">
+                <table className="w-full min-w-[540px] text-[11px]">
                   <thead className="bg-base text-cream/55">
                     <tr>
                       <th className="py-2 px-2.5 text-left">Row</th>
@@ -829,9 +842,11 @@ export default function GroupUpdatesView() {
             </div>
 
             <div className="rounded-xl bg-slate-200 p-3 flex justify-center overflow-auto max-h-[420px]">
-              <div
-                className={`transition-all ${previewDevice === 'mobile' ? 'w-[340px]' : 'w-full'}`}
-                dangerouslySetInnerHTML={{ __html: emailPreview.html }}
+              <iframe
+                title="Email template preview"
+                sandbox=""
+                srcDoc={emailPreview.html}
+                className={`border-0 rounded-lg bg-white transition-all min-h-[380px] ${previewDevice === 'mobile' ? 'w-[340px]' : 'w-full'}`}
               />
             </div>
 
@@ -975,8 +990,8 @@ export default function GroupUpdatesView() {
               </div>
 
               {campaignRecipients.length > 0 && (
-                <div className="max-h-48 overflow-y-auto border border-cream/10 rounded-lg">
-                  <table className="w-full text-[11px]">
+                <div className="max-h-48 overflow-x-auto overflow-y-auto border border-cream/10 rounded-lg">
+                  <table className="w-full min-w-[520px] text-[11px]">
                     <thead className="bg-base text-cream/55">
                       <tr>
                         <th className="py-2 px-3 text-left">Recipient</th>

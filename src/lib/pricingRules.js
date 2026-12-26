@@ -37,9 +37,17 @@ export const PRICE_UNIT_OPTIONS = [
   { value: 'per_group', label: 'Per Group' }
 ];
 
+export const LOCKED_COMING_SOON_IDS = Object.freeze(['skandagiri', 'skandagiri-trek-bangalore']);
+
+export function isLockedComingSoonTrek(idOrSlug) {
+  const norm = String(idOrSlug || '').trim().toLowerCase();
+  return Boolean(norm) && LOCKED_COMING_SOON_IDS.includes(norm);
+}
+
 /**
  * Legacy published INR catalogue prices for static core treks.
  * Used strictly as fallback when database pricing rows have not yet overridden them.
+ * Owner-locked Coming Soon treks (e.g. Skandagiri) are intentionally omitted.
  */
 export const TREK_PRICES = {
   kudremukh: 4499,
@@ -48,7 +56,6 @@ export const TREK_PRICES = {
   kodachadri: 4799,
   tadiandamol: 3699,
   'kumara-parvatha': 4999,
-  skandagiri: 1899,
   'kunti-betta': 2199,
   'ettina-bhuja': 3799,
   mullayanagiri: 3499,

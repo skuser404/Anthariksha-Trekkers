@@ -3,6 +3,7 @@ import Lenis from '@studio-freight/lenis';
 
 import AppRouter from './app/AppRouter.jsx';
 import { applyRouteSeo } from './lib/seo.js';
+import { logError } from './lib/logger.js';
 
 // The admin panel is unchanged and still selected by pathname. It is now
 // code-split so public visitors no longer download every admin screen.
@@ -24,14 +25,15 @@ class AdminLoadBoundary extends Component {
     return { failed: true };
   }
   componentDidCatch(error) {
-    console.error('[control-room] failed to load:', error?.message || error);
+    logError('portal-loader', 'chunk_load_failed', error, { label: this.props.label || 'Control Room' });
   }
   render() {
     if (!this.state.failed) return this.props.children;
+    const title = this.props.label || 'The Control Room';
     return (
       <div role="alert" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#0e120f', color: '#f3efe6', fontFamily: 'system-ui, sans-serif', padding: 24, textAlign: 'center' }}>
         <div style={{ maxWidth: 420 }}>
-          <h1 style={{ fontSize: 22, margin: '0 0 8px' }}>The Control Room could not load</h1>
+          <h1 style={{ fontSize: 22, margin: '0 0 8px' }}>{title} could not load</h1>
           <p style={{ opacity: 0.7, fontSize: 14, margin: '0 0 20px' }}>
             The page files did not download. Check that the site (or your local dev server) is running, then reload.
           </p>
@@ -44,18 +46,22 @@ class AdminLoadBoundary extends Component {
   }
 }
 
-function AdminLoading() {
+function AdminLoading({ label = 'Loading the Control Room…' }) {
   return (
     <div role="status" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#0e120f', color: 'rgba(243,239,230,0.7)', fontFamily: 'system-ui, sans-serif', fontSize: 14 }}>
-      Loading the Control Room…
+      {label}
     </div>
   );
+}
+
+function matchesPathPrefix(pathname, prefixes) {
+  return prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
 function useIsAdminRoute() {
   const matches = () =>
     typeof window !== 'undefined' &&
-    ADMIN_PATHS.some((p) => window.location.pathname.startsWith(p));
+    matchesPathPrefix(window.location.pathname, ADMIN_PATHS);
   const [isAdmin, setIsAdmin] = useState(matches);
   useEffect(() => {
     const onPop = () => setIsAdmin(matches());
@@ -68,7 +74,7 @@ function useIsAdminRoute() {
 function useIsLeadRoute() {
   const matches = () =>
     typeof window !== 'undefined' &&
-    LEAD_PATHS.some((p) => window.location.pathname.startsWith(p));
+    matchesPathPrefix(window.location.pathname, LEAD_PATHS);
   const [isLead, setIsLead] = useState(matches);
   useEffect(() => {
     const onPop = () => setIsLead(matches());
@@ -136,8 +142,8 @@ export default function App() {
 
   if (isLead) {
     return (
-      <AdminLoadBoundary>
-        <Suspense fallback={<AdminLoading />}>
+      <AdminLoadBoundary label="The Trek Lead Portal">
+        <Suspense fallback={<AdminLoading label="Loading the Trek Lead Portal…" />}>
           <TrekLeadPortal />
         </Suspense>
       </AdminLoadBoundary>

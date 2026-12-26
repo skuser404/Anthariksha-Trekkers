@@ -1,5 +1,4 @@
-import { Link, useLocation } from 'react-router-dom';
-import { experienceModalLinkState } from '../../../app/experienceNav.js';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -44,8 +43,6 @@ export default function TrendingSeasonalTreks({
   compactMobile = false,
   excludeGokarnaCampaign = false
 }) {
-  const location = useLocation();
-  const modalState = experienceModalLinkState(location);
   const { promotionalBanners } = useCms();
   // Staging step 50: the admin's "trending-treks" campaign decides which trips appear and in what
   // order. Without the feed (step 50 not installed) the built-in list is used as before.
@@ -83,8 +80,8 @@ export default function TrendingSeasonalTreks({
     return (
       <section aria-labelledby="trending-seasonal-title" className="bg-mist-50 py-10 lg:py-14">
         <Container>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6">
-            {[0, 1, 2].map((i) => <CardSkeleton key={i} />)}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 lg:gap-6">
+            {[0, 1, 2, 3].map((i) => <CardSkeleton key={i} />)}
           </div>
         </Container>
       </section>
@@ -133,10 +130,15 @@ export default function TrendingSeasonalTreks({
                     <div className="mt-1 text-[14.5px] font-bold text-forest-900">{b.title}</div>
                     {b.body && <p className="text-[12.5px] text-muted line-clamp-2">{b.body}</p>}
                   </div>
-                  {b.cta_url && (
-                    <Link to={b.cta_url} className="btn btn-primary btn-sm shrink-0">
+                  {b.cta_url && /^\/(?!\/)/.test(String(b.cta_url).trim()) && (
+                    <Link to={String(b.cta_url).trim()} className="btn btn-primary btn-sm shrink-0">
                       {b.cta_label || 'Explore'} <ArrowRight size={13} aria-hidden />
                     </Link>
+                  )}
+                  {b.cta_url && /^https:\/\//i.test(String(b.cta_url).trim()) && (
+                    <a href={String(b.cta_url).trim()} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm shrink-0">
+                      {b.cta_label || 'Explore'} <ArrowRight size={13} aria-hidden />
+                    </a>
                   )}
                 </div>
               );
@@ -144,7 +146,7 @@ export default function TrendingSeasonalTreks({
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 lg:gap-6">
           {items.map(({ cfg, exp, displayTitle }, index) => {
             const isNyCampaign = cfg.id === GOKARNA_NY27_CAMPAIGN.id;
             const pv = exp.pricing || computeDisplayPricing({
@@ -166,6 +168,10 @@ export default function TrendingSeasonalTreks({
                 name: displayTitle,
                 region: exp.location,
                 priceInr: pv.hasPrice && pv.sellingPaise != null ? Math.round(pv.sellingPaise / 100) : exp.price,
+                displayedUnitPricePaise: pv.hasPrice && pv.sellingPaise != null ? Math.round(pv.sellingPaise) : null,
+                pricing: pv,
+                pricingTier: exp.pricingTier || null,
+                supportsTransportVariants: true,
                 durationDays: exp.durationDays,
                 departures: exp.nextDeparture ? [{ date: exp.nextDeparture.start }] : [],
                 availabilityStatus: pv.availabilityStatus,
@@ -263,7 +269,7 @@ export default function TrendingSeasonalTreks({
                   </div>
 
                   <h3 className={`serif mt-1.5 text-[20px] font-semibold leading-snug ${isNyCampaign ? 'text-white sm:text-[23px]' : 'text-forest-900'}`}>
-                    <Link to={cfg.route} state={cfg.route.startsWith('/experiences/') ? modalState : undefined} className="hover:underline outline-none focus-visible:underline">
+                    <Link to={cfg.route} className="hover:underline outline-none focus-visible:underline">
                       {displayTitle}
                     </Link>
                   </h3>
@@ -322,7 +328,6 @@ export default function TrendingSeasonalTreks({
                     <div className="flex shrink-0 items-center gap-2">
                       <Link
                         to={cfg.route}
-                        state={cfg.route.startsWith('/experiences/') ? modalState : undefined}
                         className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12px] font-bold transition-colors ${
                           isNyCampaign
                             ? 'bg-white/15 text-white hover:bg-white/25 border border-white/25'

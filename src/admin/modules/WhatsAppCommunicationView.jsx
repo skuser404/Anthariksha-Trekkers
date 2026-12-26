@@ -180,7 +180,9 @@ export default function WhatsAppCommunicationView() {
           <h3 className="text-sm font-bold text-cream mb-3">Recent Enquiry Channel Preferences ({enquiries.rows.length})</h3>
           <div className="space-y-2 max-h-64 overflow-y-auto">
             {enquiries.rows.map((e) => {
-              const isWa = /Preferred Follow-Up:\s*WhatsApp/i.test(e.special_requests || '');
+              const isWa = e.preferred_contact_channel
+                ? String(e.preferred_contact_channel).toLowerCase() === 'whatsapp'
+                : /Preferred Follow-Up:\s*WhatsApp/i.test(e.special_requests || '');
               return (
                 <div key={e.id} className="py-2 border-b border-cream/10 flex justify-between items-center gap-2">
                   <div>
@@ -206,7 +208,7 @@ export default function WhatsAppCommunicationView() {
                 <div key={ev.id} className="py-2 border-b border-cream/10 flex justify-between items-center gap-2">
                   <div>
                     <div className="font-semibold text-cream">{ev.event_type || ev.template_key || 'notification'}</div>
-                    <div className="text-cream/55">{ev.recipient_email} · {new Date(ev.created_at).toLocaleString('en-IN')}</div>
+                    <div className="text-cream/55">{ev.recipient_masked || ev.recipient_email || '—'} · {new Date(ev.created_at).toLocaleString('en-IN')}</div>
                   </div>
                   <span className="px-2 py-0.5 rounded-full border border-cream/20 text-[10.5px]">{ev.status || 'logged'}</span>
                 </div>

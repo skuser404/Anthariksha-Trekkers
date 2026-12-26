@@ -122,7 +122,7 @@ export default function PlanTrip() {
   const BUDGETS = ['Under ₹3,000', '₹3,000–₹5,000', '₹5,000–₹10,000', '₹10,000–₹25,000', '₹25,000+'];
 
   return (
-    <section id="plan" aria-labelledby="plan-title" className="bg-mist-50 py-section-sm lg:py-section scroll-mt-24">
+    <section id="plan" aria-labelledby="plan-title" className="bg-mist-50 py-section-sm lg:py-section scroll-mt-header-gap">
       <div className="mx-auto w-full max-w-container px-4 sm:px-6 lg:px-8">
         <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-start">
           {/* Editorial intro */}
@@ -131,7 +131,7 @@ export default function PlanTrip() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: '-80px' }}
             transition={{ duration: 0.6, ease: [0.2, 0.8, 0.2, 1] }}
-            className="lg:col-span-4 lg:sticky lg:top-28"
+            className="lg:col-span-4 lg:sticky lg:top-header-gap"
           >
             <span className="eyebrow-brand inline-flex items-center gap-2"><Compass size={13} aria-hidden /> Custom trips</span>
             <h2 id="plan-title" className="serif mt-3 text-[32px] sm:text-h2 font-medium text-forest-900">
@@ -275,7 +275,7 @@ export default function PlanTrip() {
                 )}
 
                 <div className="mt-7 flex flex-col sm:flex-row sm:items-center gap-4">
-                  <button type="submit" disabled={busy} aria-busy={busy || undefined} className="btn btn-primary btn-lg sm:min-w-[240px]">
+                  <button type="submit" disabled={busy} aria-busy={busy || undefined} className="btn btn-primary btn-lg w-full sm:w-auto sm:min-w-[240px]">
                     {busy ? 'Sending…' : 'Send my trip request'}
                   </button>
                   <p className="text-[12.5px] text-muted">

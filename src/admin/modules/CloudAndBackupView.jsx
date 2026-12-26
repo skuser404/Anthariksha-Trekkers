@@ -12,6 +12,8 @@ import { Cloud, Database, Download, RefreshCw, ShieldAlert, CheckCircle2, AlertT
 import { PLATFORM_PROVIDERS } from '../../services/platform/contracts.js';
 import { platformClient, getActiveProviderId } from '../../services/platform/platformClient.js';
 import { useAdminControl } from '../adminSessionContext.jsx';
+import { supabase, supabaseEnabled } from '../../lib/supabase.js';
+import { runClientSystemHealthChecks, formatHealthBadge } from '../../lib/systemHealth.js';
 import { EditorShell, Field, TextInput, Button, toast, useTable } from '../editors/_shared.jsx';
 
 const ANTHARIKSHA_CORE_TABLES = [
@@ -27,9 +29,11 @@ async function sha256Hex(text) {
 }
 
 export default function CloudAndBackupView({ initialTab = 'cloud' }) {
-  const { user, requestStepUp, canMutate } = useAdminControl();
+  const { user, requestStepUp, canMutate: canMutateFn } = useAdminControl();
+  const canMutate = () => canMutateFn('security', 'manage');
   const [tab, setTab] = useState(initialTab);
   const [health, setHealth] = useState({ ok: null, latencyMs: null, error: null });
+  const [serviceHealth, setServiceHealth] = useState({ overall: 'not_verified', checks: [], checkedAt: null });
   const [dbStats, setDbStats] = useState(null);
   const [targetProvider, setTargetProvider] = useState('aws');
   const [dryRunResult, setDryRunResult] = useState(null);
@@ -52,8 +56,18 @@ export default function CloudAndBackupView({ initialTab = 'cloud' }) {
 
   async function runHealthAndInspect() {
     setBusy(true);
-    const h = await platformClient.healthCheck();
+    const [h, svc] = await Promise.all([
+      platformClient.healthCheck(),
+      runClientSystemHealthChecks({
+        client: supabase,
+        isConfigured: supabaseEnabled,
+        supabaseUrl: import.meta.env.VITE_SUPABASE_URL || '',
+        anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY || '',
+        hasAdminSession: true,
+      }).catch(() => ({ overall: 'unavailable', checks: [], checkedAt: new Date().toISOString() })),
+    ]);
     setHealth(h);
+    setServiceHealth(svc);
     try {
       const readiness = await platformClient.repository.rpc('inspect_database_readiness');
       setDbStats(readiness);
@@ -123,20 +137,41 @@ export default function CloudAndBackupView({ initialTab = 'cloud' }) {
     setBusy(true);
     try {
       await requestStepUp('database_backup_export');
+      const PAGE = 1000;
+      const MAX_ROWS = 50000;
       const bundle = {};
       const rowCounts = {};
+      const truncatedTables = [];
       for (const t of ANTHARIKSHA_CORE_TABLES) {
-        const res = await platformClient.repository.list(t, { limit: 1000 });
-        if (res.error) {
-          throw new Error(`Backup aborted: could not read "${t}" (${res.error.message || 'error'}).`);
+        const rows = [];
+        let offset = 0;
+        while (offset < MAX_ROWS) {
+          const res = await platformClient.repository.list(t, { limit: PAGE, offset });
+          if (res.error) {
+            throw new Error(`Backup aborted: could not read "${t}" (${res.error.message || 'error'}).`);
+          }
+          const page = res.data || [];
+          rows.push(...page);
+          if (page.length < PAGE) break;
+          offset += PAGE;
         }
-        bundle[t] = res.data || [];
-        rowCounts[t] = bundle[t].length;
+        if (rows.length >= MAX_ROWS) truncatedTables.push(t);
+        bundle[t] = rows;
+        rowCounts[t] = rows.length;
       }
 
       const content = format === 'json'
-        ? JSON.stringify({ exportedAt: new Date().toISOString(), scope: 'anthariksha_core', rowCounts, data: bundle }, null, 2)
-        : Object.entries(bundle).map(([tbl, rows]) => `# TABLE ${tbl} (${rows.length} rows)\n${JSON.stringify(rows)}`).join('\n\n');
+        ? JSON.stringify({
+            exportedAt: new Date().toISOString(),
+            scope: 'anthariksha_core',
+            truncatedTables,
+            rowCounts,
+            data: bundle
+          }, null, 2)
+        : [
+            ...(truncatedTables.length ? [`# WARNING TRUNCATED TABLES (>= ${MAX_ROWS} rows): ${truncatedTables.join(', ')}`] : []),
+            ...Object.entries(bundle).map(([tbl, rows]) => `# TABLE ${tbl} (${rows.length} rows)\n${JSON.stringify(rows)}`)
+          ].join('\n\n');
 
       const checksum = await sha256Hex(content);
       const blob = new Blob([content], { type: format === 'json' ? 'application/json' : 'text/plain' });
@@ -147,10 +182,11 @@ export default function CloudAndBackupView({ initialTab = 'cloud' }) {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
 
+      let auditWarning = '';
       try {
-        await platformClient.repository.insert('backup_records', {
+        const ins = await platformClient.repository.insert('backup_records', {
           export_format: format === 'json' ? 'json' : 'csv',
           scope: 'anthariksha_tables',
           row_counts: rowCounts,
@@ -158,10 +194,17 @@ export default function CloudAndBackupView({ initialTab = 'cloud' }) {
           size_bytes: content.length,
           created_by: user?.id || null
         });
-        backups.reload();
-      } catch {}
+        if (ins?.error) auditWarning = ' (backup record could not be logged)';
+        else backups.reload();
+      } catch {
+        auditWarning = ' (backup record could not be logged)';
+      }
 
-      toast(`Verified export downloaded (SHA-256: ${checksum.slice(0, 12)}…)`);
+      if (truncatedTables.length) {
+        toast(`Export downloaded with truncation warning on: ${truncatedTables.join(', ')}${auditWarning}`, 'error');
+      } else {
+        toast(`Verified export downloaded (SHA-256: ${checksum.slice(0, 12)}…)${auditWarning}`);
+      }
     } catch (err) {
       toast(err?.message || 'Backup export cancelled or failed.', 'error');
     } finally {
@@ -180,14 +223,20 @@ export default function CloudAndBackupView({ initialTab = 'cloud' }) {
       });
       if (!data?.ok) throw new Error(data?.error || 'Server encryption failed');
 
+      const encVer = data.encryptionVersion === 2 ? 2 : 1;
       const envelope = JSON.stringify({
-        format: 'anthariksha-aes256gcm-v1',
+        format: encVer === 2 ? 'anthariksha-aes256gcm-v2' : 'anthariksha-aes256gcm-v1',
+        encryptionVersion: encVer,
+        kdf: data.kdf || (encVer === 2 ? 'HKDF-SHA256' : 'SHA-256'),
         algorithm: data.algorithm,
         scope: data.scope,
+        ...(data.saltHex ? { saltHex: data.saltHex } : {}),
+        ...(data.aad ? { aad: data.aad } : {}),
         ivHex: data.ivHex,
         sha256Checksum: data.sha256Checksum,
         sizeBytes: data.sizeBytes,
         rowCounts: data.rowCounts,
+        restorableVerified: Boolean(data.restorableVerified),
         encryptedPayloadBase64: data.encryptedPayloadBase64
       }, null, 2);
 
@@ -199,9 +248,9 @@ export default function CloudAndBackupView({ initialTab = 'cloud' }) {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       backups.reload();
-      toast(`Encrypted AES-256-GCM archive downloaded (SHA-256: ${String(data.sha256Checksum || '').slice(0, 12)}…)`);
+      toast(`Encrypted AES-256-GCM v${encVer} archive downloaded (SHA-256: ${String(data.sha256Checksum || '').slice(0, 12)}…)`);
     } catch (err) {
       toast(err?.message || 'Deploy Edge Function `admin-secure-ops` with BACKUP_ENCRYPTION_KEY for encrypted server exports.', 'error');
     } finally {
@@ -212,6 +261,8 @@ export default function CloudAndBackupView({ initialTab = 'cloud' }) {
   async function saveBackupPolicy(e) {
     e.preventDefault();
     if (!canMutate()) return toast('Read-only auditor cannot modify DR policies.', 'error');
+    if (busy) return;
+    setBusy(true);
     try {
       await requestStepUp('backup_policy_update');
       await platformClient.repository.upsert('backup_policies', {
@@ -225,6 +276,8 @@ export default function CloudAndBackupView({ initialTab = 'cloud' }) {
       policies.reload();
     } catch (err) {
       toast(err?.message || 'Could not save policy.', 'error');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -277,6 +330,46 @@ export default function CloudAndBackupView({ initialTab = 'cloud' }) {
               <div className="text-sm font-semibold mt-2 text-cream">Free Tier (Manual / Export Backups Active)</div>
             </div>
           </div>
+
+          {serviceHealth.checks.length > 0 && (
+            <div className="rounded-2xl border border-cream/10 bg-cream/[0.03] p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-cream">End-to-End Service Health Matrix</h3>
+                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${formatHealthBadge(serviceHealth.overall).tone}`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${formatHealthBadge(serviceHealth.overall).dot}`} />
+                  Overall: {formatHealthBadge(serviceHealth.overall).label}
+                </span>
+              </div>
+              <p className="text-[11px] text-cream/55">
+                Static SPA HTTP 200 never marks the database, auth, booking API, or payment gateway healthy. Optional or unauthenticated probes show <strong>Not verified</strong>.
+              </p>
+              <div className="overflow-x-auto text-xs">
+                <table className="w-full text-left">
+                  <thead className="border-b border-cream/10 text-cream/55">
+                    <tr><th className="py-2 pr-4">Service</th><th className="py-2 pr-4">Status</th><th className="py-2 pr-4">Latency</th><th className="py-2">Diagnostic Note</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-cream/10">
+                    {serviceHealth.checks.map((c) => {
+                      const b = formatHealthBadge(c.status);
+                      return (
+                        <tr key={c.id}>
+                          <td className="py-2 pr-4 font-medium text-cream">{c.label}</td>
+                          <td className="py-2 pr-4">
+                            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] ${b.tone}`}>
+                              <span className={`h-1.5 w-1.5 rounded-full ${b.dot}`} />
+                              {b.label}
+                            </span>
+                          </td>
+                          <td className="py-2 pr-4 font-mono text-cream/70">{c.latencyMs != null ? `${c.latencyMs}ms` : '—'}</td>
+                          <td className="py-2 text-cream/65">{c.detail || '—'}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {dbStats?.tables && (
             <div className="rounded-2xl border border-cream/10 bg-cream/[0.03] p-5">

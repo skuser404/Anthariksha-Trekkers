@@ -209,7 +209,12 @@ await test('B1/G1: Edge ops enforce owner step-up on sender config, block passwo
   const mockQuery = (t) => {
     const f = { filters: [], ins: [], single: false };
     const exec = async () => {
-      let rows = (tables[t] || []).filter((r) => f.filters.every(([op, k, v]) => (op === 'eq' ? r[k] === v : op === 'in' ? v.includes(r[k]) : r[k] !== v)));
+      let rows = (tables[t] || []).filter((r) => f.filters.every(([op, k, v]) => (
+        op === 'eq' ? r[k] === v
+          : op === 'in' ? v.includes(r[k])
+            : op === 'lt' ? Number(r[k] ?? 0) < Number(v)
+              : r[k] !== v
+      )));
       return { data: f.single ? rows[0] || null : rows, error: null };
     };
     const q = {
@@ -217,6 +222,7 @@ await test('B1/G1: Edge ops enforce owner step-up on sender config, block passwo
       eq: (k, v) => { f.filters.push(['eq', k, v]); return q; },
       neq: (k, v) => { f.filters.push(['neq', k, v]); return q; },
       in: (k, v) => { f.filters.push(['in', k, v]); return q; },
+      lt: (k, v) => { f.filters.push(['lt', k, v]); return q; },
       limit: () => q,
       then: (cb) => exec().then(cb),
       maybeSingle: () => { f.single = true; return exec(); },
@@ -231,10 +237,29 @@ await test('B1/G1: Edge ops enforce owner step-up on sender config, block passwo
         tables[t].push(saved);
         return { then: (cb) => Promise.resolve({ data: saved, error: null }).then(cb) };
       },
-      update: (patch) => ({
-        eq: async (k, v) => { for (const r of tables[t]) if (r[k] === v) Object.assign(r, patch); return { data: null, error: null }; },
-        neq: async () => ({ data: null, error: null }),
-      }),
+      update: (patch) => {
+        const uf = [];
+        const apply = () => {
+          const matched = [];
+          for (const r of tables[t] || []) {
+            const ok = uf.every(([op, k, v]) => (op === 'eq' ? r[k] === v : op === 'in' ? v.includes(r[k]) : r[k] !== v));
+            if (ok) {
+              Object.assign(r, patch);
+              matched.push(r);
+            }
+          }
+          return matched;
+        };
+        const uq = {
+          eq: (k, v) => { uf.push(['eq', k, v]); return uq; },
+          neq: (k, v) => { uf.push(['neq', k, v]); return uq; },
+          in: (k, v) => { uf.push(['in', k, v]); return uq; },
+          select: () => uq,
+          maybeSingle: async () => ({ data: apply()[0] || null, error: null }),
+          then: (cb) => Promise.resolve({ data: apply(), error: null }).then(cb),
+        };
+        return uq;
+      },
     };
     return q;
   };

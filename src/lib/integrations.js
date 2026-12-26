@@ -41,7 +41,7 @@ export function createPaymentIntentPlaceholder() {
  * Official WhatsApp click-to-chat URL builder (does NOT assert delivery).
  */
 export function buildWhatsAppEnquiryUrl(phoneNumber, details = {}) {
-  const digits = String(phoneNumber || '').replace(/[^\d]/g, '') || '919902704361';
+  const digits = String(phoneNumber || '').replace(/[^\d]/g, '') || '919187876375';
   const lines = [
     'Hello Anthariksha Trekkers,',
     'I submitted a trek booking enquiry and would like to continue coordination:',

@@ -50,7 +50,7 @@ export default function ContactSection() {
   }
 
   return (
-    <section id="contact" aria-labelledby="contact-title" className="bg-white py-section-sm lg:py-section border-t border-line scroll-mt-24">
+    <section id="contact" aria-labelledby="contact-title" className="bg-white py-section-sm lg:py-section border-t border-line scroll-mt-header-gap">
       <div className="mx-auto w-full max-w-container px-4 sm:px-6 lg:px-8">
         <motion.div
           initial={{ opacity: 0, y: 16 }}
@@ -174,13 +174,13 @@ export default function ContactSection() {
                 <a
                   href={`https://www.google.com/maps/dir/?api=1&destination=${MAPS_QUERY}`}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="btn btn-secondary btn-sm"
                 >
                   Get directions <ExternalLink size={13} aria-hidden />
                 </a>
                 <a href={telHref} className="btn btn-soft btn-sm"><Phone size={14} aria-hidden /> Call</a>
-                <a href={waHref} target="_blank" rel="noreferrer" className="btn btn-soft btn-sm"><MessageCircle size={14} aria-hidden /> WhatsApp</a>
+                <a href={waHref} target="_blank" rel="noopener noreferrer" className="btn btn-soft btn-sm"><MessageCircle size={14} aria-hidden /> WhatsApp</a>
               </div>
             </div>
           </div>

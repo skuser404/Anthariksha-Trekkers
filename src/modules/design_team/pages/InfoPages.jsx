@@ -172,13 +172,14 @@ export function AboutPage() {
       <VideoStory />
       <WhyUs />
       <Gallery />
-      <section className="bg-white py-10 border-t border-line" aria-label="Community group pictures">
+      <section id="group-photos" className="bg-white py-12 lg:py-16 border-t border-line scroll-mt-header-gap" aria-label="Community group pictures">
         <Container>
           <GroupPicturesGallery
-            variant="section"
-            featuredOnly
+            variant="page"
+            groupByBatch
+            treks={(experiences || []).map((e) => ({ id: e.id, title: e.title }))}
             trekNames={trekNames}
-            title="Approved Trek Batch Group Photos"
+            title="Trek Batch Group Photo Gallery"
           />
         </Container>
       </section>
@@ -235,10 +236,10 @@ export function ContactPage() {
       <section id="leadership" className="bg-white border-t border-line py-10" aria-label="Founder and team structure">
         <Container>
           <div className="rounded-card border border-line bg-mist-50/70 p-6 sm:p-7 space-y-5">
-            <div className="inline-flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.14em] text-forest-900">
+            <h2 className="inline-flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.14em] text-forest-900">
               <Users size={15} className="text-mountain-600" aria-hidden />
               Founder &amp; Team Structure
-            </div>
+            </h2>
             <TeamHierarchyBoard compact />
           </div>
         </Container>

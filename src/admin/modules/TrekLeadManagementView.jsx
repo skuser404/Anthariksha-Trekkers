@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Users, MapPin, Bus, PlusCircle, ShieldAlert, CheckCircle2, UserX, RefreshCw, FileSpreadsheet } from 'lucide-react';
 import TrekLeadParticipantSheetPanel from './TrekLeadParticipantSheetPanel.jsx';
+import SupportAndPermitsView from './SupportAndPermitsView.jsx';
 import { supabase } from '../../lib/supabase.js';
 import { TREKS } from '../../data/trekCatalog.js';
 import { useAdminControl } from '../adminSessionContext.jsx';
 import { EditorShell, LiveBadge, toast } from '../editors/_shared.jsx';
 
 export default function TrekLeadManagementView() {
-  const { user, roleKey, canAccess, canMutate } = useAdminControl();
+  const { user, roleKey, canAccess, canMutate: canMutateFn } = useAdminControl();
+  const canMutate = canMutateFn('bookings', 'update') || canMutateFn('bookings', 'approve');
   const [tab, setTab] = useState('departures');
   const [treks, setTreks] = useState([]);
   const [departures, setDepartures] = useState([]);
@@ -19,7 +21,7 @@ export default function TrekLeadManagementView() {
   const [passengerAssignments, setPassengerAssignments] = useState([]);
 
   const [selectedDepId, setSelectedDepId] = useState('');
-  const [depForm, setDepForm] = useState({ trek_id: TREKS[0]?.id || '', departure_date: new Date().toISOString().slice(0, 10), reporting_time: '05:30 AM', emergency_contact: '+91 99027 04361' });
+  const [depForm, setDepForm] = useState({ trek_id: TREKS[0]?.id || '', departure_date: new Date().toISOString().slice(0, 10), reporting_time: '05:30 AM', emergency_contact: '+91 91878 76375' });
   const [pickupForm, setPickupForm] = useState({ location_name: '', reporting_time: '05:45 AM', landmark: '' });
   const [leadForm, setLeadForm] = useState({ user_id: '', lead_name: '', lead_email: '', lead_phone: '', access_expires_at: '' });
   const [assignLeadForm, setAssignLeadForm] = useState({ lead_id: '', role_type: 'primary', bus_id: '', assigned_pickup_ids: [], can_modify_other_pickups: false, access_expires_at: '', responsibility_notes: '' });
@@ -331,8 +333,10 @@ export default function TrekLeadManagementView() {
     if (paxForm.bus_id) {
       const busObj = depBuses.find((b) => b.id === paxForm.bus_id);
       const bkObj = bookings.find((b) => b.id === paxForm.booking_id);
-      const used = busSeatCount(paxForm.bus_id);
+      const existingAssign = depPax.find((pa) => pa.booking_id === paxForm.booking_id);
+      const rawUsed = busSeatCount(paxForm.bus_id);
       const addPax = Number(bkObj?.party_size || 1);
+      const used = existingAssign?.bus_id === paxForm.bus_id ? Math.max(0, rawUsed - addPax) : rawUsed;
       if (busObj && used + addPax > busObj.seating_capacity) {
         return toast(`Capacity blocked: ${used} + ${addPax} exceeds ${busObj.seating_capacity} seats.`, 'error');
       }
@@ -357,7 +361,7 @@ export default function TrekLeadManagementView() {
     <EditorShell
       title="Trek Lead, Pickup Point & Bus Management"
       subtitle="Configure departure pickup locations, isolate Trek Lead roles & expiration, enforce bus seating capacities & link passenger rosters."
-      actions={
+      action={
         <div className="flex items-center gap-2">
           <LiveBadge />
           {canMutate && (
@@ -398,6 +402,7 @@ export default function TrekLeadManagementView() {
               ['leads', '2. Trek Leads & Expiry', Users],
               ['buses', '3. Buses & Passenger Allocation', Bus],
               ['plans', '4. Trek Plans, Sheets & Reports', FileSpreadsheet],
+              ['permits_support', '5. Permits & Support', ShieldAlert],
             ].map(([k, label, Icon]) => (
               <button
                 key={k}
@@ -643,9 +648,11 @@ export default function TrekLeadManagementView() {
               <div className="font-bold text-sm">Assign Booking to Pickup, Bus &amp; Lead ({depPax.length} linked)</div>
               <select required value={paxForm.booking_id} onChange={(e) => setPaxForm({ ...paxForm, booking_id: e.target.value })} className="w-full h-9 px-2 rounded bg-base border border-cream/15">
                 <option value="">-- Select Confirmed Booking --</option>
-                {bookings.filter((b) => b.status !== 'cancelled').map((b) => (
+                {bookings
+                  .filter((b) => b.status !== 'cancelled' && (!activeDep?.trek_id || !b.trek_id || b.trek_id === activeDep.trek_id))
+                  .map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.booking_code || b.booking_ref || b.id.slice(0, 8)} · {b.full_name} ({b.party_size} pax · {b.trek_name || b.trek_id})
+                    {b.booking_code || b.booking_ref || b.id.slice(0, 8)} · {b.full_name} ({b.party_size} pax · {b.trek_name || b.trek_id}{b.trek_date ? ` · ${String(b.trek_date).slice(0, 10)}` : ''})
                   </option>
                 ))}
               </select>
@@ -692,6 +699,9 @@ export default function TrekLeadManagementView() {
             roleKey={roleKey}
           />
         )}
+
+        {/* TAB 5: Permits, Private Docs & Customer Support */}
+        {tab === 'permits_support' && <SupportAndPermitsView />}
       </div>
     </EditorShell>
   );

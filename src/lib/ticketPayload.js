@@ -11,7 +11,7 @@ export const CUSTOM_TRIP = '__custom_trip__';
 export function catalogueForTickets(staticTreks = [], dbTreks = []) {
   const db = (dbTreks || []).filter((t) => t && t.id);
   const source = db.length
-    ? db.map((t) => ({ id: t.id, name: t.name || t.id, priceInr: t.price_inr ?? null }))
+    ? db.map((t) => ({ id: t.id, name: t.name || t.id, priceInr: t.price_inr ?? t.price ?? null }))
     : (staticTreks || []).filter((t) => t && t.id).map((t) => ({ id: t.id, name: t.name || t.id, priceInr: t.priceInr ?? null }));
   return { list: source.sort((a, b) => a.name.localeCompare(b.name)), fromDatabase: db.length > 0 };
 }

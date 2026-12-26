@@ -2,10 +2,6 @@ import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { isBackgroundModalActive, isSameBaseLocation } from './experienceNav.js';
 
-const isExpModalTransition = (a, b) =>
-  (a === '/experiences' && b.startsWith('/experiences/')) ||
-  (b === '/experiences' && a.startsWith('/experiences/'));
-
 function isBackgroundModalTransition(prevLoc, currLoc) {
   if (!prevLoc || !currLoc) return false;
   if (isBackgroundModalActive(currLoc) && isSameBaseLocation(currLoc.state.backgroundLocation, prevLoc)) {
@@ -41,19 +37,33 @@ export default function ScrollManager() {
 
     if (hash) {
       let tries = 0;
+      let cancelled = false;
+      let timerId = null;
+      let rafId = null;
       const tick = () => {
-        const el = document.getElementById(decodeURIComponent(hash.slice(1)));
+        if (cancelled) return;
+        let targetId = '';
+        try {
+          targetId = decodeURIComponent(hash.slice(1));
+        } catch {
+          return;
+        }
+        const el = targetId ? document.getElementById(targetId) : null;
         if (el) {
           if (window.__lenis?.scrollTo) window.__lenis.scrollTo(el, { offset: -90, duration: 1.1 });
           else el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         } else if (tries++ < 20) {
-          setTimeout(tick, 60); // wait for lazy route / data to render
+          timerId = window.setTimeout(tick, 60); // wait for lazy route / data to render
         }
       };
-      requestAnimationFrame(tick);
-      return;
+      rafId = window.requestAnimationFrame(tick);
+      return () => {
+        cancelled = true;
+        if (rafId != null) window.cancelAnimationFrame(rafId);
+        if (timerId != null) window.clearTimeout(timerId);
+      };
     }
-    if (changedPage && !isExpModalTransition(previous.pathname, pathname) && !isBackgroundModalTransition(previous, current)) {
+    if (changedPage && !isBackgroundModalTransition(previous, current)) {
       if (window.__lenis?.scrollTo) window.__lenis.scrollTo(0, { immediate: true, force: true });
       window.scrollTo(0, 0);
     }

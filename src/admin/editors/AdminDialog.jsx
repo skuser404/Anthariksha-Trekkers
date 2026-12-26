@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
 import { acquireScrollLock, registerOverlayLayer, restoreFocusSafely } from '../../design/scrollLock.js';
 
 /** Modal dialog in the admin panel's existing style (coordinated scroll lock, focus trap, Escape & backdrop close). */
@@ -33,7 +34,7 @@ export default function AdminDialog({ title, onCancel, children, wide = false, d
 
   return (
     <div
-      className={`fixed inset-0 ${zClass} bg-black/75 flex items-center justify-center p-4`}
+      className={`fixed inset-0 ${zClass} bg-black/75 flex items-center justify-center p-3 sm:p-4`}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -42,9 +43,21 @@ export default function AdminDialog({ title, onCancel, children, wide = false, d
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`w-full ${widthClass} rounded-2xl border border-cream/20 bg-base p-6 text-cream shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto modal-scroll modal-scroll-dark focus:outline-none`}
+        className={`w-full ${widthClass} rounded-2xl border border-cream/20 bg-base p-4 sm:p-6 text-cream shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto overflow-x-hidden modal-scroll modal-scroll-dark focus:outline-none`}
       >
-        <h2 className="serif text-2xl">{title}</h2>
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="serif text-xl sm:text-2xl min-w-0 break-words leading-tight">{title}</h2>
+          {dismissible && (
+            <button
+              type="button"
+              onClick={() => onCancelRef.current?.()}
+              aria-label="Close dialog"
+              className="h-9 w-9 shrink-0 rounded-full border border-cream/15 bg-cream/[0.04] grid place-items-center text-cream/75 hover:border-cream/40 hover:text-cream focus:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+            >
+              <X size={16} aria-hidden />
+            </button>
+          )}
+        </div>
         {children}
       </div>
     </div>

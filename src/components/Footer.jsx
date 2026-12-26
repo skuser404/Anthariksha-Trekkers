@@ -1,51 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Instagram, Youtube, Facebook, Linkedin, Phone, Mail, Globe, MessageCircle, MapPin, Twitter } from 'lucide-react';
-import { supabase, supabaseEnabled } from '../lib/supabase.js';
+import { useState } from 'react';
+import { useSocialLinks } from '../lib/useSocialLinks.js';
+import { socialIcon } from '../lib/socialIcons.js';
 import TermsModal from './TermsModal.jsx';
 
-const ICONS = {
-  instagram: Instagram,
-  youtube: Youtube,
-  whatsapp: MessageCircle,
-  facebook: Facebook,
-  linkedin: Linkedin,
-  twitter: Twitter,
-  phone: Phone,
-  email: Mail,
-  google: MapPin,
-  website: Globe
-};
-
-const STATIC_LINKS = [
-  { platform: 'instagram', label: 'Instagram',       url: 'https://www.instagram.com/anthariksha_trekkers/', handle: '@anthariksha_trekkers' },
-  { platform: 'whatsapp',  label: 'WhatsApp',        url: 'https://wa.me/919902704361',                       handle: '+91 99027 04361' },
-  { platform: 'phone',     label: 'Phone',           url: 'tel:+919902704361',                                 handle: '+91 99027 04361' },
-  { platform: 'google',    label: 'Google Business', url: 'https://share.google/ufuKbaOOrvE3GrxJg',           handle: 'Anthariksha Trekkers' }
-];
-
 export default function Footer() {
-  const [links, setLinks] = useState(STATIC_LINKS);
+  const links = useSocialLinks();
   const [openKind, setOpenKind] = useState(null);
-
-  useEffect(() => {
-    if (!supabaseEnabled) return;
-    let cancelled = false;
-    async function load() {
-      const { data, error } = await supabase
-        .from('social_links')
-        .select('platform, label, url, handle, is_active, display_order')
-        .eq('is_active', true)
-        .order('display_order', { ascending: true });
-      if (cancelled) return;
-      if (!error && data && data.length) setLinks(data);
-    }
-    load();
-    const channel = supabase
-      .channel('realtime:social_links')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'social_links' }, load)
-      .subscribe();
-    return () => { cancelled = true; supabase.removeChannel(channel); };
-  }, []);
 
   return (
     <footer className="bg-base text-cream border-t border-cream/10">
@@ -82,13 +42,13 @@ export default function Footer() {
             <div className="eyebrow text-cream/50 mb-6">Get in touch</div>
             <ul className="space-y-4 text-cream/90">
               {links.map((l) => {
-                const Icon = ICONS[l.platform] || Globe;
+                const Icon = socialIcon(l.icon || l.platform);
                 return (
                   <li key={l.platform + l.url}>
                     <a
                       href={l.url}
-                      target={l.url.startsWith('http') ? '_blank' : undefined}
-                      rel="noreferrer"
+                      target={l.external ?? l.url.startsWith('http') ? '_blank' : undefined}
+                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-3 link-underline"
                     >
                       <Icon size={16} /> {l.handle || l.label}
@@ -99,9 +59,9 @@ export default function Footer() {
             </ul>
 
             <a
-              href="https://wa.me/919902704361"
+              href="https://wa.me/919187876375"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="btn-pill btn-solid mt-10"
             >
               WhatsApp Us <span className="arrow">→</span>

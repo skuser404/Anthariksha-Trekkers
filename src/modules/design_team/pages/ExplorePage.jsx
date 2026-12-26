@@ -92,7 +92,7 @@ export default function ExplorePage() {
 
       <section className="bg-white py-16 lg:py-24">
         <Container>
-          <div id="difficulty" className="scroll-mt-28">
+          <div id="difficulty" className="scroll-mt-header-gap">
             <SectionHeader eyebrow="Guide" title="Difficulty levels explained" intro="How we use these labels. Each trek page lists its own distance and duration; your trek lead will brief you on conditions before you start." />
             <ul className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {DIFFICULTY_GUIDE.map((d) => (
@@ -104,7 +104,7 @@ export default function ExplorePage() {
             </ul>
           </div>
 
-          <div id="packing" className="scroll-mt-28 mt-20">
+          <div id="packing" className="scroll-mt-header-gap mt-20">
             <SectionHeader eyebrow="Guide" title="Weekend trek packing list" intro="The essentials for a one- or two-day Western Ghats trek. Your trip page may add trek-specific items." />
             <ul className="grid sm:grid-cols-2 gap-x-8 gap-y-3 max-w-4xl">
               {PACKING.map((p) => (
@@ -116,7 +116,7 @@ export default function ExplorePage() {
             </ul>
           </div>
 
-          <div id="guidelines" className="scroll-mt-28 mt-20 text-charcoal">
+          <div id="guidelines" className="scroll-mt-header-gap mt-20 text-charcoal">
             <SectionHeader eyebrow="Guide" title="Trail rules & etiquette" intro="Our standing guidelines for every departure." />
             <TrekGuidelines />
           </div>

@@ -1,0 +1,598 @@
+diff --git a/a/scripts/prerender.mjs b/b/scripts/prerender.mjs
+index ccedbbb..7aacabe 100644
+--- a/a/scripts/prerender.mjs
++++ b/b/scripts/prerender.mjs
+@@ -24,7 +24,7 @@ import {
+ } from '../src/config/seoRoutes.js';
+ import { TREKS } from '../src/data/trekCatalog.js';
+ import { TREK_LOCATIONS } from '../src/data/trekLocations.js';
+-import { STATIC_PAGE_META, brandTitle, clampDescription, trekMeta, placeMeta, breadcrumbLd } from '../src/config/seoMeta.js';
++import { STATIC_PAGE_META, clampDescription, trekMeta, placeMeta, breadcrumbLd, stateDestinationSeo, stateItinerarySeo, stateLandingSeo, stateItinerariesSeo } from '../src/config/seoMeta.js';
+ import { DESTINATION_GUIDES, destinationGuide } from '../src/data/destinationGuides.js';
+ import { localVariants, wikimediaSrcSet, HERO_SIZES } from '../src/lib/media.js';
+ import { getPathSync, getPlaceSync, isWithin, listChildrenSync, LEVEL_LABEL } from '../src/lib/geography.js';
+@@ -198,12 +198,25 @@ function arrangeBody(payload) {
+   return body;
+ }
+ 
++/**
++ * Priority destinations of the digital-growth plan (docs/digital-growth/28 §5). Sprint B1: the
++ * static "Featured Treks" list on fixed pages took the first 12 catalogue entries, so Kyatanamakki
++ * (entry 21) had 4 static inbound links against 47 for Kudremukh and Netravati. These are added
++ * after the first 12; no listed trek is displaced.
++ */
++export const PRIORITY_TREK_IDS = ['kudremukh', 'netravati', 'kyatanamakki'];
++export function featuredTreks() {
++  const first = TREKS.slice(0, 12);
++  const extra = PRIORITY_TREK_IDS.map((id) => TREKS.find((t) => t.id === id)).filter((t) => t && !first.includes(t));
++  return [...first, ...extra];
++}
++
+ export function resolvePagePayload(pathname) {
+   // 1. Fixed static pages (excluding '/')
+   if (STATIC_PAGE_META[pathname]) {
+     const m = STATIC_PAGE_META[pathname];
+     // The listing page links every trek; other pages link a selection.
+-    const trekLinks = TREKS.slice(0, pathname === '/experiences' ? TREKS.length : 12)
++    const trekLinks = (pathname === '/experiences' ? TREKS : featuredTreks())
+       .map((t) => `<li><a href="/experiences/${htmlEscape(t.slug || t.id)}">${htmlEscape(t.name)} (${htmlEscape(t.region)})</a></li>`)
+       .join('');
+     const guideLinks = GUIDE_PLACE_IDS.map(
+@@ -355,9 +368,8 @@ export function resolvePagePayload(pathname) {
+   // 4. State tourism guides & child routes (/tamil-nadu, /kerala, /maharashtra, /andhra-pradesh)
+   for (const [prefix, state] of Object.entries(STATE_BY_PREFIX)) {
+     if (pathname === prefix) {
+-      const desc = truncateDesc(
+-        `Explore ${state.destinations.length} curated ${state.name} destinations and ${state.itineraries.length} geographically ordered multi-day circuits with Anthariksha Trekkers.`
+-      );
++      const landingSeo = stateLandingSeo(state.name, state.destinations.length, state.itineraries.length);
++      const desc = landingSeo.description;
+       const destLinks = state.destinations
+         .slice(0, 36)
+         .map((d) => `<li><a href="${prefix}/destinations/${htmlEscape(d.slug)}">${htmlEscape(d.name)} (${htmlEscape(d.district)})</a> — ${htmlEscape(d.short_summary || '')}</li>`)
+@@ -366,7 +378,7 @@ export function resolvePagePayload(pathname) {
+         .map((i) => `<li><a href="${prefix}/itineraries/${htmlEscape(i.slug)}">${htmlEscape(i.title)} (${i.duration_days} Days)</a></li>`)
+         .join('');
+       return {
+-        title: brandTitle(`${state.name} Travel Guide & Itineraries`),
++        title: landingSeo.title,
+         description: desc,
+         schemas: [],
+         body: `<main>
+@@ -384,11 +396,10 @@ export function resolvePagePayload(pathname) {
+     }
+ 
+     if (pathname === `${prefix}/itineraries`) {
+-      const desc = truncateDesc(
+-        `Geographically ordered multi-day ${state.name} circuits spanning hills, heritage temples, coasts, and forest reserves by Anthariksha Trekkers.`
+-      );
++      const indexSeo = stateItinerariesSeo(state.name);
++      const desc = indexSeo.description;
+       return {
+-        title: brandTitle(`${state.name} Itineraries`),
++        title: indexSeo.title,
+         description: desc,
+         schemas: [],
+         body: `<main>
+@@ -408,8 +419,15 @@ export function resolvePagePayload(pathname) {
+       if (dest) {
+         const imgs = (state.images[dest.id] || []).filter((img) => img?.image_url);
+         const primaryImg = imgs.find((i) => i.is_primary) || imgs[0] || null;
+-        const desc = truncateDesc(
+-          `${dest.name} in ${dest.district}, ${state.name}: ${dest.short_summary || 'Travel guide, highlights, nearest airport/railhead, best season & permits.'}`
++        const destSeo = stateDestinationSeo(dest, state.name);
++        const desc = destSeo.description;
++        // The same related links as the app's sidebar (src/lib/stateTourism.js), so each guide is
++        // reachable from its neighbours, not only from the state landing page.
++        const nearby = (dest.nearby_slugs || []).map((s) => state.destinations.find((d) => d.slug === s)).filter(Boolean);
++        const covering = state.itineraries.filter(
++          (itn) =>
++            itn.primary_destination_slug === dest.slug ||
++            (itn.days || []).some((d) => (d.stops || []).some((st) => st.destination_slug === dest.slug))
+         );
+         const destSchema = {
+           '@context': 'https://schema.org',
+@@ -421,7 +439,7 @@ export function resolvePagePayload(pathname) {
+         };
+         const highlights = Array.isArray(dest.highlights) ? dest.highlights : [];
+         return {
+-          title: brandTitle(`${dest.name}, ${dest.district}`),
++          title: destSeo.title,
+           leafName: dest.name,
+           hero: primaryImg?.image_url || null,
+           chunk: 'StateDestinationDetailPage',
+@@ -431,12 +449,15 @@ export function resolvePagePayload(pathname) {
+           body: `<main>
+             ${navLinksHtml()}
+             <article>
+-              <h1>${htmlEscape(dest.name)} — ${htmlEscape(dest.district)}, ${htmlEscape(state.name)}</h1>
++              <h1>${htmlEscape(destSeo.h1)}</h1>
++              <p><strong>Location:</strong> ${htmlEscape(dest.district)}, ${htmlEscape(state.name)}</p>
+               <p>${htmlEscape(dest.overview || dest.short_summary || desc)}</p>
+               ${dest.best_season ? `<p><strong>Best Season:</strong> ${htmlEscape(dest.best_season)}</p>` : ''}
+               ${dest.nearest_railhead ? `<p><strong>Nearest Railhead:</strong> ${htmlEscape(dest.nearest_railhead)}</p>` : ''}
+               ${dest.nearest_airport ? `<p><strong>Nearest Airport:</strong> ${htmlEscape(dest.nearest_airport)}</p>` : ''}
+               ${highlights.length ? `<h2>Key Highlights</h2><ul>${highlights.map((h) => `<li>${htmlEscape(h)}</li>`).join('')}</ul>` : ''}
++              ${covering.length ? `<h2>Itineraries Covering This Place</h2><ul>${covering.map((i) => `<li><a href="${prefix}/itineraries/${htmlEscape(i.slug)}">${htmlEscape(i.title)}</a></li>`).join('')}</ul>` : ''}
++              ${nearby.length ? `<h2>Nearby ${htmlEscape(state.name)} Stops</h2><ul>${nearby.map((n) => `<li><a href="${prefix}/destinations/${htmlEscape(n.slug)}">${htmlEscape(n.name)} (${htmlEscape(n.district)})</a></li>`).join('')}</ul>` : ''}
+               <p><a href="${prefix}">All ${htmlEscape(state.name)} Destinations</a> · <a href="${prefix}/itineraries">Curated ${htmlEscape(state.name)} Circuits</a></p>
+             </article>
+           </main>`
+@@ -448,9 +469,13 @@ export function resolvePagePayload(pathname) {
+       const slug = pathname.slice(`${prefix}/itineraries/`.length);
+       const itn = state.itineraries.find((i) => i.slug === slug);
+       if (itn) {
+-        const desc = truncateDesc(
+-          `${itn.title} (${itn.duration_days}D/${itn.duration_nights}N ${state.name} itinerary): ${itn.subtitle || itn.overview || 'Day-by-day route and travel planning.'}`
+-        );
++        const itnSeo = stateItinerarySeo(itn, state.name);
++        const desc = itnSeo.description;
++        const stopLink = (st) => {
++          const label = htmlEscape(st.stop_name || st.destination_slug || '');
++          const d = st.destination_slug && state.destinations.find((x) => x.slug === st.destination_slug);
++          return d ? `<a href="${prefix}/destinations/${htmlEscape(d.slug)}">${label}</a>` : label;
++        };
+         const tripSchema = {
+           '@context': 'https://schema.org',
+           '@type': 'TouristTrip',
+@@ -461,7 +486,7 @@ export function resolvePagePayload(pathname) {
+         };
+         const days = Array.isArray(itn.days) ? itn.days : [];
+         return {
+-          title: brandTitle(itn.title),
++          title: itnSeo.title,
+           leafName: itn.title,
+           chunk: 'StateItineraryDetailPage',
+           description: desc,
+@@ -472,7 +497,7 @@ export function resolvePagePayload(pathname) {
+               <h1>${htmlEscape(itn.title)}</h1>
+               <p><strong>Duration:</strong> ${itn.duration_days} Days / ${itn.duration_nights} Nights · <strong>Region:</strong> ${htmlEscape(state.name)}</p>
+               <p>${htmlEscape(itn.overview || itn.subtitle || desc)}</p>
+-              ${days.length ? `<h2>Day-by-Day Route</h2>${days.map((d) => `<section><h3>Day ${d.day_number}: ${htmlEscape(d.title || '')}</h3>${Array.isArray(d.stops) ? `<ul>${d.stops.map((s) => `<li>${htmlEscape(s.stop_name || s.destination_slug || '')}</li>`).join('')}</ul>` : ''}</section>`).join('')}` : ''}
++              ${days.length ? `<h2>Day-by-Day Route</h2>${days.map((d) => `<section><h3>Day ${d.day_number}: ${htmlEscape(d.title || '')}</h3>${Array.isArray(d.stops) ? `<ul>${d.stops.map((st) => `<li>${stopLink(st)}</li>`).join('')}</ul>` : ''}</section>`).join('')}` : ''}
+               <p><a href="${prefix}/itineraries">All ${htmlEscape(state.name)} Itineraries</a> · <a href="${prefix}">Explore ${htmlEscape(state.name)}</a></p>
+             </article>
+           </main>`
+diff --git a/b/scripts/test_seo_sprint_b1.mjs b/b/scripts/test_seo_sprint_b1.mjs
+new file mode 100644
+index 0000000..dfa7de0
+--- /dev/null
++++ b/b/scripts/test_seo_sprint_b1.mjs
+@@ -0,0 +1,246 @@
++/**
++ * SEO Sprint B1 regression checks (no network, no database, no browser):
++ *   B1-1 one title/description builder for the state travel guides, used by both
++ *        scripts/prerender.mjs and the state_tourism pages;
++ *   B1-2 no repeated district in a title ("…, Madurai" after "Madurai Meenakshi…");
++ *   B1-3 static destination and itinerary pages link their neighbours, as the app does;
++ *   B1-4 static destination H1 = the app's page heading (the place name);
++ *   B1-5 fixed pages link the priority treks (Kudremukh, Netravati, Kyatanamakki) statically.
++ * Run: node scripts/test_seo_sprint_b1.mjs [distDir]
++ * With a built dist (default ./dist) it also checks every prerendered sitemap page.
++ */
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { stateDestinationSeo, stateItinerarySeo, stateLandingSeo, stateItinerariesSeo, brandTitle } from '../src/config/seoMeta.js';
++import { resolvePagePayload, featuredTreks, PRIORITY_TREK_IDS } from './prerender.mjs';
++import { TREKS } from '../src/data/trekCatalog.js';
++import { TAMIL_NADU_DESTINATIONS } from '../src/data/tamilNaduDestinations.js';
++import { TAMIL_NADU_ITINERARIES } from '../src/data/tamilNaduItineraries.js';
++import { KERALA_DESTINATIONS } from '../src/data/keralaDestinations.js';
++import { KERALA_ITINERARIES } from '../src/data/keralaItineraries.js';
++import { MAHARASHTRA_DESTINATIONS } from '../src/data/maharashtraDestinations.js';
++import { MAHARASHTRA_ITINERARIES } from '../src/data/maharashtraItineraries.js';
++import { ANDHRA_PRADESH_DESTINATIONS } from '../src/data/andhraPradeshDestinations.js';
++import { ANDHRA_PRADESH_ITINERARIES } from '../src/data/andhraPradeshItineraries.js';
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
++const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
++const TITLE_MAX = 60;
++const DESC_MAX = 158;
++let passed = 0;
++let failed = 0;
++async function test(name, fn) {
++  try { await fn(); passed += 1; console.log(`PASS: ${name}`); }
++  catch (err) { failed += 1; console.error(`FAIL: ${name}\n  ${err.message}`); }
++}
++
++const pub = (list) => list.filter((d) => d.publication_status === 'published' && d.place_type !== 'region');
++const STATES = [
++  { prefix: '/tamil-nadu', name: 'Tamil Nadu', dest: pub(TAMIL_NADU_DESTINATIONS), itn: TAMIL_NADU_ITINERARIES.filter((i) => i.publication_status === 'published') },
++  { prefix: '/kerala', name: 'Kerala', dest: pub(KERALA_DESTINATIONS), itn: KERALA_ITINERARIES.filter((i) => i.publication_status === 'published') },
++  { prefix: '/maharashtra', name: 'Maharashtra', dest: pub(MAHARASHTRA_DESTINATIONS), itn: MAHARASHTRA_ITINERARIES.filter((i) => i.publication_status === 'published') },
++  { prefix: '/andhra-pradesh', name: 'Andhra Pradesh', dest: pub(ANDHRA_PRADESH_DESTINATIONS), itn: ANDHRA_PRADESH_ITINERARIES.filter((i) => i.publication_status === 'published') }
++];
++const stripBrand = (t) => t.replace(/ \| Anthariksha Trekkers$/, '');
++
++/* ---------- B1-1 / B1-2: builders ---------- */
++await test('B1-2 district already in the name is not repeated; the state is used instead', () => {
++  const seo = stateDestinationSeo({ name: 'Madurai Meenakshi Temple & Historic Core', district: 'Madurai', short_summary: 'x' }, 'Tamil Nadu');
++  assert.equal(stripBrand(seo.title), 'Madurai Meenakshi Temple & Historic Core, Tamil Nadu');
++  assert.match(seo.description, /^Madurai Meenakshi Temple & Historic Core in Tamil Nadu: x$/);
++  assert.equal(seo.h1, 'Madurai Meenakshi Temple & Historic Core');
++});
++
++await test('B1-2 a short title keeps the district and gets the brand when it fits', () => {
++  const seo = stateDestinationSeo({ name: 'Gingee Fort', district: 'Villupuram' }, 'Tamil Nadu');
++  assert.equal(seo.title, 'Gingee Fort, Villupuram | Anthariksha Trekkers');
++  assert.match(seo.description, /^Gingee Fort in Villupuram, Tamil Nadu: /);
++});
++
++await test('B1-2 a long name falls back to a shorter variant, never a longer one', () => {
++  const name = 'Maredumilli Eco-Forest, Jalatarangini & Amruthadhara';
++  const seo = stateDestinationSeo({ name, district: 'Alluri Sitharama Raju' }, 'Andhra Pradesh');
++  assert.ok(seo.title.length <= TITLE_MAX, seo.title);
++  assert.ok(seo.title.startsWith(name), seo.title);
++});
++
++await test('B1-1 every published state destination: title within limit or the bare name, no repeated district, description within limit', () => {
++  const problems = [];
++  for (const s of STATES) {
++    for (const d of s.dest) {
++      const seo = stateDestinationSeo(d, s.name);
++      const t = stripBrand(seo.title);
++      if (seo.title.length > TITLE_MAX && t !== d.name.trim()) problems.push(`${d.slug}: long title "${seo.title}"`);
++      const parts = t.split(',').map((x) => x.trim().toLowerCase());
++      if (parts.length > 1 && parts[0].includes(parts[parts.length - 1])) problems.push(`${d.slug}: repeated place "${t}"`);
++      if (seo.description.length > DESC_MAX) problems.push(`${d.slug}: description ${seo.description.length} chars`);
++      if (!seo.description.startsWith(d.name.trim())) problems.push(`${d.slug}: description does not start with the name`);
++    }
++  }
++  assert.deepEqual(problems, []);
++});
++
++await test('B1-1 every published state itinerary, landing and index page: titles and descriptions within limits', () => {
++  const problems = [];
++  for (const s of STATES) {
++    for (const i of s.itn) {
++      const seo = stateItinerarySeo(i, s.name);
++      if (seo.title !== brandTitle(i.title.trim())) problems.push(`${i.slug}: title changed from brandTitle(title)`);
++      if (seo.description.length > DESC_MAX) problems.push(`${i.slug}: description ${seo.description.length}`);
++    }
++    for (const seo of [stateLandingSeo(s.name, s.dest.length, s.itn.length), stateItinerariesSeo(s.name)]) {
++      if (seo.description.length > DESC_MAX) problems.push(`${s.prefix}: description ${seo.description.length}`);
++      if (!seo.title.includes(s.name)) problems.push(`${s.prefix}: title without the state name`);
++    }
++    if (/fact-verified/i.test(stateLandingSeo(s.name, 1, 1).description)) problems.push(`${s.prefix}: unverifiable claim in description`);
++  }
++  assert.deepEqual(problems, []);
++});
++
++await test('B1-1 no two state pages share a title or a description', () => {
++  const titles = new Map();
++  const descs = new Map();
++  for (const s of STATES) {
++    const all = [
++      [s.prefix, stateLandingSeo(s.name, s.dest.length, s.itn.length)],
++      [`${s.prefix}/itineraries`, stateItinerariesSeo(s.name)],
++      ...s.dest.map((d) => [`${s.prefix}/destinations/${d.slug}`, stateDestinationSeo(d, s.name)]),
++      ...s.itn.map((i) => [`${s.prefix}/itineraries/${i.slug}`, stateItinerarySeo(i, s.name)])
++    ];
++    for (const [p, seo] of all) {
++      assert.ok(!titles.has(seo.title), `${p} and ${titles.get(seo.title)} share the title "${seo.title}"`);
++      assert.ok(!descs.has(seo.description), `${p} and ${descs.get(seo.description)} share a description`);
++      titles.set(seo.title, p);
++      descs.set(seo.description, p);
++    }
++  }
++});
++
++/* ---------- prerender uses the builders ---------- */
++await test('B1-1 prerendered state pages use the shared builders (title, description, H1)', () => {
++  for (const s of STATES) {
++    const land = resolvePagePayload(s.prefix);
++    const ls = stateLandingSeo(s.name, s.dest.length, s.itn.length);
++    assert.equal(land.title, ls.title, `${s.prefix} title`);
++    assert.equal(land.description, ls.description, `${s.prefix} description`);
++    const idx = resolvePagePayload(`${s.prefix}/itineraries`);
++    assert.equal(idx.title, stateItinerariesSeo(s.name).title);
++    assert.equal(idx.description, stateItinerariesSeo(s.name).description);
++    for (const d of s.dest) {
++      const p = resolvePagePayload(`${s.prefix}/destinations/${d.slug}`);
++      const seo = stateDestinationSeo(d, s.name);
++      assert.equal(p.title, seo.title, `${d.slug} title`);
++      assert.equal(p.description, seo.description, `${d.slug} description`);
++      const h1 = /<h1>([^<]*)<\/h1>/.exec(p.body)?.[1];
++      assert.equal(h1, seo.h1.replace(/&/g, '&amp;'), `${d.slug} H1`);
++    }
++    for (const i of s.itn) {
++      const p = resolvePagePayload(`${s.prefix}/itineraries/${i.slug}`);
++      const seo = stateItinerarySeo(i, s.name);
++      assert.equal(p.title, seo.title, `${i.slug} title`);
++      assert.equal(p.description, seo.description, `${i.slug} description`);
++    }
++  }
++});
++
++await test('B1-3 static destination pages link nearby stops and covering itineraries when the data has them', () => {
++  let withNearby = 0;
++  let withCovering = 0;
++  for (const s of STATES) {
++    const slugs = new Set(s.dest.map((d) => d.slug));
++    for (const d of s.dest) {
++      const body = resolvePagePayload(`${s.prefix}/destinations/${d.slug}`).body;
++      const nearby = (d.nearby_slugs || []).filter((x) => slugs.has(x));
++      for (const n of nearby) assert.ok(body.includes(`href="${s.prefix}/destinations/${n}"`), `${d.slug} → ${n}`);
++      if (nearby.length) withNearby += 1;
++      const covering = s.itn.filter((i) => i.primary_destination_slug === d.slug || (i.days || []).some((x) => (x.stops || []).some((st) => st.destination_slug === d.slug)));
++      for (const i of covering) assert.ok(body.includes(`href="${s.prefix}/itineraries/${i.slug}"`), `${d.slug} → ${i.slug}`);
++      if (covering.length) withCovering += 1;
++    }
++  }
++  console.log(`  destinations with nearby links: ${withNearby}; with itinerary links: ${withCovering}`);
++  assert.ok(withNearby > 0 && withCovering > 0);
++});
++
++await test('B1-3 static itinerary stops link their destination guide when one is published', () => {
++  for (const s of STATES) {
++    const slugs = new Set(s.dest.map((d) => d.slug));
++    for (const i of s.itn) {
++      const body = resolvePagePayload(`${s.prefix}/itineraries/${i.slug}`).body;
++      for (const day of i.days || []) for (const st of day.stops || []) {
++        if (st.destination_slug && slugs.has(st.destination_slug)) assert.ok(body.includes(`href="${s.prefix}/destinations/${st.destination_slug}"`), `${i.slug} → ${st.destination_slug}`);
++      }
++    }
++  }
++});
++
++await test('B1-5 fixed pages keep the first 12 featured treks and add the priority treks', () => {
++  const ids = featuredTreks().map((t) => t.id);
++  assert.deepEqual(ids.slice(0, 12), TREKS.slice(0, 12).map((t) => t.id), 'first 12 unchanged');
++  for (const id of PRIORITY_TREK_IDS) assert.ok(ids.includes(id), id);
++  assert.equal(new Set(ids).size, ids.length, 'no duplicates');
++  for (const p of ['/about', '/faq', '/contact', '/pricing']) {
++    const body = resolvePagePayload(p).body;
++    for (const id of PRIORITY_TREK_IDS) {
++      const t = TREKS.find((x) => x.id === id);
++      assert.ok(body.includes(`href="/experiences/${t.slug || t.id}"`), `${p} → ${id}`);
++    }
++  }
++  const all = resolvePagePayload('/experiences').body;
++  for (const t of TREKS) assert.ok(all.includes(`href="/experiences/${t.slug || t.id}"`), `/experiences lists ${t.id}`);
++});
++
++/* ---------- the running app uses the same builders ---------- */
++await test('B1-1 state_tourism pages call the shared builders and no longer build their own text', () => {
++  const P = 'src/modules/state_tourism/pages/';
++  const expect = {
++    'StateDestinationDetailPage.jsx': 'stateDestinationSeo(destination, cfg.name)',
++    'StateItineraryDetailPage.jsx': 'stateItinerarySeo(itinerary, cfg.name)',
++    'StateLandingPage.jsx': 'stateLandingSeo(cfg.name,',
++    'StateItinerariesPage.jsx': 'stateItinerariesSeo(cfg.name)'
++  };
++  for (const [f, call] of Object.entries(expect)) {
++    const src = read(P + f);
++    assert.ok(src.includes(call), `${f}: ${call}`);
++    assert.ok(src.includes("from '../../../config/seoMeta.js'"), `${f}: import`);
++  }
++  assert.ok(!/description:\s*cfg\.heroIntro/.test(read(P + 'StateLandingPage.jsx')), 'landing description no longer uses heroIntro');
++  assert.ok(!read(P + 'StateDestinationDetailPage.jsx').includes('travel guide, best season, access details & curated circuits'), 'old inline description removed');
++});
++
++/* ---------- Built pages (optional) ---------- */
++const dist = path.resolve(process.argv[2] || path.join(ROOT, 'dist'));
++if (fs.existsSync(path.join(dist, 'sitemap.xml'))) {
++  await test('Built pages: every static internal link points at a sitemap page; state guides have more than one static inbound link', () => {
++    const locs = [...fs.readFileSync(path.join(dist, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
++    const set = new Set(locs);
++    const inbound = new Map(locs.map((p) => [p, new Set()]));
++    const broken = [];
++    const titles = new Map();
++    for (const p of locs) {
++      const html = fs.readFileSync(path.join(dist, p === '/' ? 'index.html' : `${p.slice(1)}.html`), 'utf8');
++      const title = /<title>([^<]*)<\/title>/.exec(html)?.[1];
++      assert.ok(!titles.has(title), `${p} and ${titles.get(title)} share the title "${title}"`);
++      titles.set(title, p);
++      const root = html.split('<div id="root">')[1] || '';
++      for (const m of root.matchAll(/<a [^>]*href="(\/[^"#?]*)"/g)) {
++        const to = m[1].replace(/\/$/, '') || '/';
++        if (!set.has(to)) broken.push(`${p} → ${to}`);
++        else if (to !== p) inbound.get(to).add(p);
++      }
++    }
++    assert.deepEqual(broken, []);
++    const state = locs.filter((p) => /^\/(tamil-nadu|kerala|maharashtra|andhra-pradesh)\/(destinations|itineraries)\//.test(p));
++    const counts = state.map((p) => inbound.get(p).size).sort((a, b) => a - b);
++    const one = state.filter((p) => inbound.get(p).size <= 1);
++    console.log(`  state guide pages: ${state.length}; static inbound links min ${counts[0]}, median ${counts[counts.length >> 1]}, max ${counts[counts.length - 1]}; with ≤1: ${one.length}`);
++    assert.ok(counts[counts.length >> 1] > 1, 'median static inbound links above 1');
++  });
++} else {
++  console.log(`SKIP: built-page checks (no sitemap.xml in ${dist}; run npm run build:staging first)`);
++}
++
++console.log(`\n${failed ? 'FAILURES' : 'ALL PASSED'}: ${passed} passed, ${failed} failed.`);
++if (failed) process.exit(1);
+diff --git a/a/src/config/seoMeta.js b/b/src/config/seoMeta.js
+index 9f552f1..198463a 100644
+--- a/a/src/config/seoMeta.js
++++ b/b/src/config/seoMeta.js
+@@ -198,6 +198,74 @@ export function placeMeta(place, typeLabel, guide = null) {
+   };
+ }
+ 
++/*
++ * State travel guides (/tamil-nadu, /kerala, /maharashtra, /andhra-pradesh and their pages).
++ * Sprint B1: scripts/prerender.mjs and the state_tourism pages both call these builders, so the
++ * static HTML and the running app show the same title and description (before this, the app
++ * replaced each prerendered description with a different one after it loaded).
++ */
++const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
++const mentions = (text, part) => Boolean(part) && norm(text).toLowerCase().includes(norm(part).toLowerCase());
++
++/** The first candidate within TITLE_MAX (branded when the brand still fits), else the shortest one. */
++function fitTitle(candidates) {
++  const list = [...new Set(candidates.map(norm).filter(Boolean))];
++  if (!list.length) return BRAND;
++  const fits = list.find((c) => c.length <= TITLE_MAX);
++  if (fits) return brandTitle(fits);
++  return list.reduce((a, b) => (b.length < a.length ? b : a));
++}
++
++/**
++ * A state destination page. The district is left out when the place name already contains it
++ * ("Madurai Meenakshi Temple & Historic Core, Madurai" → "…, Tamil Nadu"). h1 is the place name,
++ * as the app's page heading shows it.
++ */
++export function stateDestinationSeo(dest, stateName) {
++  const name = norm(dest?.name);
++  const district = norm(dest?.district);
++  const where = district && !mentions(name, district) ? district : '';
++  const title = fitTitle([
++    where ? `${name}, ${where}` : null,
++    stateName && !mentions(name, stateName) ? `${name}, ${stateName}` : null,
++    name
++  ]);
++  const place = [where, stateName].filter(Boolean).join(', ');
++  const summary = norm(dest?.short_summary) || 'Travel guide, highlights, nearest airport and railhead, best season and permits.';
++  return { title, h1: name, description: clampDescription(`${name}${place ? ` in ${place}` : ''}: ${summary}`) };
++}
++
++/** A state itinerary page. */
++export function stateItinerarySeo(itn, stateName) {
++  const t = norm(itn?.title);
++  const span = itn?.duration_days ? `${itn.duration_days}D/${itn.duration_nights ?? Math.max(0, itn.duration_days - 1)}N ` : '';
++  const summary = norm(itn?.subtitle || itn?.overview) || 'Day-by-day route and travel planning.';
++  return {
++    title: fitTitle([t]),
++    description: clampDescription(`${t} (${span}${stateName} itinerary): ${summary}`)
++  };
++}
++
++/** A state landing page. Counts come from the published static catalogue, as the sitemap does. */
++export function stateLandingSeo(stateName, destinationCount, itineraryCount) {
++  return {
++    title: fitTitle([`${stateName} Travel Guide & Itineraries`]),
++    description: clampDescription(
++      `Explore ${destinationCount} ${stateName} destinations and ${itineraryCount} multi-day itineraries: how to get there, best season, permits and custom trip planning from Bangalore.`
++    )
++  };
++}
++
++/** A state itinerary index page. */
++export function stateItinerariesSeo(stateName) {
++  return {
++    title: fitTitle([`${stateName} Itineraries`]),
++    description: clampDescription(
++      `Browse geographically ordered multi-day ${stateName} circuits, district stops and trek itineraries, with custom trip planning from Bangalore.`
++    )
++  };
++}
++
+ const humanize = (seg) => decodeURIComponent(seg).replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+ const STATIC_NAMES = {
+   '/experiences': 'Treks & Trips',
+diff --git a/a/src/modules/state_tourism/pages/StateDestinationDetailPage.jsx b/b/src/modules/state_tourism/pages/StateDestinationDetailPage.jsx
+index 9b68d9f..a99867f 100644
+--- a/a/src/modules/state_tourism/pages/StateDestinationDetailPage.jsx
++++ b/b/src/modules/state_tourism/pages/StateDestinationDetailPage.jsx
+@@ -6,6 +6,7 @@ import {
+ } from 'lucide-react';
+ import { Badge, Container, EmptyState, LoadingState, PageHero } from '../../../design/primitives.jsx';
+ import { usePageTitle } from '../../../app/usePageTitle.js';
++import { stateDestinationSeo } from '../../../config/seoMeta.js';
+ import ImageLightbox from '../../../components/ImageLightbox.jsx';
+ import {
+   fetchStateDestination,
+@@ -37,14 +38,11 @@ export default function StateDestinationDetailPage({ stateCode = 'TN' }) {
+   }, [cfg.code, slug]);
+ 
+   const { loading, destination, relatedItineraries, nearbyDestinations } = state;
++  // Same title and description as the prerendered page (src/config/seoMeta.js).
++  const seo = destination ? stateDestinationSeo(destination, cfg.name) : null;
+   usePageTitle(
+-    destination ? `${destination.name}, ${destination.district}` : `${cfg.name} Destination`,
+-    destination
+-      ? {
+-          description: destination.short_summary || `${destination.name} in ${destination.district}, ${cfg.name} — travel guide, best season, access details & curated circuits.`,
+-          image: destination.primary_image?.image_url || undefined
+-        }
+-      : null
++    seo ? seo.title : `${cfg.name} Destination`,
++    seo ? { description: seo.description, image: destination.primary_image?.image_url || undefined } : null
+   );
+ 
+   if (loading) {
+diff --git a/a/src/modules/state_tourism/pages/StateItinerariesPage.jsx b/b/src/modules/state_tourism/pages/StateItinerariesPage.jsx
+index 2856234..e4f8d00 100644
+--- a/a/src/modules/state_tourism/pages/StateItinerariesPage.jsx
++++ b/b/src/modules/state_tourism/pages/StateItinerariesPage.jsx
+@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom';
+ import { ArrowRight, Calendar, Compass, MapPin, Navigation, Route, SearchX } from 'lucide-react';
+ import { Badge, Container, EmptyState, LoadingState, PageHero } from '../../../design/primitives.jsx';
+ import { usePageTitle } from '../../../app/usePageTitle.js';
++import { stateItinerariesSeo } from '../../../config/seoMeta.js';
+ import { fetchStateCatalog, getLocalStateCatalogSync, getStateConfig } from '../../../lib/stateTourism.js';
+ 
+ export default function StateItinerariesPage({ stateCode = 'TN' }) {
+   const cfg = getStateConfig(stateCode);
+-  usePageTitle(`${cfg.name} Itineraries`, {
+-    description: `Browse geographically ordered multi-day ${cfg.name} circuits, district stops, and trek itineraries with custom planning from Bangalore.`
+-  });
++  // Same title and description as the prerendered page (src/config/seoMeta.js).
++  const indexSeo = stateItinerariesSeo(cfg.name);
++  usePageTitle(indexSeo.title, { description: indexSeo.description });
+   const [catalog, setCatalog] = useState(() => getLocalStateCatalogSync(cfg.code));
+   const [loading, setLoading] = useState(false);
+   const [durationFilter, setDurationFilter] = useState('all');
+diff --git a/a/src/modules/state_tourism/pages/StateItineraryDetailPage.jsx b/b/src/modules/state_tourism/pages/StateItineraryDetailPage.jsx
+index 90da42d..4917d0d 100644
+--- a/a/src/modules/state_tourism/pages/StateItineraryDetailPage.jsx
++++ b/b/src/modules/state_tourism/pages/StateItineraryDetailPage.jsx
+@@ -5,6 +5,7 @@ import {
+ } from 'lucide-react';
+ import { Badge, Container, EmptyState, LoadingState, PageHero } from '../../../design/primitives.jsx';
+ import { usePageTitle } from '../../../app/usePageTitle.js';
++import { stateItinerarySeo } from '../../../config/seoMeta.js';
+ import {
+   fetchStateItinerary,
+   getLocalStateItinerarySync,
+@@ -32,14 +33,9 @@ export default function StateItineraryDetailPage({ stateCode = 'TN' }) {
+   }, [cfg.code, slug]);
+ 
+   const { loading, itinerary, stopDestinations } = state;
+-  usePageTitle(
+-    itinerary ? itinerary.title : `${cfg.name} Itinerary`,
+-    itinerary
+-      ? {
+-          description: itinerary.subtitle || itinerary.overview || `${itinerary.title} (${itinerary.duration_days}D/${itinerary.duration_nights}N) curated ${cfg.name} circuit by Anthariksha Trekkers.`
+-        }
+-      : null
+-  );
++  // Same title and description as the prerendered page (src/config/seoMeta.js).
++  const seo = itinerary ? stateItinerarySeo(itinerary, cfg.name) : null;
++  usePageTitle(seo ? seo.title : `${cfg.name} Itinerary`, seo ? { description: seo.description } : null);
+ 
+   if (loading) {
+     return (
+diff --git a/a/src/modules/state_tourism/pages/StateLandingPage.jsx b/b/src/modules/state_tourism/pages/StateLandingPage.jsx
+index 3add80c..87902d0 100644
+--- a/a/src/modules/state_tourism/pages/StateLandingPage.jsx
++++ b/b/src/modules/state_tourism/pages/StateLandingPage.jsx
+@@ -5,6 +5,7 @@ import {
+ } from 'lucide-react';
+ import { Badge, CardSkeleton, Container, EmptyState, PageHero, SectionHeader } from '../../../design/primitives.jsx';
+ import { usePageTitle } from '../../../app/usePageTitle.js';
++import { stateLandingSeo } from '../../../config/seoMeta.js';
+ import {
+   fetchStateCatalog,
+   getLocalStateCatalogSync,
+@@ -17,9 +18,13 @@ import StateEnquiryForm from '../components/StateEnquiryForm.jsx';
+ 
+ export default function StateLandingPage({ stateCode = 'TN' }) {
+   const cfg = getStateConfig(stateCode);
+-  usePageTitle(`${cfg.name} Travel Guide & Itineraries`, {
+-    description: cfg.heroIntro
+-  });
++  // Same title and description as the prerendered page: counts from the published static
++  // catalogue, as the sitemap and scripts/prerender.mjs use (src/config/seoMeta.js).
++  const landingSeo = useMemo(() => {
++    const local = getLocalStateCatalogSync(cfg.code);
++    return stateLandingSeo(cfg.name, local.destinations.length, local.itineraries.length);
++  }, [cfg.code, cfg.name]);
++  usePageTitle(landingSeo.title, { description: landingSeo.description });
+   const [searchParams, setSearchParams] = useSearchParams();
+   const [catalog, setCatalog] = useState(() => getLocalStateCatalogSync(cfg.code));
+   const [loading, setLoading] = useState(false);

@@ -30,7 +30,7 @@ html, body {
   background: #0E120F;
   color: #F4EFE6;
   font-family: 'Manrope', system-ui, sans-serif;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Native cursor hidden ONLY where the custom cursor is rendered
@@ -75,7 +75,11 @@ input[type='password']::-ms-clear {
 /* ── Public site: Premium Light + Forest Green ─────────────────────────────
    Scoped to body.public-site (set in App.jsx) so the admin panel keeps its
    own dark theme untouched. */
-html:has(body.public-site) { background: var(--anth-mist-50, #F7F8F5); color-scheme: light; }
+html:has(body.public-site) {
+  background: var(--anth-mist-50, #F7F8F5);
+  color-scheme: light;
+  scroll-padding-top: calc(var(--anth-header-h, calc(4.5rem + var(--anth-header-extra, 0px))) + var(--ann-h, 0px) + 1rem);
+}
 body.public-site {
   background: var(--anth-mist-50, #F7F8F5);
   color: #18201D;
@@ -691,11 +695,23 @@ html[data-festival-design]:not([data-festival-design='none']) body.public-site [
 .fx-cat-featured:hover { background-color: var(--anth-fest-cta-hover, #9A3412); border-color: var(--anth-fest-cta-hover, #9A3412); }
 .fx-cat-featured .fx-cat-icon { background-color: rgb(255 255 255 / 0.18); color: #FFFFFF; }
 .fx-state-band { background-color: var(--anth-fest-band, #14251E); }
-/* Card top strip (decorative only; cards carry no festival claims). */
+/* Card top hairline (refined 3px brand accent; zero clutter or heavy gradients). */
 html[data-festival-design]:not([data-festival-design='none']) .fx-card-accent {
-  background-image: linear-gradient(90deg, var(--anth-fest-cta, #C2410C), var(--anth-fest-highlight, #F5C542), var(--anth-fest-cta, #C2410C));
+  background-color: var(--anth-fest-cta, var(--anth-mountain-600));
+  background-image: linear-gradient(90deg, var(--anth-fest-cta, #C2410C) 0%, var(--anth-fest-highlight, #F5C542) 100%);
 }
 .fx-state-pin { color: var(--anth-fest-highlight, #F5C542); }
+
+/* Regional Festival Greeting Typewriter cursor (zero CLS, motion-safe) */
+@keyframes fxCursorBlink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fx-typewriter-cursor {
+    animation: fxCursorBlink 1s steps(1, end) infinite;
+  }
+}
 
 /* Softer tints where color-mix() is supported. Kept apart because a
    declaration that uses var() is not dropped for a fallback when the browser

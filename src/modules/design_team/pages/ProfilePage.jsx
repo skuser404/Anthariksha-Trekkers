@@ -7,6 +7,7 @@ import {
 import { PageHero, Container, LoadingState, ButtonLink } from '../../../design/primitives.jsx';
 import { FormField, FormInput, FormSelect } from '../../../design/forms.jsx';
 import { useSession, updatePassword, signOut, displayName, avatarUrlOf, authProviderOf } from '../../../lib/auth.js';
+import { customerPasswordProblems, passwordProblemMessage, describeAuthError } from '../../../lib/authFlow.js';
 import { triggerCustomerPasswordChangedNotification } from '../../../lib/bookingService.js';
 import { fetchCustomerProfile, saveCustomerProfile } from '../../../lib/customer.js';
 import { usePageTitle } from '../../../app/usePageTitle.js';
@@ -141,8 +142,9 @@ export default function ProfilePage() {
   async function onChangePassword(e) {
     e.preventDefault();
     setPwState({ busy: false, message: null, error: null });
-    if (pwForm.next.length < 8) {
-      return setPwState({ busy: false, message: null, error: 'Use at least 8 characters for your new password.' });
+    const problem = passwordProblemMessage(customerPasswordProblems(pwForm.next, { email: user?.email }));
+    if (problem) {
+      return setPwState({ busy: false, message: null, error: problem });
     }
     if (pwForm.next !== pwForm.confirm) {
       return setPwState({ busy: false, message: null, error: 'Passwords do not match.' });
@@ -154,7 +156,7 @@ export default function ProfilePage() {
       setPwForm({ next: '', confirm: '' });
       setPwState({ busy: false, error: null, message: 'Your password has been updated and a security alert is queued.' });
     } catch (err) {
-      setPwState({ busy: false, message: null, error: err.message || 'Could not update password.' });
+      setPwState({ busy: false, message: null, error: describeAuthError(err, 'update').message });
     }
   }
 

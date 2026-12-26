@@ -235,9 +235,9 @@ export function generateBookingPdfDocument(payload = {}) {
   const rightMeta = [
     [isUnpaidEnquiry ? 'Enquiry Ref' : 'Booking ID', payload.bookingCode || payload.enquiryRef || 'N/A'],
     ['Bill / Invoice ID', isUnpaidEnquiry ? 'Not Applicable (Unpaid Enquiry)' : (payload.invoiceNumber || 'N/A')],
-    ['Trek / Package', `${payload.trekName || 'N/A'}${payload.packageVariantLabel ? ` (${payload.packageVariantLabel})` : ''}`],
-    ['Travel Dates', `${formatDateDisplay(payload.departureDate)}${payload.returnDate ? ` to ${formatDateDisplay(payload.returnDate)}` : ''}`],
-    ['Travellers', `${Number(payload.travellerCount || 1)} participant(s)`],
+    ['Trek / Package', payload.trekName || 'N/A'],
+    ['Package Option', payload.packageVariantLabel || (payload.transportPref === 'self_arrival' ? 'Without Transport' : 'Standard')],
+    ['Travel Dates / Pax', `${formatDateDisplay(payload.departureDate)}${payload.returnDate ? ` to ${formatDateDisplay(payload.returnDate)}` : ''} (${Number(payload.travellerCount || 1)} pax)`],
   ];
 
   leftMeta.forEach(([label, val], idx) => {
@@ -352,6 +352,13 @@ export function generateBookingPdfDocument(payload = {}) {
       text(480, y, formatInrPdf(p.amount_paise || 0, currency), { size: 8, bold: true });
       y -= 14;
     }
+    if (paymentRows.length > 7) {
+      text(46, y, `... ${paymentRows.length - 7} additional payment entry(ies) omitted from page 1; view full ledger online.`, {
+        size: 7.5,
+        rgb: [0.45, 0.35, 0.15],
+      });
+      y -= 12;
+    }
   }
 
   y -= 10;
@@ -435,10 +442,18 @@ export function generateOperationsSummaryPdf({ title = 'Operations Report', subt
     y -= 16;
   }
 
+  let renderedRows = 0;
   for (const r of rows.slice(0, 40)) {
-    if (y < 60) break;
+    if (y < 68) break;
     r.forEach((cell, idx) => text(44 + idx * colWidth, y, String(cell ?? '').slice(0, 20), { size: 7.5 }));
     y -= 13;
+    renderedRows += 1;
+  }
+  if (rows.length > renderedRows) {
+    text(44, Math.max(54, y), `... ${rows.length - renderedRows} additional row(s) omitted from this summary PDF; export CSV/XLSX for full data.`, {
+      size: 7.5,
+      rgb: [0.45, 0.35, 0.15],
+    });
   }
 
   line(40, 45, 555, 45);

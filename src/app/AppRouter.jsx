@@ -1,17 +1,18 @@
-import { Component, lazy, Suspense, useRef } from 'react';
+import { Component, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Outlet, Navigate, useLocation, useOutlet } from 'react-router-dom';
-import { isBackgroundModalActive, isSameBaseLocation } from './experienceNav.js';
 import { MotionConfig, motion } from 'framer-motion';
 import { Loader2, AlertTriangle, Phone, MessageCircle, RefreshCw } from 'lucide-react';
 
 import AnnouncementBanner from '../components/AnnouncementBanner.jsx';
 import ContactUsFloat from '../components/ContactUsFloat.jsx';
-import BookingModal from '../components/BookingModal.jsx';
-import CampaignPopup from '../components/CampaignPopup.jsx';
-import CustomerAuthModal from '../components/CustomerAuthModal.jsx';
 import { ThemeAtmosphereOverlay } from '../modules/themes/ThemeDecorations.jsx';
 import { useSiteTheme } from '../lib/theme.js';
+import { logError } from '../lib/logger.js';
 import CookieConsent from '../components/CookieConsent.jsx';
+
+const BookingModal = lazy(() => import('../components/BookingModal.jsx'));
+const CampaignPopup = lazy(() => import('../components/CampaignPopup.jsx'));
+const CustomerAuthModal = lazy(() => import('../components/CustomerAuthModal.jsx'));
 import MainHeader from '../modules/design_team/header/MainHeader.jsx';
 import MainFooter from '../modules/design_team/footer/MainFooter.jsx';
 import MobileBottomNav from '../modules/design_team/navigation/MobileBottomNav.jsx';
@@ -28,6 +29,7 @@ import HomePage from '../modules/design_team/pages/HomePage.jsx';
 // Inner pages are code-split; the homepage ships in the main bundle.
 const SearchPage = lazy(() => import('../modules/design_team/pages/SearchPage.jsx'));
 const ExperiencesPage = lazy(() => import('../modules/design_team/pages/ExperiencesPage.jsx'));
+const TrekItineraryPage = lazy(() => import('../modules/design_team/pages/TrekItineraryPage.jsx'));
 const DestinationsPage = lazy(() => import('../modules/destination_discovery/pages/DestinationsRoutePage.jsx'));
 const ExplorePage = lazy(() => import('../modules/design_team/pages/ExplorePage.jsx'));
 const OffersPage = lazy(() => import('../modules/design_team/pages/OffersPage.jsx'));
@@ -59,20 +61,22 @@ const StateLandingPage = lazy(() => import('../modules/state_tourism/pages/State
 const StateDestinationDetailPage = lazy(() => import('../modules/state_tourism/pages/StateDestinationDetailPage.jsx'));
 const StateItinerariesPage = lazy(() => import('../modules/state_tourism/pages/StateItinerariesPage.jsx'));
 const StateItineraryDetailPage = lazy(() => import('../modules/state_tourism/pages/StateItineraryDetailPage.jsx'));
-const ExperienceModalOverlay = lazy(() => import('../modules/design_team/components/ExperienceModalOverlay.jsx'));
 
 function ProtectedCustomerRoute({ children }) {
   const { user, ready } = useSession();
   const location = useLocation();
   if (!ready) return <PageFallback />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!user) {
+    const from = `${location.pathname || '/'}${location.search || ''}${location.hash || ''}`;
+    return <Navigate to="/login" replace state={{ from }} />;
+  }
   return children;
 }
 
 class PublicErrorBoundary extends Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, correlationId: null };
   }
 
   static getDerivedStateFromError() {
@@ -80,20 +84,24 @@ class PublicErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
-    console.error('[public-error-boundary]', error, info?.componentStack);
+    const rec = logError('public-boundary', 'render_crash', error, {
+      componentStackHead: String(info?.componentStack || '').slice(0, 200),
+    });
+    this.setState({ correlationId: rec.correlationId });
   }
 
   render() {
     if (this.state.hasError) {
       return (
-        <section role="alert" className="min-h-[70vh] bg-mist-50 pt-[120px] pb-20 px-4 flex items-center justify-center">
-          <div className="max-w-lg w-full surface-card p-8 text-center">
+        <section role="alert" className="min-h-[70vh] bg-mist-50 pt-header pb-20 px-4 flex items-center justify-center">
+          <div className="max-w-lg w-full surface-card p-8 text-center my-10">
             <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-error-50 text-error">
               <AlertTriangle size={22} aria-hidden />
             </div>
             <h1 className="serif text-h3 font-medium text-forest-900">Something went wrong loading this page</h1>
             <p className="mt-2 text-small text-muted">
               Please refresh the page, or reach our trek coordinators directly by phone or WhatsApp.
+              {this.state.correlationId ? ` (Ref: ${this.state.correlationId})` : ''}
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-2.5">
               <button type="button" onClick={() => window.location.reload()} className="btn btn-primary">
@@ -117,8 +125,8 @@ class PublicErrorBoundary extends Component {
 function PageFallback() {
   // Full screen height keeps the footer out of view until the page arrives, so it does not jump.
   return (
-    <div className="min-h-screen bg-mist-50 pt-[120px] flex items-start justify-center text-muted" role="status">
-      <span className="inline-flex items-center gap-2 text-small"><Loader2 size={18} className="animate-spin text-mountain-600" aria-hidden /> Loading…</span>
+    <div className="min-h-screen bg-mist-50 pt-header flex items-start justify-center text-muted" role="status">
+      <span className="mt-14 inline-flex items-center gap-2 text-small"><Loader2 size={18} className="animate-spin text-mountain-600" aria-hidden /> Loading…</span>
     </div>
   );
 }
@@ -126,28 +134,9 @@ function PageFallback() {
 function PublicLayout() {
   const location = useLocation();
   const outlet = useOutlet();
-  const bgOutletRef = useRef(null);
-  const modalMountedRef = useRef(false);
   const { currentTheme } = useSiteTheme();
 
-  const bgLocation = isBackgroundModalActive(location) ? location.state.backgroundLocation : null;
-  const modalSlug = bgLocation
-    ? location.pathname.replace(/^\/experiences\/([^/]+)\/?$/, '$1')
-    : null;
-  const activeBg = bgLocation && bgOutletRef.current && isSameBaseLocation(bgOutletRef.current.location, bgLocation)
-    ? bgOutletRef.current
-    : null;
-  if (activeBg && modalSlug) modalMountedRef.current = true;
-
-  if (!bgLocation) {
-    bgOutletRef.current = {
-      location: { pathname: location.pathname, search: location.search, hash: location.hash },
-      outlet
-    };
-  }
-
-  const displayLocation = activeBg ? activeBg.location : location;
-  const rawPath = displayLocation.pathname || '/';
+  const rawPath = location.pathname || '/';
   const routeBoundaryKey = rawPath.startsWith('/experiences/')
     ? '/experiences'
     : rawPath.startsWith('/destinations/')
@@ -155,6 +144,7 @@ function PublicLayout() {
       : rawPath;
   const motionKey = rawPath.split('/')[1] || 'home';
   const isReviewRoute = rawPath === '/review' || rawPath.startsWith('/review/');
+  const isItineraryRoute = /^\/experiences\/[^/]+\/?$/.test(rawPath);
 
   return (
     <div className="relative min-h-screen bg-mist-50 text-charcoal [color-scheme:light]">
@@ -166,9 +156,9 @@ function PublicLayout() {
       <main id="main" tabIndex={-1} className="outline-none">
         <PublicErrorBoundary key={routeBoundaryKey}>
           <Suspense fallback={<PageFallback />}>
-            {/* Subtle page transition keyed by path (query and modal overlay changes keep background mounted) */}
+            {/* Subtle page transition keyed by top-level route segment */}
             <motion.div key={motionKey} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }}>
-              {activeBg ? activeBg.outlet : outlet}
+              {outlet}
             </motion.div>
           </Suspense>
         </PublicErrorBoundary>
@@ -176,18 +166,16 @@ function PublicLayout() {
       <MainFooter />
       <MobileBottomNav />
       <ContactUsFloat />
-      <BookingModal />
-      <CampaignPopup />
-      <CustomerAuthModal />
+      <Suspense fallback={null}>
+        <BookingModal />
+      </Suspense>
+      <Suspense fallback={null}>
+        {!isItineraryRoute && <CampaignPopup />}
+      </Suspense>
+      <Suspense fallback={null}>
+        <CustomerAuthModal />
+      </Suspense>
       <CookieConsent />
-      {modalMountedRef.current && (
-        <Suspense fallback={null}>
-          <ExperienceModalOverlay
-            slug={activeBg ? modalSlug : null}
-            backgroundLocation={activeBg ? bgLocation : null}
-          />
-        </Suspense>
-      )}
     </div>
   );
 }
@@ -195,6 +183,7 @@ function PublicLayout() {
 export default function AppRouter() {
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <PublicErrorBoundary key="root-shell-boundary">
       {/* Respects the OS "reduce motion" setting for every framer animation */}
       <MotionConfig reducedMotion="user">
         <ThemeProvider>
@@ -208,7 +197,7 @@ export default function AppRouter() {
                 <Route index element={<HomePage />} />
                 <Route path="search" element={<SearchPage />} />
                 <Route path="experiences" element={<ExperiencesPage />} />
-                <Route path="experiences/:slug" element={<ExperiencesPage />} />
+                <Route path="experiences/:slug" element={<TrekItineraryPage />} />
                 <Route path="destinations" element={<DestinationsPage />} />
                 <Route path="destinations/:placeId" element={<DestinationsPage />} />
                 <Route path="tamil-nadu" element={<StateLandingPage stateCode="TN" />} />
@@ -262,6 +251,7 @@ export default function AppRouter() {
           </CmsProvider>
         </ThemeProvider>
       </MotionConfig>
+      </PublicErrorBoundary>
     </BrowserRouter>
   );
 }

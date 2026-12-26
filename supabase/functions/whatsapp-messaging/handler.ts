@@ -146,7 +146,7 @@ async function handleWebhook(req, deps) {
   if (!cfg.appSecret) return json({ error: 'Webhook not configured.' }, 503);
   if (Number(req.headers.get('Content-Length') || 0) > MAX_BODY) return json({ error: 'Payload too large.' }, 413);
   const raw = await req.text();
-  if (raw.length > MAX_BODY) return json({ error: 'Payload too large.' }, 413);
+  if (new TextEncoder().encode(raw).byteLength > MAX_BODY) return json({ error: 'Payload too large.' }, 413);
   if (!(await verifyMetaSignature(raw, req.headers.get('X-Hub-Signature-256'), cfg.appSecret))) {
     return json({ error: 'Invalid signature.' }, 401);
   }
@@ -191,14 +191,21 @@ export function buildTemplatePayload(msg) {
 async function handleDispatch(req, deps) {
   const cfg = whatsappConfig(deps.getEnv);
   if (!cfg.dispatchToken) return json({ error: 'Dispatch not configured.' }, 503);
-  const auth = String(req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  const authHeader = String(req.headers.get('Authorization') || '');
+  if (!/^Bearer\s+/i.test(authHeader)) return json({ error: 'Unauthorized.' }, 401);
+  const auth = authHeader.replace(/^Bearer\s+/i, '').trim();
   if (!timingSafeEqual(auth, cfg.dispatchToken)) return json({ error: 'Unauthorized.' }, 401);
   if (!cfg.sendingReady) return json({ enabled: false, reason: 'WhatsApp sending is switched off or not configured.' }, 200);
   let limit = 20;
   try {
-    const b = await req.json();
-    if (Number.isInteger(b?.limit)) limit = Math.min(Math.max(b.limit, 1), 50);
-  } catch { /* empty body is fine */ }
+    if (Number(req.headers.get('Content-Length') || 0) > MAX_BODY) return json({ error: 'Payload too large.' }, 413);
+    const raw = await req.text();
+    if (new TextEncoder().encode(raw).byteLength > MAX_BODY) return json({ error: 'Payload too large.' }, 413);
+    if (raw.trim()) {
+      const b = JSON.parse(raw);
+      if (Number.isInteger(b?.limit)) limit = Math.min(Math.max(b.limit, 1), 50);
+    }
+  } catch { /* empty or non-JSON body defaults safely */ }
 
   const admin = serviceClient(deps);
   if (!admin) return json({ error: 'Messaging service is not configured.' }, 503);
@@ -209,23 +216,26 @@ async function handleDispatch(req, deps) {
   const phoneId = String(data.phone_number_id || '');
   const version = String(data.graph_api_version || '');
   const configOk = /^[0-9]{5,30}$/.test(phoneId) && /^v[0-9]{1,3}\.[0-9]{1,2}$/.test(version);
+  let dbErrors = 0;
   const result = { enabled: true, claimed: 0, accepted: 0, retry: 0, failed: 0 };
   for (const msg of Array.isArray(data.messages) ? data.messages : []) {
     result.claimed += 1;
     if (!configOk || !msg.template_name || !/^\+?[0-9]{8,15}$/.test(String(msg.to || ''))) {
       const reason = !configOk ? 'WhatsApp phone number id or API version is not set.' : 'Template or recipient missing.';
-      await admin.rpc('svc_whatsapp_mark_failed', { p_message_id: msg.id, p_error_code: 'not_configured', p_error_message: reason, p_retryable: !configOk });
+      const { error: mfErr } = await admin.rpc('svc_whatsapp_mark_failed', { p_message_id: msg.id, p_error_code: 'not_configured', p_error_message: reason, p_retryable: !configOk });
+      if (mfErr) dbErrors += 1;
       if (!configOk) result.retry += 1; else result.failed += 1;
       continue;
     }
     let status = 0;
     let body = null;
     try {
+      const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(10_000) : undefined;
       const res = await deps.fetch(`${GRAPH_BASE}/${version}/${phoneId}/messages`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${cfg.accessToken}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(buildTemplatePayload(msg)),
-        signal: AbortSignal.timeout(10_000)
+        ...(signal ? { signal } : {})
       });
       status = res.status;
       body = await res.json().catch(() => null);
@@ -234,19 +244,21 @@ async function handleDispatch(req, deps) {
     }
     const providerId = body?.messages?.[0]?.id;
     if (status >= 200 && status < 300 && providerId) {
-      await admin.rpc('svc_whatsapp_mark_sent', { p_message_id: msg.id, p_provider_message_id: String(providerId) });
-      result.accepted += 1;
+      const { error: msErr } = await admin.rpc('svc_whatsapp_mark_sent', { p_message_id: msg.id, p_provider_message_id: String(providerId) });
+      if (msErr) dbErrors += 1;
+      else result.accepted += 1;
       continue;
     }
-    const code = Number(body?.error?.code);
+    const code = body?.error?.code != null ? Number(body.error.code) : NaN;
     const retryable = status === 0 || status === 429 || status >= 500 || RETRYABLE_CODES.has(code);
     // Only Meta's short error title is kept; never the request, the token or the number.
     const message = String(body?.error?.error_data?.details || body?.error?.message || `HTTP ${status || 'network error'}`).slice(0, 300);
-    await admin.rpc('svc_whatsapp_mark_failed', {
+    const { error: mfErr } = await admin.rpc('svc_whatsapp_mark_failed', {
       p_message_id: msg.id, p_error_code: String(Number.isFinite(code) ? code : status || 'network').slice(0, 40),
       p_error_message: message, p_retryable: retryable
     });
+    if (mfErr) dbErrors += 1;
     if (retryable) result.retry += 1; else result.failed += 1;
   }
-  return json(result);
+  return json(dbErrors > 0 ? { ...result, db_errors: dbErrors } : result, dbErrors > 0 ? 500 : 200);
 }

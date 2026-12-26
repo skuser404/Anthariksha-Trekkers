@@ -2,13 +2,24 @@
  * Supabase Edge Function: admin-secure-ops (Deno Runtime Entrypoint)
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import nodemailer from 'npm:nodemailer@6.9.15';
+import nodemailer from 'npm:nodemailer@6.10.1';
 import { handleAdminSecureOpsRequest } from './handler.ts';
 
 const rateBuckets = new Map<string, number[]>();
 function checkRateLimit(actorId: string, maxRequests = 10, windowMs = 60_000): boolean {
   const now = Date.now();
-  if (rateBuckets.size > 5000) rateBuckets.clear();
+  if (rateBuckets.size > 5000) {
+    // Evict expired entries instead of wiping all active rate limits on a flood
+    for (const [k, tsList] of rateBuckets) {
+      const alive = tsList.filter((ts) => now - ts < windowMs);
+      if (alive.length === 0) rateBuckets.delete(k);
+      else rateBuckets.set(k, alive);
+    }
+    if (rateBuckets.size > 5000) {
+      const oldestKey = rateBuckets.keys().next().value;
+      if (oldestKey !== undefined) rateBuckets.delete(oldestKey);
+    }
+  }
   const history = (rateBuckets.get(actorId) || []).filter((ts) => now - ts < windowMs);
   if (history.length >= maxRequests) {
     rateBuckets.set(actorId, history);
@@ -35,7 +46,8 @@ async function sendViaResend({ apiKey, from, to, subject, text, html, replyTo, a
   if (Array.isArray(attachments) && attachments.length > 0) {
     payloadBody.attachments = attachments.map((a) => ({
       filename: a.filename,
-      content: a.contentBase64
+      content: a.contentBase64,
+      ...(a.contentType ? { content_type: a.contentType } : {})
     }));
   }
   const res = await fetch('https://api.resend.com/emails', {
@@ -88,16 +100,20 @@ async function sendViaSmtp({ host, port, encryption, username, password, from, t
         contentType: a.contentType || 'application/pdf'
       }))
     : undefined;
-  const info = await transporter.sendMail({
-    from,
-    to,
-    replyTo: replyTo || undefined,
-    subject,
-    text,
-    html: html || undefined,
-    attachments: mailAttachments
-  });
-  return { providerMessageId: info?.messageId || null };
+  try {
+    const info = await transporter.sendMail({
+      from,
+      to,
+      replyTo: replyTo || undefined,
+      subject,
+      text,
+      html: html || undefined,
+      attachments: mailAttachments
+    });
+    return { providerMessageId: info?.messageId || null };
+  } finally {
+    try { transporter.close?.(); } catch { /* ignore close error */ }
+  }
 }
 
 Deno.serve((req) =>

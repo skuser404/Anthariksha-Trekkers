@@ -27,7 +27,7 @@ export const SOCIAL_ICON_KEYS = ['instagram', 'youtube', 'whatsapp', 'facebook',
 
 export const FALLBACK_SOCIAL_LINKS = [
   { platform: 'instagram', label: 'Instagram', url: 'https://www.instagram.com/anthariksha_trekkers/', handle: '@anthariksha_trekkers', is_active: true, display_order: 10 },
-  { platform: 'linkedin', label: 'LinkedIn', url: 'https://www.linkedin.com/company/anthariksha-trekkers/home/?viewAsMember=true', handle: 'Anthariksha Trekkers', is_active: true, display_order: 25 },
+  { platform: 'linkedin', label: 'LinkedIn', url: 'https://www.linkedin.com/company/anthariksha-trekkers/', handle: 'Anthariksha Trekkers', is_active: true, display_order: 25 },
   { platform: 'google', label: 'Google Business', url: 'https://share.google/ufuKbaOOrvE3GrxJg', handle: 'Anthariksha Trekkers', is_active: true, display_order: 40 }
 ];
 
@@ -79,6 +79,13 @@ export function validateSocialUrl(rawUrl, platform) {
   if (!host.includes('.')) return { ok: false, error: 'That is not a valid web address.' };
   if (meta.hosts && !hostMatches(host, meta.hosts)) {
     return { ok: false, error: `${meta.label} links must point to ${meta.hosts[0]}.` };
+  }
+  if (meta.value === 'linkedin') {
+    const isShort = host === 'lnkd.in' && /^\/[A-Za-z0-9_-]{4,}$/.test(parsed.pathname);
+    const isValidPath = /^\/(in|company|school|showcase)\/[A-Za-z0-9][A-Za-z0-9._%-]*\/?$/.test(parsed.pathname);
+    if (!isShort && !isValidPath) {
+      return { ok: false, error: 'LinkedIn links must point to a profile (/in/...) or company page (/company/...).' };
+    }
   }
   let warning = null;
   if (meta.value === 'whatsapp' && host === 'wa.me') {

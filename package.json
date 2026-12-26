@@ -22,7 +22,8 @@
     "test:hardening": "node scripts/test_booking_consent_hardening.mjs",
     "test:seo": "node scripts/test_seo_sitemap.mjs",
     "test:auth": "node scripts/test_customer_auth.mjs",
-    "test:catalogue": "node scripts/test_catalogue_coupons_campaigns.mjs"
+    "test:catalogue": "node scripts/test_catalogue_coupons_campaigns.mjs",
+    "quality:gate": "node scripts/quality_gate.mjs"
   },
   "dependencies": {
     "@studio-freight/lenis": "^1.0.42",
@@ -31,7 +32,7 @@
     "lucide-react": "^0.344.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.0"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@types/react": "^18.3.3",
@@ -39,7 +40,8 @@
     "@vitejs/plugin-react": "^4.3.1",
     "autoprefixer": "^10.4.19",
     "postcss": "^8.4.38",
+    "supabase": "^3.7.0",
     "tailwindcss": "^3.4.4",
-    "vite": "^5.3.1"
+    "vite": "^6.4.6"
   }
 }

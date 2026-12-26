@@ -1,0 +1,19 @@
+id,trek_or_page,fact_type,value_shown_static (src/data/trekCatalog.js),"value_shown_runtime (production DB, 25 Dec)",external evidence (tier),conflict,owner_action,decision_id,status
+FV-01,kudremukh,price,"₹4,499","₹4,499 (with transport)",—,No,Confirm current fare and inclusions,D-12,Owner to verify
+FV-02,kudremukh,distance/duration/grade,22 km · 2 Days · Moderate,Same,Karnataka Tourism / operators vary (T2/T3),No,Confirm with GPS track,D-29,Owner to verify
+FV-03,kudremukh,permits,Aranya Vihaara rule stated in guide,—,"Karnataka Forest Dept portal (T1); booking slots reported suspended (Deccan Herald, date unclear, T2)",Possible,Confirm whether we or the trekker book; current portal status,D-22,Owner to verify
+FV-04,netravati,base village,Samse,Charmadi,Operators vary,Yes,Choose one,D-05,Owner to verify
+FV-05,kyatanamakki,duration/grade/distance,1 Day · Easy · 5 km,2 Day · moderate · 14 km,—,Yes,Choose one; GPS,D-04,Owner to verify
+FV-06,kyatanamakki,price,"₹3,299","₹4,499",—,Yes,Confirm fare,D-31,Owner to verify
+FV-07,manali,price,"₹18,999","₹25,999",—,Yes,Confirm fare,D-31,Owner to verify
+FV-08,skandagiri,operating status,Year-round,Year-round; Book Now,"Forest Dept notice 19 Dec 2026: suspended on 1 Jan 2027 (T1, doc 23)",Yes,Decide booking for 1 Jan; fix season copy,D-03,Owner to verify
+FV-09,kumara-parvatha,permits/overnight,2 Days,2 Days,"Online booking mandatory, overnight stays banned, start 5:30 am (Asianet/Inshorts, Mar 2026, T3; Udayavani T2)",Yes (2-day format vs overnight ban),Confirm our itinerary and where the batch sleeps,D-10,Owner to verify
+FV-10,gadaikallu,distance/grade/season,Not in static catalogue,8 km · 1 Day · moderate · Oct–Feb · Opening Soon,"Nammatrip: 14 km both ways, moderate–difficult (T3); karnataka.com: 6 am–4 pm, ₹40 fee, Dec–May (T3); Deccan Herald: 1,788 ft (T2)",Yes,Decide if offered; confirm facts,D-27,Owner to verify
+FV-11,bandaje-ballalarayana-durga,route/permit/season,Two static pages: bandaje 24 km Difficult; ballalarayana-durga 22 km Moderate; Oct–Feb,Combined page 22–24 km Difficult · Opening Soon,Permit from Belthangady wildlife range (T3); seasons quoted Sep–Feb / Jul–Mar / Nov–May (T3),Yes,Decide page structure; confirm permit route,D-35,Owner to verify
+FV-12,gokarna,safety copy,Includes swim / cliff-jump wording (C-15),Same,Policy: do not promote cliff jumping or unsafe swimming,Yes,Remove from marketing,D-13,Owner to verify
+FV-13,gokarna,contact phone,+91 99027 04361 (main),Campaign uses 9187876375,—,Yes,Confirm,D-07,Owner to verify
+FV-14,all treks,transport,"With Transport fare shown; Without Transport ""On enquiry""",Same,—,No,Configure verified Without Transport fares in Admin,D-12,Owner to verify
+FV-15,all treks,accommodation,Generic inclusions default,Same,—,Unknown,Per-trek stay type (homestay/tent/none),D-12,Owner to verify
+FV-16,all treks,weather/season windows,Catalogue bestSeason values,Same,"Fire-season closures vary yearly (Forest Dept notices, T1)",Possible,"Use ""subject to Forest Department closures"" until confirmed",D-21,Owner to verify
+FV-17,brand,certification claim,"""Certified trek leads""",Same,No certifying body named,Yes,"Name the certification or say ""trained""",D-24,Owner to verify
+FV-18,brand,trade registration,—,—,Karnataka Tourism Trade (Facilitation and Regulation) Act 2015 requires registration of tourism trade operators (karnatakatourism.org trade section; T1),Unknown,Confirm registration status before any directory listing that implies it,D-32,Owner to verify

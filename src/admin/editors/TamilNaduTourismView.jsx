@@ -25,14 +25,16 @@ const PRICING_OPTIONS = [
 ];
 
 const VERIFY_OPTIONS = [
-  { value: 'verified', label: 'Verified' },
-  { value: 'needs_verification', label: 'Needs Verification' },
-  { value: 'unverified', label: 'Unverified' }
+  { value: 'verified', label: 'Research Fact-Checked' },
+  { value: 'needs_verification', label: 'Research Needs Review' },
+  { value: 'unverified', label: 'Research Unverified' }
 ];
 
 export default function TamilNaduTourismView() {
   const { canMutate, requestStepUp } = useAdminControl();
   const editable = canMutate('cms', 'edit');
+  // Matches Step 23 approve_tourism_content() server gate (requires fn_can_publish_tourism_cms + aal2 MFA).
+  const canPublish = canMutate('cms', 'publish');
 
   const destTable = useTable('destinations', { order: 'display_order', ascending: true, limit: 300 });
   const imgTable = useTable('destination_images', { order: 'display_order', ascending: true, limit: 500 });
@@ -132,8 +134,8 @@ export default function TamilNaduTourismView() {
         last_verified_at: new Date().toISOString().slice(0, 10),
         updated_at: new Date().toISOString()
       };
-      const { error } = await platformClient.repository.update('destinations', selectedDest.id, payload);
-      if (error) throw new Error(error.message || 'Destination save failed');
+      const res = await platformClient.repository.update('destinations', selectedDest.id, payload);
+      if (res?.error) throw new Error(res.error.message || 'Destination save failed');
       toast(`${selectedDest.name} saved`);
       destTable.reload();
     } catch (err) {
@@ -163,8 +165,8 @@ export default function TamilNaduTourismView() {
         last_verified_at: new Date().toISOString().slice(0, 10),
         updated_at: new Date().toISOString()
       };
-      const { error } = await platformClient.repository.update('itineraries', selectedItn.id, payload);
-      if (error) throw new Error(error.message || 'Itinerary save failed');
+      const res = await platformClient.repository.update('itineraries', selectedItn.id, payload);
+      if (res?.error) throw new Error(res.error.message || 'Itinerary save failed');
       toast(`${selectedItn.title} updated`);
       itnTable.reload();
     } catch (err) {
@@ -175,18 +177,21 @@ export default function TamilNaduTourismView() {
   }
 
   async function runApprovalRpc(entityType, entityId, decision) {
-    if (!editable) return;
+    if (!canPublish) {
+      toast('Permission denied: cms.publish permission (super_admin/content_admin) is required to approve or publish.', 'error');
+      return;
+    }
     if (decision === 'archive' && !window.confirm('Archive this item from public state tourism pages?')) return;
     setSaving(true);
     try {
       await requestStepUp(`Approve State Tourism ${entityType} (${decision})`);
-      const { error } = await platformClient.repository.rpc('approve_tourism_content', {
+      const res = await platformClient.repository.rpc('approve_tourism_content', {
         p_entity_type: entityType,
         p_entity_id: entityId,
         p_decision: decision,
         p_reason: 'Admin Control Room action'
       });
-      if (error) throw new Error(error.message || 'Approval failed');
+      if (res?.error) throw new Error(res.error.message || 'Approval failed');
       toast(`${entityType} → ${decision}`);
       destTable.reload();
       itnTable.reload();
@@ -207,14 +212,14 @@ export default function TamilNaduTourismView() {
     setSaving(true);
     try {
       const stateTag = String(newImg.destination_id || 'tn').split('-')[0] || 'st';
-      const { error } = await platformClient.repository.insert('destination_images', {
+      const res = await platformClient.repository.insert('destination_images', {
         ...newImg,
         id: `${stateTag}-img-${Date.now()}`,
         attribution_text: newImg.attribution_text || `${newImg.caption || 'Photo'} — ${newImg.photographer} (${newImg.licence_name})`,
         is_primary: false,
         display_order: 50
       });
-      if (error) throw new Error(error.message);
+      if (res?.error) throw new Error(res.error.message);
       toast('Copyright-attributed image added');
       setNewImg((p) => ({ ...p, image_url: '', source_page_url: '', photographer: '', attribution_text: '', alt_text: '', caption: '' }));
       imgTable.reload();
@@ -228,8 +233,8 @@ export default function TamilNaduTourismView() {
   async function handleDeleteImage(id) {
     if (!editable || !window.confirm('Delete this image attribution record?')) return;
     try {
-      const { error } = await platformClient.repository.remove('destination_images', id);
-      if (error) throw new Error(error.message);
+      const res = await platformClient.repository.remove('destination_images', id);
+      if (res?.error) throw new Error(res.error.message);
       toast('Image removed');
       imgTable.reload();
     } catch (err) {
@@ -240,17 +245,17 @@ export default function TamilNaduTourismView() {
   async function handleAddSource(e) {
     e.preventDefault();
     if (!editable) return;
-    if (!newSource.destination_id || !newSource.url.startsWith('http')) {
-      toast('Select destination & valid source URL.', 'error');
+    if (!newSource.destination_id || !/^https:\/\//i.test(String(newSource.url || '').trim())) {
+      toast('Select destination & valid https:// source URL.', 'error');
       return;
     }
     setSaving(true);
     try {
-      const { error } = await platformClient.repository.insert('destination_sources', {
+      const res = await platformClient.repository.insert('destination_sources', {
         ...newSource,
         id: `${newSource.destination_id}-src-${Date.now()}`
       });
-      if (error) throw new Error(error.message);
+      if (res?.error) throw new Error(res.error.message);
       toast('Verified source linked');
       setNewSource((p) => ({ ...p, title: '', organization: '', url: '', notes: '' }));
       srcTable.reload();
@@ -363,7 +368,7 @@ export default function TamilNaduTourismView() {
                     <Button
                       type="button"
                       variant="ghost"
-                      disabled={!editable || saving}
+                      disabled={!canPublish || saving}
                       onClick={() => runApprovalRpc('destination', selectedDest.id, 'publish')}
                     >
                       <ShieldCheck size={14} /> MFA Approve &amp; Publish
@@ -371,7 +376,7 @@ export default function TamilNaduTourismView() {
                     <Button
                       type="button"
                       variant="danger"
-                      disabled={!editable || saving}
+                      disabled={!canPublish || saving}
                       onClick={() => runApprovalRpc('destination', selectedDest.id, 'archive')}
                     >
                       Archive
@@ -510,7 +515,7 @@ export default function TamilNaduTourismView() {
                   <div className="mt-1 text-[10px] text-cream/40 truncate">{img.destination_id}</div>
                 </div>
                 <div className="flex items-center justify-between pt-2 border-t border-cream/10 text-xs">
-                  <a href={img.source_page_url} target="_blank" rel="noreferrer" className="text-ember inline-flex items-center gap-1 hover:underline">
+                  <a href={img.source_page_url} target="_blank" rel="noopener noreferrer" className="text-ember inline-flex items-center gap-1 hover:underline">
                     Source <ExternalLink size={11} />
                   </a>
                   <button
@@ -569,10 +574,10 @@ export default function TamilNaduTourismView() {
                     <h3 className="serif text-xl text-cream mt-0.5">{selectedItn.title}</h3>
                   </div>
                   <div className="flex gap-2">
-                    <Button type="button" variant="ghost" disabled={!editable || saving} onClick={() => runApprovalRpc('itinerary', selectedItn.id, 'publish')}>
+                    <Button type="button" variant="ghost" disabled={!canPublish || saving} onClick={() => runApprovalRpc('itinerary', selectedItn.id, 'publish')}>
                       <CheckCircle2 size={14} /> MFA Publish
                     </Button>
-                    <Button type="button" variant="danger" disabled={!editable || saving} onClick={() => runApprovalRpc('itinerary', selectedItn.id, 'archive')}>
+                    <Button type="button" variant="danger" disabled={!canPublish || saving} onClick={() => runApprovalRpc('itinerary', selectedItn.id, 'archive')}>
                       Archive
                     </Button>
                   </div>
@@ -665,7 +670,7 @@ export default function TamilNaduTourismView() {
                   <div className="text-xs text-cream/55">{s.organization} · {s.destination_id} · Verified {s.verified_at}</div>
                   {s.notes && <div className="mt-1 text-xs text-cream/45">{s.notes}</div>}
                 </div>
-                <a href={s.url} target="_blank" rel="noreferrer" className="text-xs text-ember inline-flex items-center gap-1 hover:underline">
+                <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-xs text-ember inline-flex items-center gap-1 hover:underline">
                   Visit <ExternalLink size={12} />
                 </a>
               </div>

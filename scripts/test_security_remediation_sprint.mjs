@@ -349,7 +349,7 @@ await test('Step 102P, 102, 102A, 102V, 102R and updated Step 99 enforce private
 await test('fn_ops_evidence_plan_id path rules match TrekLeadPortal upload format and block traversal', () => {
   const planId = '11111111-1111-4111-8111-111111111111';
   const portal = read('src/trekLead/TrekLeadPortal.jsx');
-  assert.match(portal, /const storagePath = `plans\/\$\{activePlan\.id\}\/\$\{Date\.now\(\)\}-\$\{safeName\}`;/);
+  assert.match(portal, /const storagePath = `plans\/\$\{activePlan\.id\}\/\$\{rand\}\.\$\{ext\}`;/);
   assert.match(portal, /upsert:\s*false/);
 
   assert.equal(parseEvidencePlanId(`plans/${planId}/1700000000000-summit.jpg`), planId);

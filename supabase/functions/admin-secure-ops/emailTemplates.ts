@@ -70,7 +70,7 @@ function safeHttpsOrInternalUrl(raw: unknown, base: string): string {
   const s = String(raw || '').trim();
   if (!s) return base;
   if (/^https:\/\/[^\s"'<>\\()]+$/i.test(s)) return s;
-  if (/^\/[a-zA-Z0-9_\-/?=&.%#]*$/.test(s)) return `${base.replace(/\/+$/, '')}${s}`;
+  if (/^\/(?!\/)[a-zA-Z0-9_\-/?=&.%#]*$/.test(s)) return `${base.replace(/\/+$/, '')}${s}`;
   return base;
 }
 
@@ -88,8 +88,8 @@ export function resolveTemplateDefinition(
   vars: Record<string, string>,
   brand: BrandedEmailConfig = {}
 ): { subject: string; headline: string; textLines: string[]; ctaLabel?: string; ctaUrl?: string; badge?: string } {
-  const siteUrl = safeHttpsOrInternalUrl(vars.website_url || brand.websiteUrl || 'https://anthariksha-trekkers.vercel.app', 'https://anthariksha-trekkers.vercel.app');
-  const supportPhone = vars.support_phone || brand.supportPhone || '+91 99027 04361';
+  const siteUrl = safeHttpsOrInternalUrl(vars.website_url || brand.websiteUrl || 'https://antharikshatrekkers.com', 'https://antharikshatrekkers.com');
+  const supportPhone = vars.support_phone || brand.supportPhone || '+91 91878 76375';
 
   switch (templateKey) {
     case 'account_verification':
@@ -484,7 +484,12 @@ export function resolveTemplateDefinition(
 
     case 'post_trek_thankyou':
     case 'trip_completed':
-    case 'trek_completed_thank_you':
+    case 'trek_completed_thank_you': {
+      const certRef = String(vars.certificate_ref || '').trim();
+      const certUrl = String(vars.portal_url || '').trim();
+      const certLines = certRef
+        ? [`Certificate Reference: ${certRef}`, ...(certUrl ? [`Verify Certificate: ${certUrl}`] : [])]
+        : [];
       return {
         badge: 'Expedition Completed',
         subject: `Thank You for Trekking With Us (${vars.booking_code || vars.trek_name || ''}) — Anthariksha Trekkers`,
@@ -493,12 +498,14 @@ export function resolveTemplateDefinition(
           `Namaste ${vars.customer_name || 'Explorer'},`,
           '',
           `Your ${vars.trek_name || 'trek'} expedition (${vars.booking_code || ''}) is complete.`,
+          ...certLines,
           'Thank you for exploring responsibly with Anthariksha Trekkers. Your completed trip summary and documents stay archived in My Bookings.',
           `Explore Next Adventures: ${siteUrl}/explore`,
         ],
-        ctaLabel: 'Explore Next Trail',
-        ctaUrl: `${siteUrl}/explore`,
+        ctaLabel: certUrl ? 'Verify Certificate' : 'Explore Next Trail',
+        ctaUrl: certUrl || `${siteUrl}/explore`,
       };
+    }
 
     // ── TREK LEAD LIFECYCLE TEMPLATES ───────────────────────────────────────────
     case 'lead_invited':
@@ -543,7 +550,7 @@ export function resolveTemplateDefinition(
           `Open Field Portal: ${vars.portal_url || `${siteUrl}/trek-lead`}`,
         ],
         ctaLabel: 'Open Trek Lead Portal',
-        ctaUrl: `${siteUrl}/trek-lead`,
+        ctaUrl: safeHttpsOrInternalUrl(vars.portal_url, `${siteUrl}/trek-lead`),
       };
 
     case 'lead_departure_changed':
@@ -625,14 +632,18 @@ export function buildBrandedEmail({
   customBody?: string | null;
   brand?: BrandedEmailConfig;
 }): RenderedEmail {
-  const siteUrl = safeHttpsOrInternalUrl(vars.website_url || brand.websiteUrl || 'https://anthariksha-trekkers.vercel.app', 'https://anthariksha-trekkers.vercel.app');
+  const siteUrl = safeHttpsOrInternalUrl(vars.website_url || brand.websiteUrl || 'https://antharikshatrekkers.com', 'https://antharikshatrekkers.com');
   const logoUrl = safeHttpsOrInternalUrl(brand.logoUrl || `${siteUrl}/images/logo.png`, `${siteUrl}/images/logo.png`);
   const brandName = brand.brandName || 'Anthariksha Trekkers';
-  const supportPhone = vars.support_phone || brand.supportPhone || '+91 99027 04361';
-  const supportEmail = brand.supportEmail || 'support@anthariksha-trekkers.vercel.app';
+  const supportPhone = vars.support_phone || brand.supportPhone || '+91 91878 76375';
+  const supportEmail = brand.supportEmail || '';
 
   const def = resolveTemplateDefinition(templateKey, vars, brand);
-  const subject = renderPlaceholderText(customSubject || def.subject, vars).slice(0, 180);
+  const subject = renderPlaceholderText(customSubject || def.subject, vars)
+    .replace(/[\r\n\0]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .slice(0, 180);
   const rawText = customBody
     ? renderPlaceholderText(customBody, vars)
     : def.textLines.map((line) => renderPlaceholderText(line, vars)).join('\n');

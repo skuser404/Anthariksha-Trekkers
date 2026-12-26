@@ -11,7 +11,8 @@ import { useAdminControl } from '../adminSessionContext.jsx';
 import { EditorShell, Field, TextInput, TextArea, Select, Button, toast, useTable } from '../editors/_shared.jsx';
 
 export default function SecurityOperationsView({ initialTab = 'soc' }) {
-  const { user, roleKey, isRootPrivileged, privilegedSession, requestStepUp, clearPrivilegedSession, canMutate } = useAdminControl();
+  const { user, roleKey, isRootPrivileged, privilegedSession, requestStepUp, clearPrivilegedSession, canMutate: canMutateFn } = useAdminControl();
+  const canMutate = () => canMutateFn('security', 'manage') || canMutateFn('members', 'suspend');
   const [tab, setTab] = useState(initialTab);
   const [busy, setBusy] = useState(false);
 

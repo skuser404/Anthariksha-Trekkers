@@ -152,9 +152,9 @@ export default function Hero() {
             Explore Treks <span className="arrow">→</span>
           </a>
           <a
-            href="https://wa.me/919902704361"
+            href="https://wa.me/919187876375"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="btn-pill text-cream"
           >
             WhatsApp Us <span className="arrow">→</span>

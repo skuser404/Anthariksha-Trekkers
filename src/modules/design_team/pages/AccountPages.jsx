@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Heart, Loader2, Eye, EyeOff, MailCheck, Info, Trash2, Compass, ShieldCheck } from 'lucide-react';
@@ -29,7 +29,7 @@ export function WishlistPage() {
         <Container>
           <p className="mb-6 flex items-start gap-2 text-[13.5px] text-muted">
             <Info size={15} className="mt-[2px] shrink-0 text-sky-700" aria-hidden />
-            Saved on this device only. Syncing across devices arrives with customer accounts.
+            Saved on this browser device only. Signed-in cross-device wishlist syncing is not enabled yet.
           </p>
           {saved.length ? (
             <>
@@ -70,7 +70,7 @@ export function LoginPage({ initialMode = 'signin' }) {
   const from = resolveReturnPath(nextQuery || location.state?.from, '/');
   // Administrator reset links (sent from /control-room) return there afterwards
   // and must meet the administrator password policy.
-  const adminReturn = from === '/control-room' || from.startsWith('/control-room/');
+  const adminReturn = from === '/control-room' || from.startsWith('/control-room/') || from === '/antariksha-control-panel' || from.startsWith('/antariksha-control-panel/');
   const spModeRaw = new URLSearchParams(location.search).get('mode');
   const resolvedInitialMode = spModeRaw === 'forgot' || spModeRaw === 'signup' || spModeRaw === 'signin' ? spModeRaw : initialMode;
   const [mode, setMode] = useState(resolvedInitialMode);
@@ -79,6 +79,14 @@ export function LoginPage({ initialMode = 'signin' }) {
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState({ busy: false, message: null, error: null });
   const [callback, setCallback] = useState({ phase: 'idle', failure: null }); // idle | exchanging | failed
+  const adminTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (adminTimerRef.current !== null) {
+      window.clearTimeout(adminTimerRef.current);
+      adminTimerRef.current = null;
+    }
+  }, []);
 
   useEffect(() => { setMode(resolvedInitialMode); }, [resolvedInitialMode]);
 
@@ -109,8 +117,10 @@ export function LoginPage({ initialMode = 'signin' }) {
     // the second exchange would fail and wrongly report "link expired".
     if (consumedAuthCodes.has(parsed.code)) return;
     consumedAuthCodes.add(parsed.code);
+    let cancelled = false;
     setCallback({ phase: 'exchanging', failure: null });
     supabase.auth.exchangeCodeForSession(parsed.code).then(({ data, error }) => {
+      if (cancelled) return;
       if (error || !data?.session) {
         setCallback({
           phase: 'failed',
@@ -126,7 +136,18 @@ export function LoginPage({ initialMode = 'signin' }) {
       // A reset link is recognised by mode=recovery, or by auth-js itself when the
       // link reached this page another way (e.g. Supabase's home-page fallback).
       if (!parsed.recovery && data.redirectType !== 'recovery') navigate(from, { replace: true });
+    }).catch(() => {
+      if (cancelled) return;
+      setCallback({
+        phase: 'failed',
+        failure: {
+          kind: 'expired',
+          message: 'We could not complete sign-in because of a network error. Please try again.'
+        }
+      });
+      if (parsed.recovery) setMode('forgot');
     });
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.search, location.hash]);
 
@@ -153,7 +174,11 @@ export function LoginPage({ initialMode = 'signin' }) {
       if (adminReturn) {
         setStatus({ busy: false, error: null, message: 'Your password has been updated. Returning to the Control Room…' });
         // The Control Room is a separate app shell: a full navigation loads it.
-        window.setTimeout(() => window.location.assign('/control-room'), 1200);
+        if (adminTimerRef.current !== null) window.clearTimeout(adminTimerRef.current);
+        adminTimerRef.current = window.setTimeout(() => {
+          adminTimerRef.current = null;
+          window.location.assign('/control-room');
+        }, 1200);
         return;
       }
       setStatus({ busy: false, error: null, message: 'Your password has been updated. You are signed in.' });
@@ -232,7 +257,7 @@ export function LoginPage({ initialMode = 'signin' }) {
                   </li>
                   <li className="flex items-start gap-2.5">
                     <Compass size={16} className="mt-0.5 shrink-0 text-[#8F6D2A]" aria-hidden />
-                    <span>Manage bookings, GST invoices &amp; trek certificates</span>
+                    <span>Manage bookings, invoices &amp; trek certificates</span>
                   </li>
                   <li className="flex items-start gap-2.5">
                     <Heart size={16} className="mt-0.5 shrink-0 text-[#8F6D2A]" aria-hidden />

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { capPhoneSizes } from '../../../lib/media.js';
 
 /**
  * Local responsive photograph for the destination explorer (WebP, lazy).
@@ -32,7 +33,7 @@ export default function ExplorerPhoto({ photo, sizes = '(max-width: 640px) 92vw,
     <img
       src={photo.src}
       srcSet={photo.srcSet}
-      sizes={photo.srcSet ? sizes : undefined}
+      sizes={photo.srcSet ? capPhoneSizes(sizes) : undefined}
       alt={photo.alt}
       width={photo.width}
       height={photo.height}

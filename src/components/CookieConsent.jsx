@@ -14,10 +14,12 @@ import {
   COOKIE_CATEGORIES,
   useCookieConsent
 } from '../lib/consent.js';
+import { PROMO_MODAL_VISIBILITY_EVENT } from '../lib/announcements.js';
 
 export default function CookieConsent() {
   const { consent, decided, acceptAll, rejectOptional, saveCustom } = useCookieConsent();
   const [showPrefs, setShowPrefs] = useState(false);
+  const [promoModalOpen, setPromoModalOpen] = useState(() => (typeof window !== 'undefined' ? Boolean(window.__anthHomepagePopupActive) : false));
   const [draft, setDraft] = useState({
     functional: Boolean(consent?.functional),
     analytics: Boolean(consent?.analytics),
@@ -34,8 +36,13 @@ export default function CookieConsent() {
 
   useEffect(() => {
     const onOpen = () => setShowPrefs(true);
+    const onPromoToggle = (e) => setPromoModalOpen(Boolean(e?.detail?.open));
     window.addEventListener('anth:open-cookie-settings', onOpen);
-    return () => window.removeEventListener('anth:open-cookie-settings', onOpen);
+    window.addEventListener(PROMO_MODAL_VISIBILITY_EVENT, onPromoToggle);
+    return () => {
+      window.removeEventListener('anth:open-cookie-settings', onOpen);
+      window.removeEventListener(PROMO_MODAL_VISIBILITY_EVENT, onPromoToggle);
+    };
   }, []);
 
   function onSavePrefs(e) {
@@ -47,7 +54,7 @@ export default function CookieConsent() {
   return (
     <>
       <AnimatePresence>
-        {!decided && !showPrefs && (
+        {!decided && !showPrefs && !promoModalOpen && (
           <motion.aside
             role="region"
             aria-label="Cookie preferences notice"
@@ -55,14 +62,14 @@ export default function CookieConsent() {
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 24, opacity: 0 }}
             transition={{ duration: 0.24 }}
-            className="fixed bottom-4 left-4 right-4 z-[95] mx-auto max-w-[960px] rounded-[20px] border border-white/15 bg-forest-950/95 p-5 sm:p-6 text-white shadow-lift print:hidden"
+            className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] md:bottom-4 left-3 right-3 sm:left-4 sm:right-4 z-[95] mx-auto max-w-[960px] max-h-[min(45dvh,calc(100dvh-6rem))] overflow-y-auto rounded-[18px] sm:rounded-[20px] border border-white/15 bg-forest-950/95 p-3.5 sm:p-5 lg:p-6 text-white shadow-lift print:hidden"
           >
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-              <div className="space-y-1.5 max-w-2xl">
-                <div className="flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.14em] text-sand-100/90">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4">
+              <div className="space-y-1 sm:space-y-1.5 max-w-2xl">
+                <div className="flex items-center gap-2 text-[11px] sm:text-[11.5px] font-bold uppercase tracking-[0.14em] text-sand-100/90">
                   <ShieldCheck size={14} aria-hidden /> Cookie &amp; Embed Preferences
                 </div>
-                <p className="text-[13.5px] sm:text-[14px] leading-relaxed text-sand-100">
+                <p className="text-[12.5px] sm:text-[13.5px] lg:text-[14px] leading-snug sm:leading-relaxed text-sand-100">
                   We use essential browser storage to run this website securely. Optional features, such as the
                   interactive map, load only if you allow them. We use no advertising or analytics trackers. Read our{' '}
                   <Link to="/cookie-policy" className="underline text-white font-semibold hover:text-sand-100">
@@ -76,25 +83,25 @@ export default function CookieConsent() {
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={rejectOptional}
-                  className="h-10 px-4 rounded-full border border-white/30 bg-white/10 text-[13px] font-bold text-white hover:bg-white/20 transition-colors"
+                  className="h-9 sm:h-10 px-3 sm:px-4 rounded-full border border-white/30 bg-white/10 text-[12px] sm:text-[13px] font-bold text-white hover:bg-white/20 transition-colors"
                 >
                   Reject non-essential
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowPrefs(true)}
-                  className="h-10 px-4 rounded-full border border-white/25 text-[13px] font-semibold text-sand-100 hover:bg-white/10 transition-colors inline-flex items-center gap-1.5"
+                  className="h-9 sm:h-10 px-3 sm:px-4 rounded-full border border-white/25 text-[12px] sm:text-[13px] font-semibold text-sand-100 hover:bg-white/10 transition-colors inline-flex items-center gap-1.5"
                 >
                   <SlidersHorizontal size={14} aria-hidden /> Customize
                 </button>
                 <button
                   type="button"
                   onClick={acceptAll}
-                  className="h-10 px-5 rounded-full bg-sand-100 text-[13px] font-bold text-forest-950 hover:bg-white transition-colors"
+                  className="h-9 sm:h-10 px-4 sm:px-5 rounded-full bg-sand-100 text-[12px] sm:text-[13px] font-bold text-forest-950 hover:bg-white transition-colors"
                 >
                   Accept all
                 </button>

@@ -25,6 +25,91 @@ export const CONSENT_LABELS = {
   withdrawn: 'Consent withdrawn'
 };
 
+/** Returns a real batch code/label for a group picture (never invents one). */
+export function resolveGroupPictureBatchLabel(row, batchById = {}) {
+  const direct = String(row?.batch_code || row?.batch_label || '').trim();
+  if (direct) return direct;
+  const linked = row?.batch_id ? batchById?.[row.batch_id] : null;
+  const fromBatch = String(linked?.batch_code || linked?.date_label || '').trim();
+  return fromBatch || null;
+}
+
+const GROUP_SYNC_CHANNEL = 'anth-group-pictures-sync';
+const GROUP_SYNC_STORAGE_KEY = 'anth:group-pictures:updated_at';
+const groupInvalidationListeners = new Set();
+let groupBroadcastChannel = null;
+let groupCrossTabAttached = false;
+
+function getGroupBroadcastChannel() {
+  if (typeof BroadcastChannel === 'undefined') return null;
+  if (!groupBroadcastChannel) {
+    try {
+      groupBroadcastChannel = new BroadcastChannel(GROUP_SYNC_CHANNEL);
+      if (typeof groupBroadcastChannel.unref === 'function') groupBroadcastChannel.unref();
+    } catch {
+      return null;
+    }
+  }
+  return groupBroadcastChannel;
+}
+
+function notifyLocalGroupListeners() {
+  groupInvalidationListeners.forEach((fn) => {
+    try { fn(); } catch { /* ignore listener errors */ }
+  });
+}
+
+function ensureCrossTabGroupSync() {
+  if (groupCrossTabAttached || typeof window === 'undefined') return;
+  groupCrossTabAttached = true;
+  const ch = getGroupBroadcastChannel();
+  if (ch && typeof ch.addEventListener === 'function') {
+    ch.addEventListener('message', (event) => {
+      if (event?.data?.type === 'group_pictures_updated') notifyLocalGroupListeners();
+    });
+  }
+  window.addEventListener('storage', (event) => {
+    if (event.key === GROUP_SYNC_STORAGE_KEY && event.newValue) notifyLocalGroupListeners();
+  });
+}
+
+/** Notify mounted public group photo galleries (Homepage & About Us) in this tab and other tabs. */
+export function invalidatePublicGroupPictures({ broadcast = true } = {}) {
+  notifyLocalGroupListeners();
+  if (!broadcast) return;
+  const stamp = String(Date.now());
+  const ch = getGroupBroadcastChannel();
+  if (ch) {
+    try { ch.postMessage({ type: 'group_pictures_updated', at: stamp }); } catch {}
+  }
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try { window.localStorage.setItem(GROUP_SYNC_STORAGE_KEY, stamp); } catch {}
+  }
+}
+
+export function subscribeGroupPicturesInvalidation(onInvalidate) {
+  if (typeof onInvalidate !== 'function') return () => {};
+  ensureCrossTabGroupSync();
+  groupInvalidationListeners.add(onInvalidate);
+  return () => { groupInvalidationListeners.delete(onInvalidate); };
+}
+
+export function subscribeGroupPicturesRealtime(channelName, onChange) {
+  if (!platformClient.isConfigured() || typeof onChange !== 'function' || typeof platformClient.realtime?.subscribeTable !== 'function') {
+    return () => {};
+  }
+  let timer = null;
+  const trigger = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => { onChange(); }, 300);
+  };
+  const unsub = platformClient.realtime.subscribeTable('trek_group_pictures', channelName, trigger);
+  return () => {
+    if (timer) clearTimeout(timer);
+    unsub?.();
+  };
+}
+
 function uuid() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   throw new Error('Secure random IDs are unavailable in this browser.');
@@ -141,11 +226,15 @@ export async function uploadGroupPicture({ file, trekId, batchId = null, trekDat
     };
     if (isFeatured) baseRow.is_featured = true;
     try {
-      return await platformClient.repository.insert('trek_group_pictures', baseRow);
+      const inserted = await platformClient.repository.insert('trek_group_pictures', baseRow);
+      invalidatePublicGroupPictures();
+      return inserted;
     } catch (colErr) {
       if (baseRow.is_featured && /is_featured|PGRST204|column/i.test(String(colErr?.message || ''))) {
         const { is_featured: _drop, ...fallbackRow } = baseRow;
-        return await platformClient.repository.insert('trek_group_pictures', fallbackRow);
+        const inserted = await platformClient.repository.insert('trek_group_pictures', fallbackRow);
+        invalidatePublicGroupPictures();
+        return inserted;
       }
       throw colErr;
     }
@@ -185,8 +274,10 @@ export async function replaceGroupPicture(row, file) {
 
   try {
     await platformClient.storage.removeObject(GROUP_BUCKET, row.storage_path);
+    invalidatePublicGroupPictures();
     return { row: updated, warning: null };
   } catch (err) {
+    invalidatePublicGroupPictures();
     return { row: updated, warning: `Picture replaced, but the previous file (${row.storage_path}) could not be deleted: ${err.message}` };
   }
 }
@@ -194,6 +285,7 @@ export async function replaceGroupPicture(row, file) {
 /** Returns { warning } — warning set when the storage object could not be removed. */
 export async function deleteGroupPicture(row) {
   await platformClient.repository.remove('trek_group_pictures', row.id);
+  invalidatePublicGroupPictures();
   try {
     await platformClient.storage.removeObject(GROUP_BUCKET, row.storage_path);
     return { warning: null };
@@ -211,5 +303,7 @@ const EDITABLE = new Set([
 export async function updateGroupPicture(id, patch) {
   const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => EDITABLE.has(k)));
   if (!Object.keys(clean).length) throw new Error('Nothing to update.');
-  return platformClient.repository.update('trek_group_pictures', id, clean);
+  const updated = await platformClient.repository.update('trek_group_pictures', id, clean);
+  invalidatePublicGroupPictures();
+  return updated;
 }

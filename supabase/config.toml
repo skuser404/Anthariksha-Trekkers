@@ -1,6 +1,6 @@
-# Anthariksha Trekkers — Minimal Unlinked Supabase CLI Configuration
-# Intentionally NOT linked to any project ref; always pass `--project-ref <REF>`
-# explicitly for staging deployments and never link production accidentally.
+# Anthariksha Trekkers — Supabase CLI Configuration
+# Never link Production accidentally; always pass `--project-ref <REF>` explicitly.
+# Note: check `supabase/.temp/project-ref` (git-ignored) for your local machine's link state.
 #
 # IMPORTANT BOOTSTRAP NOTE:
 # `supabase db push` reads ONLY `supabase/migrations/` (`stage3`..`stage6`).

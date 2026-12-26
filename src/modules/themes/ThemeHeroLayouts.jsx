@@ -7,6 +7,7 @@ import HomeHero from '../design_team/home/HomeHero.jsx';
 import FestivalSceneHero from './FestivalSceneHero.jsx';
 import { CountdownWidget } from './ThemeDecorations.jsx';
 import { useSiteTheme } from '../../lib/theme.js';
+import { localVariants } from '../../lib/media.js';
 
 const SAFE_HERO_FALLBACK = '/images/web/green-ridge-1600.webp';
 
@@ -20,6 +21,8 @@ function HeroPhotoBackdrop({ src, alt, overlayClass }) {
     <>
       <img
         src={imgSrc}
+        srcSet={localVariants(imgSrc)?.srcSet}
+        sizes="100vw"
         onError={() => {
           if (imgSrc !== SAFE_HERO_FALLBACK) setImgSrc(SAFE_HERO_FALLBACK);
         }}
@@ -94,7 +97,7 @@ export default function ExperienceHero({ category, onCategoryChange }) {
               <Link to="/explore" className="btn btn-on-dark h-12 px-7 text-[14.5px]">
                 {exp.heroCtaPrimary || 'Explore Departures'} <ArrowRight size={16} aria-hidden />
               </Link>
-              <Link to="/explore?category=camping" className="btn btn-outline-on-dark h-12 px-6 text-[14.5px]">
+              <Link to="/search?cat=activities&activity=camping" className="btn btn-outline-on-dark h-12 px-6 text-[14.5px]">
                 {exp.heroCtaSecondary || 'Weekend Batches'}
               </Link>
             </div>
@@ -329,7 +332,7 @@ export default function ExperienceHero({ category, onCategoryChange }) {
                 <Link to="/explore" className="btn btn-on-dark h-12 px-7">
                   {exp.heroCtaPrimary || 'Explore Festival Batches'} <ArrowRight size={16} aria-hidden />
                 </Link>
-                <Link to="/explore?category=homestays" className="btn btn-outline-on-dark h-12 px-6">
+                <Link to="/homestays" className="btn btn-outline-on-dark h-12 px-6">
                   {exp.heroCtaSecondary || 'Browse Stays'}
                 </Link>
               </div>

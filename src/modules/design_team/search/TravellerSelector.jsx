@@ -51,7 +51,7 @@ export default function TravellerSelector({ label = 'Travellers', rows, values, 
           <div
             role="dialog"
             aria-label={`${label} selection`}
-            className="absolute right-[-17px] left-[-17px] sm:left-auto sm:w-[300px] top-[calc(100%+14px)] z-40 rounded-card border border-line bg-white p-4 shadow-lift"
+            className="absolute right-[-17px] left-[-17px] sm:left-auto sm:w-[300px] sm:max-w-[calc(100vw-3rem)] top-[calc(100%+14px)] z-40 rounded-card border border-line bg-white p-4 shadow-lift"
           >
             <div className="space-y-3">
               {rows.map((r) => {

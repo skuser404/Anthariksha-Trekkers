@@ -152,13 +152,13 @@ export async function handleIamAction(ctx) {
     } else {
       const invitationId = String(body.invitation_id || '').trim();
       if (!UUID_RE.test(invitationId)) return json({ ok: false, error: 'A valid invitation_id is required.' }, 400);
+      // Authorise the resend FIRST so unauthorized callers cannot exhaust the target's rate limit.
+      // Expiry, status, send_count and last_sent_at are written by admin_bind_invitation after delivery.
+      const r = await callRpc('admin_refresh_invitation', { p_invitation_id: invitationId }, 'Could not resend the invitation.');
+      if (r.fail) return r.fail;
       if (!(await durableLimit(adminClient, `iam:invite-target:${invitationId}`, 5, 3600))) {
         return json({ ok: false, error: 'This invitation was resent too often. Try again later.' }, 429);
       }
-      // Authorises the resend only; it changes nothing. Expiry, status, send_count
-      // and last_sent_at are written by admin_bind_invitation after delivery.
-      const r = await callRpc('admin_refresh_invitation', { p_invitation_id: invitationId }, 'Could not resend the invitation.');
-      if (r.fail) return r.fail;
       const target = r.data.target_user_id ? await userEmail(adminClient, r.data.target_user_id) : null;
       prep = {
         invitationId,
@@ -277,11 +277,17 @@ export async function handleIamAction(ctx) {
     if (!(await durableLimit(adminClient, `iam:recovery:${actorId}`, 5, 900))) {
       return json({ ok: false, error: 'Too many recovery attempts. Try again in 15 minutes.' }, 429);
     }
-    const { data: assignment } = await adminClient
-      .from('admin_role_assignments')
-      .select('user_id, is_active, onboarding_status')
-      .eq('user_id', actorId)
-      .maybeSingle();
+    const [{ data: profile, error: profErr }, { data: assignment, error: assignErr }] = await Promise.all([
+      adminClient.from('profiles').select('role, account_status').eq('id', actorId).maybeSingle(),
+      adminClient.from('admin_role_assignments')
+        .select('user_id, is_active, onboarding_status')
+        .eq('user_id', actorId)
+        .maybeSingle()
+    ]);
+    if (profErr || assignErr) return json({ ok: false, error: 'Recovery is temporarily unavailable.' }, 500);
+    if (!profile || profile.role !== 'admin' || (profile.account_status || 'active') !== 'active') {
+      return json({ ok: false, error: 'Recovery codes are available only to active administrators.' }, 403);
+    }
     if (!assignment || assignment.onboarding_status !== 'active' || assignment.is_active !== true) {
       return json({ ok: false, error: 'Recovery codes are available only to active administrators.' }, 403);
     }
@@ -292,25 +298,37 @@ export async function handleIamAction(ctx) {
     if (codeErr) return json({ ok: false, error: 'Recovery is temporarily unavailable.' }, 500);
     if (matched !== true) return json({ ok: false, error: 'That recovery code is not valid.' }, 400);
 
-    let removed;
+    let removed = 0;
+    let factorErr = null;
     try {
       removed = await deleteAllFactors(adminClient, actorId);
     } catch (err) {
-      return json({ ok: false, error: `${err.message} Your code was used; contact a super administrator.` }, 502);
+      factorErr = err;
     }
     const nowIso = new Date().toISOString();
-    await adminClient.from('admin_sessions').update({ revoked_at: nowIso, revoked_reason: 'recovery_code_used' })
-      .eq('user_id', actorId).is('revoked_at', null);
-    await adminClient.from('privileged_sessions').update({ revoked_at: nowIso })
-      .eq('user_id', actorId).is('revoked_at', null);
-    await adminClient.from('audit_log').insert({
-      actor: actorId,
-      action: 'mfa_reset_via_recovery_code',
-      entity: 'auth.mfa_factors',
-      entity_id: actorId,
-      result: 'success',
-      meta: { factors_removed: removed }
-    });
+    const [sessRes, privRes, auditRes] = await Promise.all([
+      adminClient.from('admin_sessions').update({ revoked_at: nowIso, revoked_reason: 'recovery_code_used' })
+        .eq('user_id', actorId).is('revoked_at', null),
+      adminClient.from('privileged_sessions').update({ revoked_at: nowIso })
+        .eq('user_id', actorId).is('revoked_at', null),
+      adminClient.from('audit_log').insert({
+        actor: actorId,
+        action: 'mfa_reset_via_recovery_code',
+        entity: 'auth.mfa_factors',
+        entity_id: actorId,
+        result: factorErr ? 'partial' : 'success',
+        meta: { factors_removed: removed, factor_error: Boolean(factorErr) }
+      })
+    ]);
+    if (sessRes.error || privRes.error) {
+      return json({ ok: false, error: 'Recovery code used, but revoking active sessions failed. Contact a super administrator immediately.' }, 500);
+    }
+    if (auditRes.error) {
+      console.error('[iam] audit_log insert failed after recovery code use');
+    }
+    if (factorErr) {
+      return json({ ok: false, error: `${factorErr.message} Active sessions were revoked; contact a super administrator.` }, 502);
+    }
     const notified = actorEmail
       ? await notify(actorEmail, 'A recovery code was used on your Anthariksha admin account',
           'A recovery code was used to remove your authenticator. Set up a new authenticator now. If this was not you, contact the account owner immediately.')

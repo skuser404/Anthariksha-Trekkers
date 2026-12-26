@@ -794,8 +794,9 @@ if (!check) fs.mkdirSync(OUT, { recursive: true });
 for (const f of files) {
   const p = path.join(OUT, f.file);
   if (check) {
-    const cur = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
-    if (cur !== f.text) { stale++; console.log(`STALE ${f.file}`); }
+    const exists = fs.existsSync(p);
+    const cur = exists ? fs.readFileSync(p, 'utf8') : null;
+    if (cur !== f.text) { stale++; console.log(`${exists ? 'STALE' : 'MISSING'} ${f.file}`); }
   } else {
     fs.writeFileSync(p, f.text);
     console.log(`wrote ${f.file} (${f.text.split('\n').length} lines, sha256 ${sha256(f.text).slice(0, 16)}…)`);

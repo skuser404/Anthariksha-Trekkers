@@ -220,5 +220,5 @@ export function useCatalog() {
 }
 
 export function findExperience(experiences, slug) {
-  return experiences.find((e) => e.slug === slug) || null;
+  return experiences.find((e) => e.slug === slug || e.id === slug) || null;
 }

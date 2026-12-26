@@ -352,7 +352,7 @@ export function ConsentPanel() {
         <Section title="Publish a new cookie policy version">
           <p className="text-xs text-cream/60 max-w-2xl">Change the version after editing the cookie policy text or adding a cookie category. Every visitor is asked to choose again.</p>
           <div className="flex flex-wrap items-end gap-3">
-            <Field label="New version (e.g. 2026-12-01.v2)" className="w-72">
+            <Field label="New version (e.g. 2026-12-01.v2)" className="w-full sm:w-72">
               <TextInput value={version} onChange={(v) => setVersion(v.trim().slice(0, 64))} />
             </Field>
             <Button onClick={() => setConfirming(true)} disabled={!versionValid}>Publish version</Button>

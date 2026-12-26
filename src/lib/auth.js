@@ -118,7 +118,7 @@ export function useSession() {
       setSession(s || null);
       if (s?.user) {
         flushPendingRegistrationConsent(s.user);
-        if ((evt === 'SIGNED_IN' || evt === 'USER_UPDATED') && !s.user.is_anonymous) {
+        if (evt === 'SIGNED_IN' && !s.user.is_anonymous) {
           triggerCustomerSignInNotification(s.user);
         }
       }
@@ -248,7 +248,7 @@ export function shortName(user, profile = null) {
 
 export function avatarUrlOf(user, profile = null) {
   const url = profile?.avatar_url || user?.user_metadata?.avatar_url || user?.user_metadata?.picture || '';
-  return typeof url === 'string' && /^https?:\/\//i.test(url) ? url : null;
+  return typeof url === 'string' && (/^https:\/\//i.test(url) || /^\/(?!\/)/.test(url)) ? url : null;
 }
 
 export function authProviderOf(user, profile = null) {

@@ -184,17 +184,26 @@ export default function ReviewQrAndExportPanel({ treks = [], canModerate = false
 
       // Step 2: Only after QR structure passes verification, revoke superseded leader tokens if opted in.
       let rotatedCount = 0;
+      let revokeFailures = 0;
       if (rotateOldTokens && tokenMode === 'leader' && res?.id) {
         const olderActive = tokens.filter((t) => t.trek_leader_id === currentLeader?.id && t.token_type === 'leader' && t.is_active && !t.revoked_at && t.id !== res.id);
         for (const oldTok of olderActive) {
-          await adminRevokeReviewQrToken(oldTok.id, 'Rotated after new QR verified').catch(() => {});
-          rotatedCount += 1;
+          try {
+            await adminRevokeReviewQrToken(oldTok.id, 'Rotated after new QR verified');
+            rotatedCount += 1;
+          } catch {
+            revokeFailures += 1;
+          }
         }
       }
 
       setActiveGeneratedUrl(url);
       setActiveLeaderName(tokenMode === 'leader' ? (currentLeader?.display_name || 'Trek Leader') : (campaignSlug.trim() || 'All Treks'));
-      toast(rotatedCount > 0 ? `Verified QR generated and ${rotatedCount} prior token(s) revoked.` : 'Verified scannable QR generated.');
+      if (revokeFailures > 0) {
+        toast(`Verified QR generated, ${rotatedCount} prior token(s) revoked, ${revokeFailures} revocation(s) failed — review token list manually.`, 'error');
+      } else {
+        toast(rotatedCount > 0 ? `Verified QR generated and ${rotatedCount} prior token(s) revoked.` : 'Verified scannable QR generated.');
+      }
       await loadData();
     } catch (err) {
       toast(err?.message || 'Could not issue QR token.', 'error');

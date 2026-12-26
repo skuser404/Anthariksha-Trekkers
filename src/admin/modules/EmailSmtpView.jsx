@@ -10,7 +10,8 @@ import { useAdminControl } from '../adminSessionContext.jsx';
 import { EditorShell, Field, TextInput, TextArea, Select, Button, toast, useTable } from '../editors/_shared.jsx';
 
 export default function EmailSmtpView() {
-  const { user, requestStepUp, canMutate } = useAdminControl();
+  const { user, requestStepUp, canMutate: canMutateFn } = useAdminControl();
+  const canMutate = () => canMutateFn('security', 'manage');
   const settings = useTable('email_settings', { limit: 1 });
   const templates = useTable('email_templates', { order: 'category' });
   const logs = useTable('email_delivery_logs', { order: 'created_at', ascending: false, limit: 50 });

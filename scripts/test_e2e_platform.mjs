@@ -62,7 +62,7 @@ await check('2. Modal close anti-reload routing & overlay safety invariants', ()
     'src/modules/design_team/home/NewYear2027CampaignSection.jsx',
     'src/modules/design_team/footer/MainFooter.jsx'
   ]) {
-    assert.ok(read(rel).includes('experienceModalLinkState'), `${rel} must pass experienceModalLinkState on /experiences links`);
+    assert.ok(!read(rel).includes('experienceModalLinkState'), `${rel} must navigate directly to full-page /experiences/:slug without modal state`);
   }
 });
 

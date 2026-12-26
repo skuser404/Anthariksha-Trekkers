@@ -243,7 +243,8 @@ function TripsPanel({ campaign, treks, canEdit }) {
 }
 
 export default function CampaignManagerView() {
-  const { canAccess, canMutate } = useAdminControl();
+  const { canAccess, canMutate: canMutateFn } = useAdminControl();
+  const canMutate = () => canMutateFn('cms', 'edit') || canMutateFn('treks', 'edit');
   const campaigns = useTable('seasonal_campaigns', { order: 'display_order' });
   const treks = useTable('treks', { select: 'id, name, price, publication_status, availability_status', order: 'name' });
   const coupons = useTable('coupons', { select: 'id, code, title, is_active, archived_at', order: 'code' });

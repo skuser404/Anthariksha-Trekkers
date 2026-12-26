@@ -49,6 +49,9 @@ export function validateGoogleIntegrationMetadata(payload = {}) {
   const folderId = String(payload.drive_root_folder_id || '').trim();
   const scopes = Array.isArray(payload.enabled_scopes) ? payload.enabled_scopes.filter(Boolean) : [];
 
+  if (clientId && !/^[a-zA-Z0-9._-]+\.apps\.googleusercontent\.com$/i.test(clientId)) {
+    return { ok: false, error: 'Google OAuth Client ID must end with .apps.googleusercontent.com.' };
+  }
   if (senderEmail && !EMAIL_RE.test(senderEmail)) {
     return { ok: false, error: 'Gmail sender address must be a valid email address.' };
   }
@@ -57,6 +60,12 @@ export function validateGoogleIntegrationMetadata(payload = {}) {
   }
   if (domain && !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain)) {
     return { ok: false, error: 'Google Workspace domain must look like company.com.' };
+  }
+  if (domain && senderEmail) {
+    const emailDomain = senderEmail.split('@')[1] || '';
+    if (emailDomain !== domain && !emailDomain.endsWith(`.${domain}`)) {
+      return { ok: false, error: `Authorized Gmail sender (${senderEmail}) must match Workspace domain ${domain}.` };
+    }
   }
 
   return {

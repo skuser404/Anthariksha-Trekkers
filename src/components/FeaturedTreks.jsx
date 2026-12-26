@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
 import { X, MapPin, Clock, Mountain, TrendingUp, Calendar, Check, ArrowRight, Sun, Navigation, Tag } from 'lucide-react';
 import { TREK_PRICES, useLiveTreks, formatINR } from '../lib/treks.js';
 import { computeDisplayPricing, formatPaise } from '../lib/pricing.js';
 import { openBooking } from './BookingModal.jsx';
 import { toDriveImageURL } from '../lib/drive.js';
-import { optimizedSrc } from '../lib/media.js';
+import { optimizedSrc, screenPhotoWidth } from '../lib/media.js';
 import DriveImage from './DriveImage.jsx';
 import TrekSlideshow from './TrekSlideshow.jsx';
 import TrekGuidelines from './TrekGuidelines.jsx';
@@ -39,7 +40,7 @@ const priorityRank = (id) => {
 };
 
 export default function FeaturedTreks() {
-  const [active, setActive] = useState(null);
+  const navigate = useNavigate();
   const [showAll, setShowAll] = useState(false);
   const { treks: liveTreks } = useLiveTreks(treks);
 
@@ -54,16 +55,14 @@ export default function FeaturedTreks() {
     .map((id) => merged.find((t) => t.id === id))
     .filter(Boolean);
 
-  const handleOpen = (trek, cardEl) => {
-    smoothScrollTo(cardEl, -120);
-    window.setTimeout(() => setActive(trek), 380);
+  const handleOpen = (trek) => {
+    const targetSlug = trek?.slug || trek?.id;
+    if (targetSlug) navigate(`/experiences/${encodeURIComponent(targetSlug)}`);
   };
-
-  const handleClose = () => setActive(null);
 
   const openFromList = (trek) => {
     setShowAll(false);
-    window.setTimeout(() => setActive(trek), 250);
+    handleOpen(trek);
   };
 
   return (
@@ -93,7 +92,6 @@ export default function FeaturedTreks() {
       </div>
 
       <AnimatePresence>
-        {active && <TrekModal trek={active} onClose={handleClose} />}
         {showAll && <AllTreksModal treks={merged} onClose={() => setShowAll(false)} onSelect={openFromList} />}
       </AnimatePresence>
     </section>
@@ -452,7 +450,7 @@ export function TrekModal({ trek, onClose }) {
         animate={{ y: 0, opacity: 1, scale: 1 }}
         exit={{ y: 40, opacity: 0, scale: 0.98 }}
         transition={{ duration: isPresent ? 0.45 : 0.2, ease: [0.7, 0, 0.2, 1] }}
-        className="relative z-10 w-full lg:my-10 lg:mx-6 lg:max-w-5xl bg-white text-charcoal rounded-none lg:rounded-panel overflow-hidden flex flex-col max-h-[100vh] lg:max-h-[90vh]"
+        className="relative z-10 w-full lg:my-10 lg:mx-6 lg:max-w-5xl bg-white text-charcoal rounded-none lg:rounded-panel overflow-hidden flex flex-col max-h-[100dvh] lg:max-h-[90dvh]"
       >
         <div className="relative h-56 sm:h-72 lg:h-80 overflow-hidden group/slideshow">
           {(() => {
@@ -466,7 +464,7 @@ export function TrekModal({ trek, onClose }) {
                 initial={{ scale: 1.15 }}
                 animate={{ scale: 1 }}
                 transition={{ duration: 1.4, ease: [0.7, 0, 0.2, 1] }}
-                src={optimizedSrc(toDriveImageURL(trek.image), 1600)}
+                src={optimizedSrc(toDriveImageURL(trek.image, screenPhotoWidth()), screenPhotoWidth())}
                 alt={trek.name}
                 referrerPolicy="no-referrer"
                 onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/ridge-peak.jpg'; }}

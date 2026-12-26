@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { experienceModalLinkState } from '../../../app/experienceNav.js';
+import { Link } from 'react-router-dom';
 import { Phone, MessageCircle, ChevronDown, MapPin } from 'lucide-react';
 import TermsModal from '../../../components/TermsModal.jsx';
 import { openCookieSettings } from '../../../lib/consent.js';
@@ -32,13 +31,11 @@ const FOOTER_INDIAN_STATES = [
   { label: 'Himachal Pradesh', to: '/destinations?place=in-hp' },
   { label: 'Uttarakhand', to: '/destinations?place=in-uk' },
   { label: 'Rajasthan', to: '/contact?destination=Rajasthan#plan' },
-  { label: 'Meghalaya', to: '/experiences/meghalaya' },
+  { label: 'Meghalaya', to: '/contact?destination=Meghalaya#plan' },
   { label: 'Sikkim', to: '/contact?destination=Sikkim#plan' }
 ];
 
 export default function MainFooter() {
-  const location = useLocation();
-  const modalState = experienceModalLinkState(location);
   const links = useSocialLinks();
   const settings = useSiteSettings();
   const { destinationsById, sectionsByKey } = useCms();
@@ -80,7 +77,7 @@ export default function MainFooter() {
   }, [statesOpenDesktop]);
 
   const heading = 'text-eyebrow font-bold uppercase text-sand-100/75 mb-4';
-  const link = 'text-[14.5px] text-white/85 hover:text-white underline-offset-4 hover:underline transition-colors outline-none focus-visible:underline';
+  const link = 'inline-flex min-h-[28px] min-w-[28px] items-center text-[14.5px] text-white/85 hover:text-white underline-offset-4 hover:underline transition-colors outline-none focus-visible:underline';
   const waHref = settings.whatsapp_phone ? `https://wa.me/${settings.whatsapp_phone.replace(/\D/g, '')}` : CONTACT.whatsapp;
   const telHref = settings.support_phone ? `tel:${settings.support_phone.replace(/\s+/g, '')}` : CONTACT.phoneHref;
 
@@ -111,7 +108,7 @@ export default function MainFooter() {
 
           <nav aria-label="Footer — site" className="lg:col-span-2">
             <div className={heading}>Navigate</div>
-            <ul className="space-y-2.5">
+            <ul className="space-y-1.5">
               {NAV_LINKS.map((l) => <li key={l.to}><Link to={l.to} className={link}>{l.label}</Link></li>)}
               <li><Link to="/homestays" className={link}>Homestays</Link></li>
               <li><Link to="/packages" className={link}>Packages</Link></li>
@@ -124,7 +121,7 @@ export default function MainFooter() {
 
           <nav aria-label="Footer — categories" className="lg:col-span-2">
             <div className={heading}>Adventures</div>
-            <ul className="space-y-2.5">
+            <ul className="space-y-1.5">
               {CATEGORIES.map((c) => (
                 <li key={c.key}><Link to={`/?tab=${c.key}#search`} className={link}>{c.title}</Link></li>
               ))}
@@ -157,7 +154,6 @@ export default function MainFooter() {
                         <li key={st.label}>
                           <Link
                             to={st.to}
-                            state={st.to?.startsWith('/experiences/') ? modalState : undefined}
                             onClick={() => setStatesOpenMobile(false)}
                             className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium text-white/90 hover:bg-white/10 hover:text-white"
                           >
@@ -199,7 +195,6 @@ export default function MainFooter() {
                           <li key={st.label}>
                             <Link
                               to={st.to}
-                              state={st.to?.startsWith('/experiences/') ? modalState : undefined}
                               onClick={() => setStatesOpenDesktop(false)}
                               className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[12.5px] font-medium text-white/90 hover:bg-white/15 hover:text-white transition-colors"
                             >
@@ -268,7 +263,7 @@ export default function MainFooter() {
             <div
               data-testid="footer-leadership-attribution"
               aria-label="Organisational leadership and team"
-              className="w-full lg:w-auto lg:min-w-[540px] lg:max-w-[680px] rounded-2xl border border-sand-100/15 bg-white/[0.03] px-5 py-4 space-y-3.5"
+              className="w-full min-w-0 lg:flex-1 lg:max-w-[640px] rounded-2xl border border-sand-100/15 bg-white/[0.03] px-5 py-4 space-y-3.5"
             >
               <div className="border-b border-sand-100/15 pb-3">
                 <div className="serif text-[17px] font-medium text-sand-100 tracking-wide">R. Manoj</div>

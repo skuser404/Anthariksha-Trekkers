@@ -38,7 +38,8 @@ export function describeAddOnPrice(a) {
 }
 
 export default function TrekExtrasView() {
-  const { canAccess, canMutate } = useAdminControl();
+  const { canAccess, canMutate: canMutateFn } = useAdminControl();
+  const canMutate = () => canMutateFn('treks', 'edit') || canMutateFn('cms', 'edit');
   const addOns = useTable('trek_add_ons', { order: 'display_order' });
   const treks = useTable('treks', { select: 'id, name, publication_status', order: 'name' });
   const [trekFilter, setTrekFilter] = useState('');

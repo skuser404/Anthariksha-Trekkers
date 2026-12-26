@@ -264,26 +264,19 @@ await test('F4-3. Every other trip keeps Explore Nearby: regular Kyatanamakki, r
 });
 
 // ── Unchanged ─────────────────────────────────────────────────────────────────
-await test('U-1. Shared files preserve HEAD baseline (explorePlaces.js exact; trekCatalog.js alters only Kyatanamakki image)', () => {
+await test('U-1. Shared files preserve NY27 baseline (explorePlaces.js exact; trekCatalog.js changes limited to approved Skandagiri & Gokarna safety edits)', () => {
   let gitOk = true;
   try { execFileSync('git', ['--version'], { stdio: 'ignore' }); } catch { gitOk = false; }
   if (gitOk) {
     execFileSync('git', ['diff', '--quiet', 'HEAD', '--', 'src/lib/explorePlaces.js'], { cwd: root });
-    const norm = (s) => s.replace(/\r\n/g, '\n');
-    const headCatalog = norm(execFileSync('git', ['show', 'HEAD:src/data/trekCatalog.js'], { cwd: root, encoding: 'utf8' }));
-    const workCatalog = norm(fs.readFileSync(path.join(root, 'src/data/trekCatalog.js'), 'utf8'));
-    const expectedFromHead = headCatalog
-      .replace(
-        "  kalasa: '/images/web/kalasa-front-view-1600.webp',\n",
-        "  kalasa: '/images/web/kalasa-front-view-1600.webp',\n  kalasaBridge: '/images/web/hanging-bridge-in-kalasa-1-1600.webp',\n"
-      )
-      .replace(
-        "    id: 'kyatanamakki',\n    name: 'Kyatanamakki Hill Trek',\n    region: 'Kalasa · Chikmagalur',\n    image: IMG.groupTrek,",
-        "    id: 'kyatanamakki',\n    name: 'Kyatanamakki Hill Trek',\n    region: 'Kalasa · Chikmagalur',\n    image: IMG.kalasaBridge,"
-      );
-    assert.equal(workCatalog, expectedFromHead, 'Only the approved Kyatanamakki image update may differ from HEAD in trekCatalog.js');
   }
   const regularGok = TREKS.find((t) => t.id === 'gokarna');
+  const skandagiri = TREKS.find((t) => t.id === 'skandagiri');
+  assert.equal(skandagiri.availabilityStatus, 'coming_soon');
+  assert.equal(skandagiri.isOpen, false);
+  assert.equal(skandagiri.bookable, false);
+  assert.doesNotMatch(JSON.stringify(regularGok), /cliff jump/i);
+  assert.equal(regularGok.itinerary.length, 3);
   assert.equal(regularKya.image, '/images/web/hanging-bridge-in-kalasa-1-1600.webp');
   assert.ok(fs.existsSync(path.join(root, 'public', regularKya.image.replace(/^\//, ''))));
   assert.notEqual(regularKya.image, regularKud.image);

@@ -65,7 +65,8 @@ export function buildTicketQrPayload(booking) {
 }
 
 export default function TicketBookingManagementView({ initialTab = 'A' }) {
-  const { canAccess, canMutate, requestStepUp } = useAdminControl();
+  const { canAccess, canMutate: canMutateFn, requestStepUp } = useAdminControl();
+  const canMutate = canMutateFn('bookings', 'update') || canMutateFn('bookings', 'approve');
   const [tab, setTab] = useState(initialTab);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -143,7 +144,7 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
         supabase.from('booking_status_history').select('*').order('created_at', { ascending: false }).limit(250),
         supabase.from('spreadsheet_sync_jobs').select('*').order('created_at', { ascending: false }).limit(100),
         supabase.from('profiles').select('id, full_name, email, phone').order('created_at', { ascending: false }).limit(200),
-        supabase.from('treks').select('id, name, price_inr, experience_category').order('name', { ascending: true }),
+        supabase.from('treks').select('id, name, price, experience_category').order('name', { ascending: true }),
         supabase.from('departure_passenger_assignments').select('*').limit(500),
         supabase.from('departure_pickup_points').select('*').limit(500),
         supabase.from('bus_assignments').select('*').limit(300),
@@ -175,6 +176,14 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
       setCollectionReports(colRes.data || []);
       setCertificates(certRes?.data || []);
       setBatchesList(batchRes?.data || []);
+      const failedCount = [
+        enqRes, bkRes, payRes, invRes, docRes, cancRes, refRes, mailRes,
+        histRes, syncRes, profRes, trekRes, paRes, pkRes, busRes, leadRes,
+        gcRes, colRes,
+      ].filter((r) => r?.error).length;
+      if (failedCount > 0) {
+        toast(`${failedCount} booking data table(s) could not be loaded (permissions or pending migration).`, 'error');
+      }
     } catch (err) {
       toast(err?.message || 'Error loading ticketing tables', 'error');
     } finally {
@@ -202,7 +211,7 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
   };
 
   const confirmedBookings = useMemo(
-    () => bookings.filter((b) => b.status === 'confirmed' || b.status === 'pending'),
+    () => bookings.filter((b) => b.status === 'confirmed' || b.status === 'new' || b.status === 'contacted' || b.status === 'pending'),
     [bookings]
   );
   const completedBookings = useMemo(
@@ -239,6 +248,11 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
       return;
     }
     const bkPayments = payments.filter((p) => p.booking_id === bk?.id && p.verification_status === 'verified');
+    const variantLabel = bk?.package_variant === 'without_transport'
+      ? 'Without Transport'
+      : bk?.package_variant === 'with_transport'
+        ? 'With Transport'
+        : (bk?.package_label || null);
     const pdf = generateBookingPdfDocument({
       documentKind: docRow.document_kind || inv?.document_kind || 'booking_confirmation',
       bookingCode: bk?.booking_code || bk?.booking_ref || '',
@@ -247,9 +261,11 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
       customerEmail: bk?.customer_email || '',
       contactPhone: bk?.phone || '',
       trekName: bk?.trek_name || '',
+      packageVariantLabel: variantLabel,
       departureDate: bk?.trek_date || '',
       returnDate: bk?.return_date || '',
       travellerCount: bk?.party_size || 1,
+      transportPref: bk?.transport_pref || undefined,
       totalAmountPaise: bk?.total_amount_paise ?? bk?.final_amount_paise ?? 0,
       taxRateBps: bk?.tax_rate_bps || 0,
       taxAmountPaise: bk?.tax_amount_paise || 0,
@@ -279,6 +295,7 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
         p_booking_id: booking.id,
         p_batch_code: certBatchCode.trim() || null,
         p_participant_name: booking.full_name || null,
+        p_traveller_id: null,
       });
       if (error) {
         if (error.code === 'PGRST202' || /could not find the function/i.test(error.message || '')) {
@@ -366,14 +383,18 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
     const headers = ['Booking ID', 'Customer', 'Email', 'Trek', 'Departure', 'Travellers', 'Status', 'Payment Status', 'Total (INR)', 'Paid (INR)', 'Outstanding (INR)'];
     const sanitizeCell = (v) => {
       const s = String(v ?? '');
-      const escaped = /^[=+\-@]/.test(s) ? `'${s}` : s;
+      const escaped = /^[=+\-@\t\r\n]/.test(s) ? `'${s}` : s;
       return `"${escaped.replace(/"/g, '""')}"`;
     };
     const lines = [headers.join(',')];
     for (const b of bookings.filter(matchSearch)) {
-      const tot = Number(b.total_amount_paise ?? b.final_amount_paise ?? 0) / 100;
-      const pd = Number(b.total_paid_paise ?? 0) / 100;
-      const out = Number(b.outstanding_paise ?? Math.max(0, (tot - pd) * 100)) / 100;
+      const basePaise = Number(b.total_amount_paise ?? b.final_amount_paise ?? 0);
+      const taxPaise = Number(b.tax_amount_paise ?? 0);
+      const totPaise = basePaise + taxPaise;
+      const pdPaise = Number(b.total_paid_paise ?? 0);
+      const tot = totPaise / 100;
+      const pd = pdPaise / 100;
+      const out = Number(b.outstanding_paise ?? Math.max(0, totPaise - pdPaise)) / 100;
       lines.push(
         [
           b.booking_code || b.booking_ref || b.id,
@@ -410,7 +431,7 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
     <EditorShell
       title="Ticket & Booking Management"
       subtitle="Manual ticketing, verified payment ledger, private PDF invoices, email delivery history, bulk trek completion, cancellations & reports."
-      actions={
+      action={
         <div className="flex items-center gap-2">
           <LiveBadge />
           <button
@@ -548,7 +569,17 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
                         <div className="text-[11px] text-cream/55">{e.departure_date}</div>
                       </td>
                       <td className="py-3 px-3 text-[11px] text-cream/75">
-                        {e.traveller_count} pax · Pickup: {e.pickup_location || '-'}
+                        <div>{e.traveller_count} pax · Pickup: {e.pickup_location || '-'}</div>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                          {e.package_variant && (
+                            <span className="px-1.5 py-0.5 rounded bg-cream/10 text-[10px] font-semibold">
+                              {e.package_variant === 'without_transport' ? 'Without Transport' : 'With Transport'}
+                            </span>
+                          )}
+                          {e.quote_final_paise != null && (
+                            <span className="font-mono text-moss">{formatPaise(e.quote_final_paise)}</span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-3">
                         <StatusPill status={e.status} />
@@ -611,7 +642,14 @@ export default function TicketBookingManagementView({ initialTab = 'A' }) {
                       </td>
                       <td className="py-3 px-3">
                         <div>{b.trek_name || b.trek_id}</div>
-                        <div className="text-[11px] text-cream/55">{b.trek_date} ({b.party_size} pax)</div>
+                        <div className="text-[11px] text-cream/55 flex flex-wrap items-center gap-1.5">
+                          <span>{b.trek_date} ({b.party_size} pax)</span>
+                          {b.package_variant && (
+                            <span className="px-1.5 py-0.5 rounded bg-cream/10 text-[10px] font-semibold text-cream/85">
+                              {b.package_variant === 'without_transport' ? 'Without Transport' : 'With Transport'}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-3 text-right font-mono">{formatPaise(b.total_amount_paise ?? b.final_amount_paise)}</td>
                       <td className="py-3 px-3 text-right font-mono text-moss">{formatPaise(b.total_paid_paise ?? 0)}</td>
@@ -1247,7 +1285,7 @@ function RecordPaymentModal({ booking, business, payments, onClose, onSaved }) {
       const storagePath = `${booking.user_id || 'manual-customers'}/${booking.id}/${data.invoice_number}.pdf`;
       const up = await uploadPrivateBookingPdf({ storagePath, pdfBytes: pdf.bytes });
       if (up.ok) {
-        await supabase.from('booking_documents').insert({
+        const { error: docErr } = await supabase.from('booking_documents').insert({
           booking_id: booking.id,
           invoice_id: data.invoice_id,
           user_id: booking.user_id || null,
@@ -1257,6 +1295,7 @@ function RecordPaymentModal({ booking, business, payments, onClose, onSaved }) {
           mime_type: 'application/pdf',
           file_size_bytes: pdf.bytes.byteLength,
         });
+        if (docErr) toast(`Payment recorded, but PDF metadata save failed: ${docErr.message}`, 'error');
       }
 
       const tmpl = data.payment_status === 'fully_paid' || data.payment_status === 'paid'
@@ -1295,7 +1334,7 @@ function RecordPaymentModal({ booking, business, payments, onClose, onSaved }) {
         <div className="flex justify-between items-center border-b border-cream/10 pb-2.5">
           <div>
             <div className="text-[10px] uppercase tracking-wider text-ember font-bold">Record Verified Payment</div>
-            <div className="font-mono font-bold text-sm">{booking.booking_code} — {booking.customer_name}</div>
+            <div className="font-mono font-bold text-sm">{booking.booking_code} — {booking.full_name || booking.customer_name}</div>
           </div>
           <button type="button" onClick={onClose} className="text-cream/60 hover:text-cream">Close</button>
         </div>
@@ -1370,9 +1409,40 @@ function CancellationPanel({ cancellations, bookings, canMutate, business, onUpd
   async function processDecision(e) {
     e.preventDefault();
     if (!active || !canMutate) return;
+    const bkForCheck = bookings.find((b) => b.id === active.booking_id);
+    const parsedRefundInr = refundAmountInr === '' ? 0 : Number(refundAmountInr);
+    if (!Number.isFinite(parsedRefundInr) || parsedRefundInr < 0) {
+      toast('Refund amount must be a valid non-negative number.', 'error');
+      return;
+    }
+    const amountPaise = refundAmountInr !== '' ? inrToPaise(parsedRefundInr) : 0;
+    const paidCapPaise = Number(bkForCheck?.total_paid_paise ?? 0);
+    if (bkForCheck && amountPaise > paidCapPaise) {
+      toast(`Refund amount cannot exceed verified paid amount (₹${(paidCapPaise / 100).toLocaleString('en-IN')}).`, 'error');
+      return;
+    }
+    if (active.status === 'approved' || active.status === 'rejected') {
+      toast(`Cancellation request is already finalized (${active.status}).`, 'error');
+      return;
+    }
+    if (decision === 'rejected' && ['approved', 'refund_processing', 'partially_refunded', 'refunded'].includes(refundStatus)) {
+      toast('Rejected cancellations cannot use an approved or payout refund status.', 'error');
+      return;
+    }
+    if (decision === 'rejected' && amountPaise > 0) {
+      toast('Rejected cancellations must have a zero refund amount.', 'error');
+      return;
+    }
+    if ((refundStatus === 'refunded' || refundStatus === 'partially_refunded') && amountPaise <= 0) {
+      toast('Enter a positive refund amount before marking refunded or partially refunded.', 'error');
+      return;
+    }
+    if ((refundStatus === 'refunded' || refundStatus === 'partially_refunded') && !refundRef.trim()) {
+      toast('Enter a bank/UPI/Razorpay refund reference before marking refunded.', 'error');
+      return;
+    }
     setBusy(true);
     try {
-      const amountPaise = refundAmountInr !== '' ? inrToPaise(Number(refundAmountInr)) : 0;
       const { data, error } = await supabase.rpc('admin_process_cancellation_refund', {
         p_cancellation_id: active.id,
         p_decision: decision,
@@ -1396,6 +1466,11 @@ function CancellationPanel({ cancellations, bookings, canMutate, business, onUpd
           customerEmail: bk.customer_email,
           contactPhone: bk.phone,
           trekName: bk.trek_name,
+          packageVariantLabel: bk.package_variant === 'without_transport'
+            ? 'Without Transport'
+            : bk.package_variant === 'with_transport'
+              ? 'With Transport'
+              : (bk.package_label || null),
           departureDate: bk.trek_date,
           travellerCount: bk.party_size,
           totalAmountPaise: bk.total_amount_paise ?? bk.final_amount_paise ?? 0,
@@ -1491,7 +1566,7 @@ function CancellationPanel({ cancellations, bookings, canMutate, business, onUpd
               <option value="refunded">Fully Refunded</option>
               <option value="rejected">No Refund / Rejected</option>
             </select>
-            <input type="number" min={0} placeholder="Refund Amount (INR)" value={refundAmountInr} onChange={(e) => setRefundAmountInr(e.target.value)} className="h-9 px-2.5 rounded bg-cream/[0.04] border border-cream/15" />
+            <input type="number" min={0} step="0.01" placeholder="Refund Amount (INR)" value={refundAmountInr} onChange={(e) => setRefundAmountInr(e.target.value)} className="h-9 px-2.5 rounded bg-cream/[0.04] border border-cream/15" />
             <input placeholder="Bank / Refund Ref" value={refundRef} onChange={(e) => setRefundRef(e.target.value)} className="h-9 px-2.5 rounded bg-cream/[0.04] border border-cream/15" />
           </div>
           <input placeholder="Finance approval notes" value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full h-9 px-2.5 rounded bg-cream/[0.04] border border-cream/15" />

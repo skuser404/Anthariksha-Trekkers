@@ -35,7 +35,8 @@ export const STATIC_PAGE_META = {
     title: 'Trekking Destinations in India | Anthariksha Trekkers',
     h1: 'Explore India by State, District & Trailhead',
     description: 'Find treks and travel guides by state and district, including Chikkamagaluru, Kodagu, Shivamogga, Tamil Nadu, Kerala, Maharashtra and Andhra Pradesh.',
-    intro: 'Browse regional guides, Western Ghats trailheads and trekking districts.'
+    intro: 'Browse regional guides, Western Ghats trailheads and trekking districts.',
+    ogImage: '/images/web/blue-sky-ridge-1600.webp'
   },
   '/explore': {
     title: 'Explore Trips by Category | Anthariksha Trekkers',
@@ -76,7 +77,8 @@ export const STATIC_PAGE_META = {
     title: 'Gokarna Beach New Year 2027 Trip | Anthariksha Trekkers',
     h1: 'Gokarna Beachside New Year 2027',
     description: 'Two-day Gokarna New Year 2027 trip from Bangalore with a beachside celebration, bonfire and a Murudeshwara stop. See the plan and terms.',
-    intro: 'A beachside New Year celebration at Gokarna with a Murudeshwara stop on the way home.'
+    intro: 'A beachside New Year celebration at Gokarna with a Murudeshwara stop on the way home.',
+    ogImage: '/images/web/campaign-gokarna-new-year-2027-1344.webp'
   },
   '/gallery': {
     title: 'Trek Photo Gallery | Anthariksha Trekkers',
@@ -152,10 +154,19 @@ export function brandTitle(title) {
   return full.length <= TITLE_MAX ? full : t;
 }
 
+const ABBREVIATION_END = /\b(?:St|Dr|Mt|Ft|No|Sr|Jr|Rd|vs|c|ca|approx)\.$/;
+
 /** Cuts at a word boundary so a search result never ends mid-word. */
 export function clampDescription(text, max = DESCRIPTION_MAX) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
   if (clean.length <= max) return clean;
+  // Last full sentence that fits; "St." / "Dr." / "c." are abbreviations, not sentence ends.
+  let sentence = '';
+  for (const m of clean.slice(0, max + 1).matchAll(/[.!?](?=\s)/g)) {
+    const s = clean.slice(0, m.index + 1);
+    if (!ABBREVIATION_END.test(s)) sentence = s;
+  }
+  if (sentence.length >= 100) return sentence;
   const cut = clean.slice(0, max - 1);
   const space = cut.lastIndexOf(' ');
   return `${(space > 90 ? cut.slice(0, space) : cut).replace(/[\s,;:.\-–—]+$/, '')}…`;
@@ -170,9 +181,12 @@ const hasNumber = (v) => /\d/.test(String(v || ''));
 export function trekMeta(trek) {
   const road = /km$/.test(String(trek.fromBangalore || '').trim());
   const name = trek.name;
+  const comingSoon = String(trek.availabilityStatus || '').toLowerCase() === 'coming_soon'
+    || /\b(upcoming|tba|to be announced)\b/i.test(String(trek.bestSeason || ''));
+  const label = comingSoon ? 'Coming Soon' : 'Itinerary & Price';
   const title = [
-    road ? `${name} from Bangalore: Itinerary & Price` : null,
-    `${name}: Itinerary & Price`
+    road ? `${name} from Bangalore: ${label}` : null,
+    `${name}: ${label}`
   ].find((t) => t && t.length <= TITLE_MAX) || name;
   const region = trek.region || trek.location || '';
   const where = region ? ` in ${String(region).replace(/\s*·\s*/g, ', ')}` : '';
@@ -182,10 +196,19 @@ export function trekMeta(trek) {
     hasNumber(trek.distance) ? trek.distance : null,
     road ? `about ${trek.fromBangalore} from Bangalore` : null
   ].filter(Boolean).join(', ');
-  const season = trek.bestSeason ? `, best season (${trek.bestSeason})` : '';
+  const lead = `${name}${where}${facts ? `: ${facts}` : ''}`;
+  const bestSeason = comingSoon ? '' : String(trek.bestSeason || '').trim();
+  const options = comingSoon
+    ? [`${lead}. Dates to be announced. See the planned day-wise route.`, `${lead}. Dates to be announced.`]
+    : [
+        bestSeason ? `${lead}. See the day-wise plan, best season (${bestSeason}) and booking options.` : null,
+        bestSeason ? `${lead}. Best season: ${bestSeason}. See the day-wise plan.` : null,
+        bestSeason ? `${lead}. Best season: ${bestSeason}.` : null,
+        `${lead}. See the day-wise plan and booking options.`
+      ].filter(Boolean);
   return {
     title: brandTitle(title),
-    description: clampDescription(`${name}${where}${facts ? `: ${facts}` : ''}. See the day-wise plan${season} and booking options.`)
+    description: options.find((d) => d.length <= DESCRIPTION_MAX) || clampDescription(options[options.length - 1])
   };
 }
 
@@ -195,6 +218,108 @@ export function placeMeta(place, typeLabel, guide = null) {
   return {
     title: brandTitle(`${place.name}: Treks & Trips`),
     description: clampDescription(`${place.name} (${String(typeLabel || 'destination').toLowerCase()}): listed treks, nearby stops and custom trip planning with ${BRAND}.`)
+  };
+}
+
+/*
+ * State travel guides (/tamil-nadu, /kerala, /maharashtra, /andhra-pradesh and their pages).
+ * Sprint B1: scripts/prerender.mjs and the state_tourism pages both call these builders, so the
+ * static HTML and the running app show the same title and description (before this, the app
+ * replaced each prerendered description with a different one after it loaded).
+ */
+const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+/** What a state destination page is, by its primary category (used when the summary is too long). */
+const GUIDE_KIND = {
+  adventure_outdoor: 'outdoor guide', beaches_coastal: 'beach guide', family_sightseeing: 'sightseeing guide',
+  heritage_forts: 'heritage guide', hill_stations: 'hill station guide', museums_culture: 'culture guide',
+  temples_pilgrimage: 'temple visit guide', trekking: 'trek guide', waterfalls_rivers: 'river and waterfall guide',
+  wildlife_nature: 'wildlife and nature guide'
+};
+/** "September to May (crisp winter views Dec–Feb)" -> "September to May"; "Year-round" -> "year-round". */
+const shortSeason = (s) => { const t = norm(String(s || '').replace(/\(.*?\)/g, '').split(/[;,]/)[0]); return /^year-round$/i.test(t) ? 'year-round' : t; };
+const mentions = (text, part) => Boolean(part) && norm(text).toLowerCase().includes(norm(part).toLowerCase());
+
+/** The first candidate within TITLE_MAX (branded when the brand still fits), else the shortest one. */
+function fitTitle(candidates) {
+  const list = [...new Set(candidates.map(norm).filter(Boolean))];
+  if (!list.length) return BRAND;
+  const fits = list.find((c) => c.length <= TITLE_MAX);
+  if (fits) return brandTitle(fits);
+  return list.reduce((a, b) => (b.length < a.length ? b : a));
+}
+
+/**
+ * A state destination page. The district is left out when the place name already contains it
+ * ("Madurai Meenakshi Temple & Historic Core, Madurai" → "…, Tamil Nadu"). h1 is the place name,
+ * as the app's page heading shows it.
+ */
+export function stateDestinationSeo(dest, stateName) {
+  const name = norm(dest?.name);
+  const district = norm(dest?.district);
+  const where = district && !mentions(name, district) ? district : '';
+  const title = fitTitle([
+    where ? `${name}, ${where}` : null,
+    stateName && !mentions(name, stateName) ? `${name}, ${stateName}` : null,
+    name
+  ]);
+  const place = [where, stateName].filter(Boolean).join(', ');
+  const summary = norm(dest?.short_summary) || 'Travel guide, highlights, nearest airport and railhead, best season and permits.';
+  const lead = `${name}${place ? ` in ${place}` : ''}`;
+  const full = `${lead}: ${summary}`;
+  if (full.length <= DESCRIPTION_MAX) return { title, h1: name, description: full };
+  const sentence = clampDescription(full);
+  if (!sentence.endsWith('…')) return { title, h1: name, description: sentence };
+  // The summary does not fit: describe what the page holds instead of cutting it mid-sentence.
+  const kind = GUIDE_KIND[dest?.primary_category] || 'travel guide';
+  const season = shortSeason(dest?.best_season);
+  const air = dest?.nearest_airport ? ' and nearest airport' : '';
+  const options = [
+    season ? `${lead}: ${kind} with highlights, best season (${season})${air}.` : null,
+    season ? `${lead}: ${kind}, best season (${season})${air}.` : null,
+    season && stateName ? `${name} in ${stateName}: ${kind}, best season (${season})${air}.` : null,
+    `${lead}: ${kind} with highlights${air}.`,
+    `${name}: ${kind} with highlights${air}.`
+  ].filter(Boolean);
+  return { title, h1: name, description: options.find((d) => d.length <= DESCRIPTION_MAX) || clampDescription(full) };
+}
+
+/** A state itinerary page. */
+export function stateItinerarySeo(itn, stateName) {
+  const t = norm(itn?.title);
+  const span = itn?.duration_days ? `${itn.duration_days}D/${itn.duration_nights ?? Math.max(0, itn.duration_days - 1)}N ` : '';
+  const summary = norm(itn?.subtitle || itn?.overview) || 'Day-by-day route and travel planning.';
+  const full = `${t} (${span}${stateName} itinerary): ${summary}`;
+  if (full.length <= DESCRIPTION_MAX) return { title: fitTitle([t]), description: full };
+  // Too long to show whole: state the trip length, grade and season instead of cutting the summary.
+  const days = itn?.duration_days ? `${itn.duration_days}-day ` : '';
+  const grade = itn?.difficulty ? `${String(itn.difficulty).toLowerCase()} ` : '';
+  const season = shortSeason(itn?.best_season);
+  const options = [
+    season ? `${t}: ${days}${grade}${stateName} itinerary with day-by-day route and stops. Best season: ${season}.` : null,
+    season ? `${t}: ${days}${stateName} itinerary, day-by-day route. Best season: ${season}.` : null,
+    `${t}: ${days}${stateName} itinerary with day-by-day route and stops.`,
+    `${t}: ${days}${stateName} itinerary.`
+  ].filter(Boolean);
+  return { title: fitTitle([t]), description: options.find((d) => d.length <= DESCRIPTION_MAX) || clampDescription(full) };
+}
+
+/** A state landing page. Counts come from the published static catalogue, as the sitemap does. */
+export function stateLandingSeo(stateName, destinationCount, itineraryCount) {
+  return {
+    title: fitTitle([`${stateName} Travel Guide & Itineraries`]),
+    description: clampDescription(
+      `Explore ${destinationCount} ${stateName} destinations and ${itineraryCount} multi-day itineraries: how to get there, best season, permits and custom trip planning from Bangalore.`
+    )
+  };
+}
+
+/** A state itinerary index page. */
+export function stateItinerariesSeo(stateName) {
+  return {
+    title: fitTitle([`${stateName} Itineraries`]),
+    description: clampDescription(
+      `Browse geographically ordered multi-day ${stateName} circuits, district stops and trek itineraries, with custom trip planning from Bangalore.`
+    )
   };
 }
 

@@ -27,7 +27,7 @@ import { TAMIL_NADU_IMAGES } from '../data/tamilNaduImages.js';
 import { KERALA_IMAGES } from '../data/keralaImages.js';
 import { MAHARASHTRA_IMAGES } from '../data/maharashtraImages.js';
 import { ANDHRA_PRADESH_IMAGES } from '../data/andhraPradeshImages.js';
-import { TREK_PRICES, normalizePricingStatus, normalizeCurrency, normalizePriceUnit } from './pricingRules.js';
+import { TREK_PRICES, isLockedComingSoonTrek, normalizePricingStatus, normalizeCurrency, normalizePriceUnit } from './pricingRules.js';
 
 export const EXPERIENCE_CATEGORIES = [
   { value: 'trekking', label: 'Indian Treks' },
@@ -219,9 +219,13 @@ export function buildUnifiedCatalogue({
 } = {}) {
   const dbTrekById = new Map((dbTreks || []).map((r) => [r.id, r]));
   const pricingByTrekId = new Map();
+  const tierRank = (row) => (row?.tier_key === 'default' ? 2 : row?.tier_key === 'standard' ? 1 : 0);
   for (const p of dbPricing || []) {
     if (!p?.trek_id) continue;
-    if (!pricingByTrekId.has(p.trek_id) || p.tier_key === 'default') pricingByTrekId.set(p.trek_id, p);
+    const cur = pricingByTrekId.get(p.trek_id);
+    if (!cur || tierRank(p) > tierRank(cur) || (tierRank(p) === tierRank(cur) && String(p.updated_at || '') > String(cur.updated_at || ''))) {
+      pricingByTrekId.set(p.trek_id, p);
+    }
   }
   const daysByTrekId = {};
   for (const d of dbItineraryDays || []) {
@@ -262,6 +266,7 @@ export function buildUnifiedCatalogue({
     const baseDays = normalizeDaysArray(db?.itinerary?.length ? db.itinerary : base.itinerary);
     const mergedDays = dbDays?.length ? dbDays : baseDays;
     const pricing = mergePricingFields(id, db, pricingByTrekId.get(id), TREK_PRICES[id] ?? base.price);
+    const lockedComingSoon = isLockedComingSoonTrek(id) || isLockedComingSoonTrek(db?.slug);
     const imgs = imagesByTrekId[id] || [];
     const gallery = imgs.length ? imgs.map((x) => x.image_url) : (db?.gallery?.length ? db.gallery : base.gallery || []);
     const coverImg = imgs.find((i) => i.is_cover)?.image_url || imgs[0]?.image_url || db?.image || base.image || extraGeo.fallbackImage || null;
@@ -282,12 +287,12 @@ export function buildUnifiedCatalogue({
       placeId: loc.place || extraGeo.placeId || db?.destination_id || null,
       experienceCategory: inferCategory(loc, { ...extraGeo, ...(db || {}) }),
       categories: loc.categories || [db?.experience_category || extraGeo.category || 'trekking'],
-      bookable: db?.bookable !== false,
+      bookable: lockedComingSoon ? false : db?.bookable !== false,
       difficulty: db?.difficulty || base.difficulty || '',
       duration: db?.duration || base.duration || '',
       distance: db?.distance || base.distance || '',
       altitude: db?.altitude || base.altitude || '',
-      bestSeason: db?.best_season || base.bestSeason || '',
+      bestSeason: lockedComingSoon ? 'Upcoming — Dates TBA' : (db?.best_season || base.bestSeason || ''),
       fromBangalore: db?.from_bangalore || base.fromBangalore || '',
       tag: db?.tag || base.tag || '',
       shortDescription: db?.short_description || base.tag || '',
@@ -308,10 +313,21 @@ export function buildUnifiedCatalogue({
       badge: db?.badge || null,
       featured: Boolean(db?.featured),
       isActive: db ? db.is_active !== false : true,
-      isOpen: db ? db.is_open !== false : true,
+      isOpen: lockedComingSoon ? false : (db ? db.is_open !== false : true),
       publicationStatus: db?.publication_status || 'published',
       displayOrder: db?.display_order ?? 100,
-      ...pricing
+      ...pricing,
+      ...(lockedComingSoon
+        ? {
+            availabilityStatus: 'coming_soon',
+            bookable: false,
+            isOpen: false,
+            price: null,
+            offerPrice: null,
+            groupPrice: null,
+            bestSeason: 'Upcoming — Dates TBA'
+          }
+        : {})
     });
   }
 
@@ -338,6 +354,11 @@ export function buildUnifiedCatalogue({
         name: db?.name || dbItn?.title || itn.title,
         sourceKind: 'state_itinerary',
         hasDbRow: Boolean(db || dbItn),
+        stateItineraryId: dbItn?.id || null,
+        hasDbStateItinerary: Boolean(dbItn),
+        itinerary_status: dbItn?.itinerary_status || db?.itinerary_status || 'tentative',
+        approvedBy: dbItn?.approved_by || null,
+        approvedAt: dbItn?.approved_at || null,
         persistedTable: 'treks',
         publicRoute: `/${stateSlug}/itineraries/${itn.slug}`,
         country: db?.country || 'India',

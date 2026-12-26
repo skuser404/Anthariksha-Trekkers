@@ -54,7 +54,8 @@ function rowToForm(r) {
 }
 
 export default function StateManagerView() {
-  const { canAccess, canMutate } = useAdminControl();
+  const { canAccess, canMutate: canMutateFn } = useAdminControl();
+  const canMutate = () => canMutateFn('treks', 'edit') || canMutateFn('cms', 'edit');
   const states = useTable('catalogue_states', { order: 'display_order' });
   const treks = useTable('treks', { select: 'id, name, state, publication_status', order: 'name' });
   const [filter, setFilter] = useState('all');

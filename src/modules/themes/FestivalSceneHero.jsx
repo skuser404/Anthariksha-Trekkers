@@ -32,7 +32,10 @@ import { EASE_EDITORIAL } from '../../design/motion.jsx';
 import { FestivalIcon, FestivalParticles } from './festival/ornaments.jsx';
 import { heroTreatment } from './festival/sceneColours.js';
 import { festivalDesignById } from '../../lib/festivalDesigns.js';
+import { localVariants } from '../../lib/media.js';
 import { computeCountdownParts, isSafeThemeImageUrl } from '../../lib/themeCore.js';
+import { useRegionalFestival } from '../../hooks/useRegionalFestival.js';
+import FestivalGreetingRotator from '../../components/FestivalGreetingRotator.jsx';
 
 const TRUST = [
   { icon: Compass, label: 'Curated Trek Experiences' },
@@ -73,9 +76,9 @@ function CountdownPill({ targetIso, tone }) {
   return (
     <p
       data-testid="festival-countdown"
-      className={`mt-5 inline-flex items-center gap-3 rounded-full px-4 py-2 text-[13px] font-semibold tabular-nums ${tone === 'dark' ? 'bg-black/35 text-white' : 'bg-white/80 text-charcoal'}`}
+      className={`mt-5 inline-flex flex-col sm:flex-row items-center gap-0.5 sm:gap-3 rounded-2xl sm:rounded-full px-4 py-2 text-[12.5px] sm:text-[13px] font-semibold tabular-nums max-w-[calc(100%-3.5rem)] sm:max-w-none ${tone === 'dark' ? 'bg-black/35 text-white' : 'bg-white/80 text-charcoal'}`}
     >
-      <span className="uppercase tracking-[0.14em] text-[11px] font-bold">Countdown · IST</span>
+      <span className="uppercase tracking-[0.14em] text-[10px] sm:text-[11px] font-bold">Countdown · IST</span>
       <span aria-live="off">{parts.days}d {parts.hours}h {parts.minutes}m {parts.seconds}s</span>
     </p>
   );
@@ -96,6 +99,7 @@ function Ribbon({ icon, children }) {
 }
 
 export default function FestivalSceneHero({ theme, category, onCategoryChange }) {
+  const regional = useRegionalFestival();
   const exp = (theme && theme.experience) || {};
   const design = festivalDesignById(exp.festivalDesign);
   const layout = ['split', 'centered', 'panorama'].includes(exp.heroScene) ? exp.heroScene : 'split';
@@ -157,11 +161,14 @@ export default function FestivalSceneHero({ theme, category, onCategoryChange })
       >
         <img
           src={photoSrc}
+          srcSet={localVariants(photoSrc)?.srcSet}
+          sizes="100vw"
           alt={`${theme?.name || 'Festival'} panoramic mountain landscape`}
           fetchpriority="high"
           onError={(e) => {
             if (!e.currentTarget.dataset.fallbackApplied) {
               e.currentTarget.dataset.fallbackApplied = '1';
+              e.currentTarget.removeAttribute('srcset');
               e.currentTarget.src = '/images/web/ridge-peak-1600.webp';
             }
           }}
@@ -173,7 +180,7 @@ export default function FestivalSceneHero({ theme, category, onCategoryChange })
         <FestivalParticles kind={design.scene.particles} effect={exp.animationEffect} pal={palette} />
 
         <div className={`${photoSrc ? 'relative w-full' : 'fx-hero-text relative w-full'}`}>
-          <Container className={`relative pt-[76px] sm:pt-16 pb-24 sm:pb-28 xl:pb-40 ${PAD[layout]}`}>
+          <Container className={`relative pt-[76px] sm:pt-16 pb-28 sm:pb-28 xl:pb-40 ${PAD[layout]}`}>
             <motion.div
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
@@ -181,6 +188,16 @@ export default function FestivalSceneHero({ theme, category, onCategoryChange })
               className={`fx-hero-copy ${COPY_WIDTH[layout]}`}
             >
               {exp.heroEyebrow && <Ribbon icon={design.ribbonIcon}>{exp.heroEyebrow}</Ribbon>}
+
+              {regional.hasActiveFestival && regional.greetings.length > 0 && (
+                <FestivalGreetingRotator
+                  greetings={regional.greetings}
+                  region={regional.region}
+                  onRegionChange={regional.setRegion}
+                  variant="hero"
+                  showRegionSwitcher
+                />
+              )}
 
               <h1 id="hero-title" className="fx-hero-title serif mt-5 font-semibold tracking-[-0.02em]">
                 {displayTitle ? (
@@ -230,7 +247,7 @@ export default function FestivalSceneHero({ theme, category, onCategoryChange })
       {/* Authentic photographic backdrop renders responsively across all viewports; no illustrated strip fallback. */}
       </div>
 
-      <Container id="search" className="relative z-20 -mt-20 sm:-mt-24 lg:-mt-28 scroll-mt-24">
+      <Container id="search" className="relative z-20 -mt-20 sm:-mt-24 lg:-mt-28 scroll-mt-header-gap">
         <motion.div
           className="mx-0 sm:mx-4 lg:mx-8"
           initial={{ opacity: 0, y: 24 }}

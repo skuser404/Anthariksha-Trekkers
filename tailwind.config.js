@@ -83,8 +83,10 @@ export default {
       spacing: {
         section: '5.5rem',
         'section-sm': '3.5rem',
-        // Page offset under the fixed header: base row + festive contact bar + announcement banner height.
-        header: 'calc(4.5rem + var(--anth-header-extra, 0px) + var(--ann-h, 0px))',
+        // Page offset under the fixed header: live measured header height (base row + festive bar + strip) + announcement banner height.
+        header: 'calc(var(--anth-header-h, calc(4.5rem + var(--anth-header-extra, 0px))) + var(--ann-h, 0px))',
+        'header-gap': 'calc(var(--anth-header-h, calc(4.5rem + var(--anth-header-extra, 0px))) + var(--ann-h, 0px) + 1.5rem)',
+        'header-nav': 'calc(var(--anth-header-h, calc(4.5rem + var(--anth-header-extra, 0px))) + var(--ann-h, 0px) + 4.5rem)',
         // The header's own navigation row (always 4.5rem).
         'header-row': '4.5rem'
       },

@@ -138,9 +138,10 @@ export default function RotatingTags() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.7 }}
-          className="eyebrow text-cream/75"
+          className="eyebrow text-cream/75 inline-flex items-center gap-2"
         >
-          ✦ Pick Your Next
+          <span className="h-1.5 w-1.5 rounded-full bg-ember" aria-hidden="true" />
+          Pick Your Next
         </motion.span>
 
         <div className="mt-6 lg:mt-10 h-[18vw] sm:h-[120px] lg:h-[180px] grid place-items-center relative">

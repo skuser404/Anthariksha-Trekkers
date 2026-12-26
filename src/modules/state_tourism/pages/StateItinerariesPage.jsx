@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Calendar, Compass, MapPin, Navigation, Route, SearchX } from 'lucide-react';
 import { Badge, Container, EmptyState, LoadingState, PageHero } from '../../../design/primitives.jsx';
 import { usePageTitle } from '../../../app/usePageTitle.js';
+import { stateItinerariesSeo } from '../../../config/seoMeta.js';
 import { fetchStateCatalog, getLocalStateCatalogSync, getStateConfig } from '../../../lib/stateTourism.js';
 
 export default function StateItinerariesPage({ stateCode = 'TN' }) {
   const cfg = getStateConfig(stateCode);
-  usePageTitle(`Curated ${cfg.name} Itineraries — Anthariksha Trekkers`, {
-    description: `Browse geographically ordered multi-day ${cfg.name} circuits, district stops, and trek itineraries with custom planning from Bangalore.`
-  });
+  // Same title and description as the prerendered page (src/config/seoMeta.js).
+  const indexSeo = stateItinerariesSeo(cfg.name);
+  usePageTitle(indexSeo.title, { description: indexSeo.description });
   const [catalog, setCatalog] = useState(() => getLocalStateCatalogSync(cfg.code));
   const [loading, setLoading] = useState(false);
   const [durationFilter, setDurationFilter] = useState('all');

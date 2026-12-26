@@ -47,6 +47,7 @@ export default function Gallery() {
         setShots(data.map(({ src, caption, alt_text, category, media_type }) => ({
           src,
           caption: caption || alt_text || '',
+          alt: alt_text || caption || '',
           category,
           media_type: media_type === 'video' ? 'video' : 'image'
         })));
@@ -210,7 +211,7 @@ function GalleryTile({ shot, index, onOpen }) {
           </span>
         </>
       ) : (
-        <img src={posterSrc} alt={shot.caption} loading="lazy" className="w-full h-auto object-cover" />
+        <img src={posterSrc} alt={shot.alt || shot.caption} loading="lazy" className="w-full h-auto object-cover" />
       )}
       <div className="absolute inset-0 ring-1 ring-mountain-600/0 group-hover:ring-mountain-600/40 transition duration-500 rounded-card pointer-events-none" />
       <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-black/70 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 text-left">

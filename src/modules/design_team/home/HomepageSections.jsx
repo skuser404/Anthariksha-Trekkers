@@ -135,7 +135,7 @@ export function WeekendGetaways({ experiences, loading, excludeGokarna = false }
         action={{ to: '/search?cat=explore&experience=weekend', label: 'All weekend trips' }}
       />
       {items.length ? (
-        <ExperienceRail items={items} loading={loading} label="Weekend getaways" cols="lg:grid-cols-3" />
+        <ExperienceRail items={items} loading={loading} label="Weekend getaways" cols="sm:grid-cols-2 lg:grid-cols-4" />
       ) : (
         <EmptyState icon={CalendarHeart} title="No weekend trips listed right now" />
       )}
@@ -230,7 +230,7 @@ export function FeaturedHomestays({ experiences }) {
   return (
     <Band tone="sand" labelledBy="homestays-title" nature nextTone="mist">
       <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-        <div className="lg:col-span-4">
+        <div className="lg:col-span-4 min-w-0">
           <SectionHeader
             tone="tinted"
             id="homestays-title"
@@ -243,7 +243,7 @@ export function FeaturedHomestays({ experiences }) {
             <ButtonLink to="/contact?topic=homestay-partner" variant="outline"><Handshake size={16} aria-hidden /> List your homestay</ButtonLink>
           </div>
         </div>
-        <div className="lg:col-span-8">
+        <div className="lg:col-span-8 min-w-0">
           {withStay.length ? (
             <CardRail cols="lg:grid-cols-3" label="Trips with a homestay night">
               {withStay.map((x, i) => <RailItem key={x.slug}><ExperienceCard exp={x} index={i} /></RailItem>)}
@@ -518,10 +518,10 @@ export function Newsletter({ id = "newsletter" }) {
   }
 
   return (
-    <section id={id} aria-labelledby="newsletter-title" className="bg-mist-50 pb-16 lg:pb-24 scroll-mt-24">
+    <section id={id} aria-labelledby="newsletter-title" className="bg-mist-50 pb-16 lg:pb-24 scroll-mt-header-gap">
       <Container>
         <Reveal className="relative overflow-hidden rounded-panel bg-forest-900 text-white px-6 py-10 sm:px-10 lg:px-14 lg:py-14">
-          <img src="/images/web/cta-mist-1600.webp" alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" loading="lazy" />
+          <img src="/images/web/cta-mist-1600.webp" alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-25" loading="lazy" />
           <div className="absolute inset-0 bg-gradient-to-r from-forest-900 via-forest-900/90 to-forest-900/40" aria-hidden />
           <div className="relative grid lg:grid-cols-2 gap-8 items-center">
             <div>
@@ -538,15 +538,15 @@ export function Newsletter({ id = "newsletter" }) {
                 </div>
               </div>
             ) : (
-              <form onSubmit={submit} noValidate className="grid sm:grid-cols-[1fr_1.3fr_auto] gap-2.5">
+              <form onSubmit={submit} noValidate className="min-w-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto] gap-2.5">
                 <label className="sr-only" htmlFor="nl-name">Your name</label>
-                <input id="nl-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" className="h-12 rounded-full bg-white px-5 text-[15px] text-charcoal placeholder:text-muted outline-none focus:ring-4 focus:ring-sky-500/40" />
+                <input id="nl-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" className="w-full min-w-0 h-12 rounded-full bg-white px-5 text-[15px] text-charcoal placeholder:text-muted outline-none focus:ring-4 focus:ring-sky-500/40" />
                 <label className="sr-only" htmlFor="nl-email">E-mail address</label>
-                <input id="nl-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" className="h-12 rounded-full bg-white px-5 text-[15px] text-charcoal placeholder:text-muted outline-none focus:ring-4 focus:ring-sky-500/40" />
-                <button type="submit" disabled={state.status === 'busy'} className="btn btn-on-dark h-12 px-6">
+                <input id="nl-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" className="w-full min-w-0 h-12 rounded-full bg-white px-5 text-[15px] text-charcoal placeholder:text-muted outline-none focus:ring-4 focus:ring-sky-500/40" />
+                <button type="submit" disabled={state.status === 'busy'} className="btn btn-on-dark h-12 px-6 w-full sm:col-span-2 xl:col-span-1 xl:w-auto justify-center whitespace-nowrap">
                   {state.status === 'busy' ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Mail size={16} aria-hidden />} Subscribe
                 </button>
-                <label className="sm:col-span-3 flex items-start gap-2.5 text-[12.5px] text-sand-100/90 cursor-pointer pt-1">
+                <label className="sm:col-span-2 xl:col-span-3 flex items-start gap-2.5 text-[12.5px] text-sand-100/90 cursor-pointer pt-1">
                   <input
                     type="checkbox"
                     checked={consented}
@@ -560,7 +560,7 @@ export function Newsletter({ id = "newsletter" }) {
                   </span>
                 </label>
                 {state.error && (
-                  <p role="alert" className="sm:col-span-3 text-[13.5px] font-semibold text-[#FFD2BF]">
+                  <p role="alert" className="sm:col-span-2 xl:col-span-3 text-[13.5px] font-semibold text-[#FFD2BF]">
                     {state.error}{' '}
                     {!supabaseEnabled && <a href={CONTACT.instagram} target="_blank" rel="noopener noreferrer" className="underline inline-flex items-center gap-1"><Instagram size={13} aria-hidden /> Instagram</a>}
                   </p>

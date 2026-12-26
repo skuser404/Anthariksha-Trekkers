@@ -43,7 +43,7 @@ export default function ContactUsFloat() {
   const option = 'flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-forest-900 hover:bg-surface-green outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30 transition-colors';
 
   return (
-    <div ref={rootRef} className="fixed bottom-[86px] right-4 md:bottom-6 md:right-6 z-30 flex flex-col items-end gap-3">
+    <div ref={rootRef} className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] right-3 md:bottom-6 md:right-6 z-30 flex flex-col items-end gap-3">
       <AnimatePresence>
         {open && (
           <motion.div
@@ -82,16 +82,19 @@ export default function ContactUsFloat() {
       <motion.button
         ref={triggerRef}
         type="button"
+        data-testid="contact-us-float"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls={panelId}
+        aria-label={open ? 'Close contact options' : 'Contact us'}
+        title={open ? 'Close' : 'Contact us'}
         initial={{ scale: 0, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ delay: 1.2, type: 'spring', stiffness: 200, damping: 18 }}
-        className="inline-flex items-center gap-2 rounded-full bg-forest-900 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-black/25 hover:bg-mountain-600 transition-colors outline-none focus-visible:ring-4 focus-visible:ring-sky-500/40"
+        className="inline-flex h-11 w-11 md:h-auto md:w-auto items-center justify-center gap-2 rounded-full bg-forest-900 p-0 md:px-4 md:py-3 text-sm font-semibold text-white shadow-lg shadow-black/25 hover:bg-mountain-600 transition-colors outline-none focus-visible:ring-4 focus-visible:ring-sky-500/40"
       >
         {open ? <X size={18} aria-hidden /> : <Headset size={18} aria-hidden />}
-        <span>{open ? 'Close' : 'Contact us'}</span>
+        <span className="hidden md:inline">{open ? 'Close' : 'Contact us'}</span>
       </motion.button>
     </div>
   );

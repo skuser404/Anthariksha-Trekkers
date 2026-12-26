@@ -23,6 +23,7 @@
  * HTTP error) falls back to the static catalogue and the build continues. Staging and
  * local staging builds use the static catalogue only. Nothing here prints URLs or keys.
  */
+import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import {
@@ -246,6 +247,11 @@ export async function collectSitemapEntries({
     for (const i of itineraries) {
       if (slugOk(i.slug, `${guide.code}-itinerary`)) add(`${guide.prefix}/itineraries/${i.slug}`, i.lastmod, 'stateItineraries');
     }
+    // The state hub lists its places and itineraries, and the index lists the itineraries, so
+    // their lastmod is the newest lastmod of what they list (doc 42, task T-05). A hub whose
+    // items carry no date keeps no lastmod; a date is never invented.
+    setLastmodIfKnown(entries, absoluteUrl(guide.prefix), [...destinations, ...itineraries]);
+    setLastmodIfKnown(entries, absoluteUrl(`${guide.prefix}/itineraries`), itineraries);
   }
 
   for (const e of entries) {
@@ -254,6 +260,41 @@ export async function collectSitemapEntries({
   if (entries[0]?.loc !== absoluteUrl('/')) throw new Error('sitemap: homepage missing');
 
   return { entries, source: db ? 'static catalogue + production database' : 'static catalogue', warning, counts, skipped };
+}
+
+/** Sets entry.lastmod to the newest valid YYYY-MM-DD lastmod among `items`, if any. */
+export function setLastmodIfKnown(entries, loc, items) {
+  const entry = entries.find((e) => e.loc === loc);
+  if (!entry) return;
+  const dates = items.map((x) => x?.lastmod).filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d));
+  if (dates.length) entry.lastmod = dates.sort().pop();
+}
+
+/** The file the prerender step writes for a sitemap URL (cleanUrls: /a/b → a/b.html). */
+export function prerenderedFileFor(outDir, loc) {
+  const path = loc.startsWith(SITE_ORIGIN) ? loc.slice(SITE_ORIGIN.length) || '/' : loc;
+  return path === '/' ? join(outDir, 'index.html') : join(outDir, `${path.slice(1)}.html`);
+}
+
+/** Splits entries into those with a prerendered page in outDir and those without (doc 42 T-04). */
+export function partitionByPrerenderedPage(outDir, entries) {
+  const kept = [];
+  const missing = [];
+  for (const e of entries) (existsSync(prerenderedFileFor(outDir, e.loc)) ? kept : missing).push(e);
+  return { kept, missing };
+}
+
+/** Writes sitemap.xml (or a sitemap index plus parts) for the given entries. */
+export async function writeSitemapEntries(filePath, entries, { maxUrls = SITEMAP_MAX_URLS } = {}) {
+  await mkdir(dirname(filePath), { recursive: true });
+  const parts = splitSitemap(entries, maxUrls);
+  if (!parts) {
+    await writeFile(filePath, renderSitemapXml(entries), 'utf8');
+    return { files: [basename(filePath)], index: false };
+  }
+  for (const part of parts) await writeFile(join(dirname(filePath), part.name), renderSitemapXml(part.entries), 'utf8');
+  await writeFile(filePath, renderSitemapIndexXml(parts.map((p) => p.url)), 'utf8');
+  return { files: [basename(filePath), ...parts.map((p) => p.name)], index: true };
 }
 
 const XML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
@@ -299,13 +340,6 @@ export function splitSitemap(entries, maxUrls = SITEMAP_MAX_URLS) {
 
 export async function writeSitemap(filePath, options, { maxUrls = SITEMAP_MAX_URLS } = {}) {
   const result = await collectSitemapEntries(options);
-  await mkdir(dirname(filePath), { recursive: true });
-  const parts = splitSitemap(result.entries, maxUrls);
-  if (!parts) {
-    await writeFile(filePath, renderSitemapXml(result.entries), 'utf8');
-    return { ...result, files: [basename(filePath)], index: false };
-  }
-  for (const part of parts) await writeFile(join(dirname(filePath), part.name), renderSitemapXml(part.entries), 'utf8');
-  await writeFile(filePath, renderSitemapIndexXml(parts.map((p) => p.url)), 'utf8');
-  return { ...result, files: [basename(filePath), ...parts.map((p) => p.name)], index: true };
+  const written = await writeSitemapEntries(filePath, result.entries, { maxUrls });
+  return { ...result, ...written };
 }

@@ -86,7 +86,7 @@ export async function fetchPayment(fetchImpl, creds, paymentId) {
   return {
     id: data.id,
     order_id: data.order_id || null,
-    amount: Number(data.amount),
+    amount: data.amount == null ? null : Number(data.amount),
     currency: String(data.currency || ''),
     status: String(data.status || '')
   };
@@ -103,7 +103,7 @@ export function parseWebhookEvent(body) {
     type,
     orderId: ORDER_ID_RE.test(String(orderId || '')) ? orderId : null,
     paymentId: PAYMENT_ID_RE.test(String(paymentId || '')) ? paymentId : null,
-    amount: Number.isFinite(Number(pay?.amount)) ? Number(pay.amount) : null,
+    amount: pay?.amount != null && Number.isFinite(Number(pay.amount)) ? Number(pay.amount) : null,
     currency: typeof pay?.currency === 'string' ? pay.currency : null,
     status: typeof pay?.status === 'string' ? pay.status : null
   };

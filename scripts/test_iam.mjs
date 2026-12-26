@@ -238,7 +238,13 @@ function iamMock({
     const from = (table) => {
       const q = {
         select: () => q, eq: () => q, is: () => q,
-        maybeSingle: async () => (table === 'admin_role_assignments' ? { data: assignment, error: null } : { data: null, error: null }),
+        maybeSingle: async () => (
+          table === 'admin_role_assignments'
+            ? { data: assignment, error: null }
+            : table === 'profiles'
+              ? { data: { role: 'admin', account_status: 'active' }, error: null }
+              : { data: null, error: null }
+        ),
         update: (row) => { calls.updates.push({ table, row }); return q; },
         insert: async (row) => { calls.inserts.push({ table, row }); return { error: null }; },
         then: (res) => res({ error: null })

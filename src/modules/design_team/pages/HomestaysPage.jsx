@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { experienceModalLinkState } from '../../../app/experienceNav.js';
+import { Link } from 'react-router-dom';
 import { Home, MapPin, BedDouble, Utensils, ShieldCheck, ArrowRight, Handshake, Compass } from 'lucide-react';
 import { PageHero, Container, SectionHeader, ButtonLink, CardSkeleton, EmptyState } from '../../../design/primitives.jsx';
 import DriveImage from '../../../components/DriveImage.jsx';
@@ -25,17 +24,13 @@ function amenitiesFor(exp) {
     });
   }
   if (!list.length) {
-    list.push('Local village homestay accommodation');
-    if (/meal|breakfast|dinner/i.test(exp?.text || '')) list.push('Traditional trail meals included');
-    list.push('Guided trek coordination');
+    list.push('Stay & meal inclusions confirmed on enquiry');
   }
   return list.slice(0, 4);
 }
 
 export default function HomestaysPage() {
   usePageTitle('Homestays & Mountain Stays');
-  const location = useLocation();
-  const modalState = experienceModalLinkState(location);
   const { experiences, loading } = useCatalog();
   const { homestays: dbHomestays, loading: staysLoading } = usePublicHomestays();
   const [regionFilter, setRegionFilter] = useState('All');
@@ -256,7 +251,11 @@ export default function HomestaysPage() {
                         <p className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-sand-100">
                           <MapPin size={12} aria-hidden /> {exp.location}
                         </p>
-                        <h3 className="serif text-[21px] font-medium leading-tight mt-0.5">{exp.title}</h3>
+                        <h3 className="serif text-[21px] font-medium leading-tight mt-0.5">
+                          <Link to={`/experiences/${exp.slug}`} className="hover:underline outline-none focus-visible:underline">
+                            {exp.title}
+                          </Link>
+                        </h3>
                       </div>
                     </div>
 
@@ -299,7 +298,7 @@ export default function HomestaysPage() {
                           )}
                         </div>
                         <div className="flex items-center gap-2">
-                          <Link to={`/experiences/${exp.slug}`} state={modalState} className="btn btn-secondary btn-sm">
+                          <Link to={`/experiences/${exp.slug}`} className="btn btn-secondary btn-sm">
                             Details
                           </Link>
                           {pricing.bookingAllowed ? (
@@ -307,9 +306,16 @@ export default function HomestaysPage() {
                               type="button"
                               onClick={() => openBooking({
                                 id: exp.id || exp.slug,
+                                slug: exp.slug,
                                 name: exp.title,
-                                price: exp.price,
-                                offerPrice: exp.offerPrice,
+                                region: exp.location,
+                                priceInr: pricing.hasPrice && pricing.sellingPaise != null ? Math.round(pricing.sellingPaise / 100) : exp.price,
+                                displayedUnitPricePaise: pricing.hasPrice && pricing.sellingPaise != null ? Math.round(pricing.sellingPaise) : null,
+                                originalPriceInr: exp.price,
+                                pricing,
+                                pricingTier: exp.pricingTier || null,
+                                supportsTransportVariants: true,
+                                durationDays: exp.durationDays,
                                 availabilityStatus: pricing.availabilityStatus,
                                 bookingAllowed: true
                               })}

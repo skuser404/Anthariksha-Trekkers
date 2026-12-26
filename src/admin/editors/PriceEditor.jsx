@@ -6,7 +6,7 @@
  *   2. Closed      : Price input hidden & never required; disables booking; preserves history.
  *   3. Coming Soon : Optional starting price (can be undecided); marks Upcoming; booking disabled.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { History, Lock, Info } from 'lucide-react';
 import { useAdminControl } from '../adminSessionContext.jsx';
 import {
@@ -15,6 +15,7 @@ import {
   PRICING_STATUS,
   PRICING_STATUS_OPTIONS,
   formatMoney,
+  isLockedComingSoonTrek,
   priceUnitLabel,
   pricingStatusLabel,
   validatePricingInput
@@ -41,20 +42,36 @@ export default function PriceEditor() {
   });
 
   const [editingTrip, setEditingTrip] = useState(null);
+  const [editingTierUpdatedAt, setEditingTierUpdatedAt] = useState(null);
   const [draft, setDraft] = useState({});
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+
+  const activeTierFor = (trekId) =>
+    raw.pricing?.find((p) => p.trek_id === trekId && p.is_active && p.tier_key === 'default') ||
+    raw.pricing?.find((p) => p.trek_id === trekId && p.is_active && p.tier_key === 'standard') ||
+    raw.pricing?.find((p) => p.trek_id === trekId && p.is_active) ||
+    null;
 
   const visible = useMemo(() => filterCatalogueTrips(trips, filters), [trips, filters]);
   const historyRows = useMemo(() => raw.history || [], [raw.history]);
 
   function startEdit(t) {
+    const tier = activeTierFor(t.id);
     setEditingTrip(t);
+    setEditingTierUpdatedAt(tier?.updated_at || null);
     setDraft({
       status: t.availabilityStatus || PRICING_STATUS.COMING_SOON,
       startingPrice: t.availabilityStatus === PRICING_STATUS.CLOSED ? '' : (t.price ?? ''),
       offerPrice: t.offerPrice ?? '',
       groupPrice: t.groupPrice ?? '',
       minGroupSize: t.minGroupSize ?? '',
+      withTransportPrice: tier?.with_transport_price_paise != null ? String(Math.round(tier.with_transport_price_paise / 100)) : '',
+      withoutTransportPrice: tier?.without_transport_price_paise != null ? String(Math.round(tier.without_transport_price_paise / 100)) : '',
+      withTransportAvailable: tier?.with_transport_available !== false,
+      withoutTransportAvailable: tier?.without_transport_available !== false,
+      transportDetails: tier?.transport_details || '',
+      selfArrivalReportingPoint: tier?.self_arrival_reporting_point || '',
       currency: t.currency || 'INR',
       priceUnit: t.priceUnit || 'per_person',
       effectiveDate: t.effectiveDate || new Date().toISOString().slice(0, 10),
@@ -63,6 +80,13 @@ export default function PriceEditor() {
   }
 
   function handleStatusChange(nextStatus) {
+    if (
+      (isLockedComingSoonTrek(editingTrip?.id) || isLockedComingSoonTrek(editingTrip?.slug)) &&
+      nextStatus === PRICING_STATUS.AVAILABLE
+    ) {
+      toast('Skandagiri is owner-locked to Coming Soon. Available status is disabled.', 'error');
+      return;
+    }
     setDraft((prev) => ({
       ...prev,
       status: nextStatus,
@@ -74,19 +98,35 @@ export default function PriceEditor() {
   const validation = useMemo(() => validatePricingInput(draft), [draft]);
 
   async function save() {
-    if (!editingTrip) return;
+    if (!editingTrip || savingRef.current) return;
     if (!canEdit) return toast('Your role cannot edit pricing.', 'error');
+    if (
+      (isLockedComingSoonTrek(editingTrip?.id) || isLockedComingSoonTrek(editingTrip?.slug)) &&
+      draft.status === PRICING_STATUS.AVAILABLE
+    ) {
+      return toast('Skandagiri is owner-locked to Coming Soon. Available status cannot be saved.', 'error');
+    }
     if (!validation.ok) return toast(validation.errors[0], 'error');
 
+    savingRef.current = true;
     setSaving(true);
     try {
-      await saveUnifiedPricingRecord(editingTrip, draft, { user });
-      toast(`Pricing saved for ${editingTrip.name} (${pricingStatusLabel(validation.normalized.status)}).`);
+      const res = await saveUnifiedPricingRecord(editingTrip, draft, {
+        user,
+        expectedUpdatedAt: editingTierUpdatedAt
+      });
+      if (res?.warning) {
+        toast(res.warning, 'warning');
+      } else {
+        toast(`Pricing saved for ${editingTrip.name} (${pricingStatusLabel(validation.normalized.status)}).`);
+      }
       setEditingTrip(null);
+      setEditingTierUpdatedAt(null);
       await reload();
     } catch (e) {
       toast(e?.message || 'Could not save pricing.', 'error');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -210,6 +250,66 @@ export default function PriceEditor() {
             </div>
           )}
 
+          {draft.status !== PRICING_STATUS.CLOSED && (
+            <div className="rounded-xl border border-cream/15 bg-base/40 p-4 space-y-3" data-testid="transport-variant-admin-panel">
+              <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-amber-200">
+                Transport Package Options (With Transport vs Without Transport)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <Field label="With Transport Price (INR)" hint="Leave blank to use Starting / Offer Price.">
+                  <TextInput
+                    type="number"
+                    min="1"
+                    value={draft.withTransportPrice}
+                    onChange={(v) => setDraft((p) => ({ ...p, withTransportPrice: v }))}
+                    placeholder="Optional override"
+                  />
+                </Field>
+                <Field label="Without Transport Price (INR)" hint="Leave blank if not yet verified (shows 'On enquiry').">
+                  <TextInput
+                    type="number"
+                    min="1"
+                    value={draft.withoutTransportPrice}
+                    onChange={(v) => setDraft((p) => ({ ...p, withoutTransportPrice: v }))}
+                    placeholder="Not configured"
+                  />
+                </Field>
+                <label className="flex items-center gap-2 text-xs text-cream/85 pt-5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={draft.withTransportAvailable !== false}
+                    onChange={(e) => setDraft((p) => ({ ...p, withTransportAvailable: e.target.checked }))}
+                  />
+                  With Transport available
+                </label>
+                <label className="flex items-center gap-2 text-xs text-cream/85 pt-5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={draft.withoutTransportAvailable !== false}
+                    onChange={(e) => setDraft((p) => ({ ...p, withoutTransportAvailable: e.target.checked }))}
+                  />
+                  Without Transport available
+                </label>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field label="Transport Inclusions / Pickup Summary">
+                  <TextInput
+                    value={draft.transportDetails}
+                    onChange={(v) => setDraft((p) => ({ ...p, transportDetails: v }))}
+                    placeholder="e.g. Round-trip non-AC Tempo Traveller from Bangalore"
+                  />
+                </Field>
+                <Field label="Self-Arrival Reporting Point">
+                  <TextInput
+                    value={draft.selfArrivalReportingPoint}
+                    onChange={(v) => setDraft((p) => ({ ...p, selfArrivalReportingPoint: v }))}
+                    placeholder="e.g. Mullodi base camp homestay by 6:00 AM"
+                  />
+                </Field>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Field label="Effective Date">
               <TextInput
@@ -297,6 +397,17 @@ export default function PriceEditor() {
                   <td className="px-4 py-3 text-xs text-cream/80">
                     {t.offerPrice ? <div className="text-ember font-semibold">Offer: {formatMoney(t.offerPrice, t.currency)}</div> : null}
                     {t.groupPrice ? <div>Group: {formatMoney(t.groupPrice, t.currency)}</div> : (!t.offerPrice && <span className="text-cream/35">—</span>)}
+                    {(() => {
+                      const tier = activeTierFor(t.id);
+                      const hasWithout = tier?.without_transport_price_paise != null && tier.without_transport_price_paise > 0;
+                      return (
+                        <div className={`mt-1 text-[10.5px] font-semibold ${hasWithout ? 'text-emerald-300' : 'text-amber-200/75'}`}>
+                          {hasWithout
+                            ? `No-transport: ${formatMoney(Math.round(tier.without_transport_price_paise / 100), t.currency)}`
+                            : 'Needs Without-Transport price'}
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td className="px-4 py-3 text-xs text-cream/70">
                     <div>{priceUnitLabel(t.priceUnit)} · {t.currency}</div>

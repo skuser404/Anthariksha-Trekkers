@@ -1,29 +1,50 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Search } from 'lucide-react';
+import {
+  Backpack, Briefcase, Building2, Bus, Camera, Compass, Globe2,
+  GraduationCap, Heart, Landmark, Mountain, Search, Sparkles, Tent, Users, Waves
+} from 'lucide-react';
 import { supabase, supabaseEnabled } from '../lib/supabase.js';
 import { INDIA_DESTINATIONS, INTL_DESTINATIONS } from '../lib/destinations.js';
 
 // Which suggestion list each text field uses
 const LIST_FOR = { destination: 'india-destinations', country: 'intl-destinations', city: 'intl-destinations' };
 
+const CAT_ICONS = {
+  trekking: Mountain,
+  sightseeing: Camera,
+  camping: Tent,
+  beach: Waves,
+  weekend: Bus,
+  backpacking: Backpack,
+  holiday: Briefcase,
+  international: Globe2,
+  couple: Heart,
+  family: Users,
+  college: GraduationCap,
+  corporate: Building2,
+  pilgrimage: Landmark,
+  oneday: Compass,
+  custom: Sparkles
+};
+
 // Static fallback — mirrors the trip_categories seed. Admin edits in DB win.
 const FALLBACK_CATS = [
-  { cat_key: 'trekking',      label: 'Trekking',            emoji: '🏔' },
-  { cat_key: 'sightseeing',   label: 'Sightseeing',         emoji: '🌄' },
-  { cat_key: 'camping',       label: 'Camping',             emoji: '🏕' },
-  { cat_key: 'beach',         label: 'Beach Trips',         emoji: '🏖' },
-  { cat_key: 'weekend',       label: 'Weekend Getaways',    emoji: '🚌' },
-  { cat_key: 'backpacking',   label: 'Backpacking',         emoji: '🎒' },
-  { cat_key: 'holiday',       label: 'Holiday Packages',    emoji: '🧳' },
-  { cat_key: 'international', label: 'International Trips', emoji: '🌏' },
-  { cat_key: 'couple',        label: 'Couple Packages',     emoji: '❤️' },
-  { cat_key: 'family',        label: 'Family Packages',     emoji: '👨‍👩‍👧' },
-  { cat_key: 'college',       label: 'College Trips',       emoji: '🎓' },
-  { cat_key: 'corporate',     label: 'Corporate Trips',     emoji: '🏢' },
-  { cat_key: 'pilgrimage',    label: 'Pilgrimage Tours',    emoji: '🛕' },
-  { cat_key: 'oneday',        label: 'One Day Trips',       emoji: '🚐' },
-  { cat_key: 'custom',        label: 'Custom Trip Planner', emoji: '✨' }
+  { cat_key: 'trekking',      label: 'Trekking' },
+  { cat_key: 'sightseeing',   label: 'Sightseeing' },
+  { cat_key: 'camping',       label: 'Camping' },
+  { cat_key: 'beach',         label: 'Beach Trips' },
+  { cat_key: 'weekend',       label: 'Weekend Getaways' },
+  { cat_key: 'backpacking',   label: 'Backpacking' },
+  { cat_key: 'holiday',       label: 'Holiday Packages' },
+  { cat_key: 'international', label: 'International Trips' },
+  { cat_key: 'couple',        label: 'Couple Packages' },
+  { cat_key: 'family',        label: 'Family Packages' },
+  { cat_key: 'college',       label: 'College Trips' },
+  { cat_key: 'corporate',     label: 'Corporate Trips' },
+  { cat_key: 'pilgrimage',    label: 'Pilgrimage Tours' },
+  { cat_key: 'oneday',        label: 'One Day Trips' },
+  { cat_key: 'custom',        label: 'Custom Trip Planner' }
 ];
 
 const BUDGETS = ['Under ₹3,000', '₹3,000–₹5,000', '₹5,000–₹10,000', '₹10,000–₹25,000', '₹25,000+'];
@@ -176,21 +197,24 @@ export default function SearchWidget() {
           {/* Category tabs — hidden scrollbar + right fade hint */}
           <div className="relative border-b border-cream/10">
             <div className="flex gap-1 overflow-x-auto scrollbar-none px-3 py-3 pr-14" role="tablist" aria-label="Trip categories">
-              {cats.map((c) => (
-                <button
-                  key={c.cat_key}
-                  role="tab"
-                  aria-selected={active === c.cat_key}
-                  onClick={() => pick(c.cat_key)}
-                  className={`shrink-0 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-all ${
-                    active === c.cat_key
-                      ? 'bg-ember text-cream shadow-lg shadow-ember/25'
-                      : 'text-cream/60 hover:text-cream hover:bg-cream/[0.06] border border-transparent hover:border-cream/10'
-                  }`}
-                >
-                  <span aria-hidden>{c.emoji}</span> {c.label}
-                </button>
-              ))}
+              {cats.map((c) => {
+                const Icon = CAT_ICONS[c.cat_key] || Compass;
+                return (
+                  <button
+                    key={c.cat_key}
+                    role="tab"
+                    aria-selected={active === c.cat_key}
+                    onClick={() => pick(c.cat_key)}
+                    className={`shrink-0 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-all ${
+                      active === c.cat_key
+                        ? 'bg-ember text-cream shadow-lg shadow-ember/25'
+                        : 'text-cream/60 hover:text-cream hover:bg-cream/[0.06] border border-transparent hover:border-cream/10'
+                    }`}
+                  >
+                    <Icon size={14} strokeWidth={1.9} aria-hidden="true" /> {c.label}
+                  </button>
+                );
+              })}
             </div>
             <div className="pointer-events-none absolute inset-y-0 right-0 w-14 bg-gradient-to-l from-ink/95 to-transparent" aria-hidden />
           </div>

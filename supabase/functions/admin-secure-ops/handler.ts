@@ -76,7 +76,7 @@ export function hasCrLfOrNull(value) {
   return HEADER_INJECTION_RE.test(String(value || ''));
 }
 
-export function validateTrustedSmtpConfig({ smtpRow, smtpSecret, approvedHostsRaw }) {
+export function validateTrustedSmtpConfig({ smtpRow, smtpSecret, approvedHostsRaw, enforceAllowlistRaw }) {
   if (!smtpRow || typeof smtpRow !== 'object') {
     return { ok: false, error: 'SMTP configuration missing in email_settings.' };
   }
@@ -129,6 +129,18 @@ export function validateTrustedSmtpConfig({ smtpRow, smtpSecret, approvedHostsRa
     if (approvedHosts.length > 0 && !approvedHosts.includes(smtpHost)) {
       return { ok: false, error: 'Configured SMTP host is not in APPROVED_SMTP_HOSTS allowlist.' };
     }
+    const enforceVal = enforceAllowlistRaw !== undefined ? enforceAllowlistRaw : globalThis?.Deno?.env?.get?.('ENFORCE_SMTP_ALLOWLIST');
+    const runtimeEnv = String(
+      globalThis?.Deno?.env?.get?.('ENVIRONMENT') ||
+      globalThis?.Deno?.env?.get?.('APP_ENV') ||
+      ''
+    ).toLowerCase();
+    const allowlistRequired =
+      String(enforceVal || '').toLowerCase() === 'true' ||
+      (enforceVal === undefined && runtimeEnv === 'production');
+    if (approvedHosts.length === 0 && allowlistRequired) {
+      return { ok: false, error: 'APPROVED_SMTP_HOSTS allowlist is required when ENFORCE_SMTP_ALLOWLIST=true or in production.' };
+    }
   }
 
   return {
@@ -148,7 +160,7 @@ export async function sendSecurityNotification({ deps, adminClient, to, subject,
     const { data: smtpRow, error } = await adminClient.from('email_settings').select('*').eq('id', 1).maybeSingle();
     if (error || !smtpRow) return { sent: false, reason: 'smtp_not_configured' };
     const smtpSecret = deps.getEnv('SMTP_SECRET') || '';
-    const validated = validateTrustedSmtpConfig({ smtpRow, smtpSecret, approvedHostsRaw: deps.getEnv('APPROVED_SMTP_HOSTS') });
+    const validated = validateTrustedSmtpConfig({ smtpRow, smtpSecret, approvedHostsRaw: deps.getEnv('APPROVED_SMTP_HOSTS'), enforceAllowlistRaw: deps.getEnv('ENFORCE_SMTP_ALLOWLIST') });
     if (!validated.ok) return { sent: false, reason: 'smtp_invalid' };
     const cfg = validated.config;
     const from = cfg.senderName ? `${cfg.senderName} <${cfg.senderEmail}>` : cfg.senderEmail;
@@ -185,13 +197,37 @@ function toBase64(bytes) {
   return btoa(binary);
 }
 
-async function encryptAes256Gcm(plaintext, rawSecret) {
-  const keyMaterial = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawSecret));
-  const key = await crypto.subtle.importKey('raw', keyMaterial, { name: 'AES-GCM' }, false, ['encrypt']);
+const BACKUP_AAD = new TextEncoder().encode('anthariksha-backup-v2');
+
+function bytesToHex(bytes) {
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function encryptAes256Gcm(plaintext, rawSecret) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const baseKey = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(rawSecret),
+    { name: 'HKDF' },
+    false,
+    ['deriveKey']
+  );
+  const key = await crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt, info: BACKUP_AAD },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt']
+  );
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext));
+  const encrypted = new Uint8Array(
+    await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: BACKUP_AAD }, key, plaintext)
+  );
   return {
-    ivHex: [...iv].map((b) => b.toString(16).padStart(2, '0')).join(''),
+    version: 2,
+    kdf: 'HKDF-SHA256',
+    saltHex: bytesToHex(salt),
+    ivHex: bytesToHex(iv),
     ciphertextBase64: toBase64(encrypted)
   };
 }
@@ -253,7 +289,10 @@ export async function handleAdminSecureOpsRequest(req, deps) {
     });
   }
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-  const corrId = req.headers.get('X-Correlation-ID') || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `corr-${Date.now()}`);
+  const rawCorr = String(req.headers.get('X-Correlation-ID') || '').trim();
+  const corrId = /^[A-Za-z0-9._-]{1,64}$/.test(rawCorr)
+    ? rawCorr
+    : (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `corr-${Date.now()}`);
   const contentLen = Number(req.headers.get('Content-Length') || 0);
   if (Number.isFinite(contentLen) && contentLen > 4_000_000) {
     return new Response(JSON.stringify({ error: 'Payload too large.', correlationId: corrId }), {
@@ -282,7 +321,11 @@ async function handleCore(req, deps, corrId = '') {
 
     let body;
     try {
-      body = await req.json();
+      const rawText = await req.text();
+      if (new TextEncoder().encode(rawText).byteLength > 4_000_000) {
+        return jsonResponse({ error: 'Payload too large.' }, 413);
+      }
+      body = JSON.parse(rawText);
     } catch {
       return jsonResponse({ error: 'Invalid JSON request body.' }, 400);
     }
@@ -461,6 +504,7 @@ async function handleCore(req, deps, corrId = '') {
         body,
         actorId,
         adminClient,
+        userClient,
         deps,
         validateTrustedSmtpConfig,
         json: jsonResponse
@@ -756,6 +800,9 @@ async function handleCore(req, deps, corrId = '') {
         ok: true,
         incomplete: false,
         algorithm: 'AES-256-GCM',
+        kdf: encrypted.kdf,
+        encryptionVersion: encrypted.version,
+        saltHex: encrypted.saltHex,
         scope: 'anthariksha_tables',
         restorable_verified: false,
         sha256Checksum,

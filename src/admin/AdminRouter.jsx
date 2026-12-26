@@ -10,6 +10,7 @@ import AdminSetup, { consumeAuthLinkFromUrl } from './AdminSetup.jsx';
 import { evaluateAdminAccess, evaluateMfaStep, sessionStartError } from './adminAccess.js';
 import { SIGNOUT_REASON_KEY } from './adminSessionContext.jsx';
 import { endMyAdminSession, getMyAdminAccess, touchAdminSession, redeemRecoveryCode } from '../lib/adminIam.js';
+import { logError } from '../lib/logger.js';
 
 const ROLE_QUERY_TIMEOUT_MS = 8000;
 const SESSION_START_TIMEOUT_MS = 15000;
@@ -50,12 +51,23 @@ export default function AdminRouter() {
   useEffect(() => {
     if (!supabaseEnabled) return;
     let cancelled = false;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 6000) : null;
     // The public anon key is sent with every Supabase request; without it the
     // health endpoint answers 401 and the browser logs an error on each visit.
-    fetch(`${import.meta.env.VITE_SUPABASE_URL}/auth/v1/health`, { method: 'GET', headers: { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY } })
+    fetch(`${import.meta.env.VITE_SUPABASE_URL}/auth/v1/health`, {
+      method: 'GET',
+      headers: { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY },
+      ...(ctrl ? { signal: ctrl.signal } : {})
+    })
       .then(() => { if (!cancelled) setBackendDown(false); })
-      .catch(() => { if (!cancelled) setBackendDown(true); });
-    return () => { cancelled = true; };
+      .catch(() => { if (!cancelled) setBackendDown(true); })
+      .finally(() => { if (timer) clearTimeout(timer); });
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      ctrl?.abort();
+    };
   }, []);
 
   // No anonymous pre-sign-in query of administrator tables: it would tell any
@@ -180,6 +192,8 @@ export default function AdminRouter() {
         // Onboarding finished on the setup URL: land on the Control Room without a manual step.
         if (/\/control-room\/setup\/?$/.test(window.location.pathname)) {
           window.history.replaceState(null, '', '/control-room');
+        } else if (/\/antariksha-control-panel\/setup\/?$/.test(window.location.pathname)) {
+          window.history.replaceState(null, '', '/antariksha-control-panel');
         }
       } catch (err) {
         if (!stale()) setAdminSession({ state: 'error', info: null, access: null, error: sessionStartError(err) });
@@ -192,7 +206,7 @@ export default function AdminRouter() {
     try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* clear below */ }
     try {
       Object.keys(localStorage).forEach((k) => {
-        if (k.startsWith('sb-') || k === 'anth-auth') localStorage.removeItem(k);
+        if (k.startsWith('sb-') || k === 'anth-auth' || k.startsWith('anth-auth-')) localStorage.removeItem(k);
       });
     } catch { /* storage unavailable */ }
     window.location.replace('/control-room');
@@ -240,8 +254,8 @@ export default function AdminRouter() {
   // Invited admins (onboarding) — and, on the setup URL only, a Dashboard-invited
   // account with no role yet (primary bootstrap, step 18) — set their password here.
   // This only changes the signed-in user's own password; it grants no access.
-  const onSetupPath = typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '').endsWith('/control-room/setup');
-  if (access.onboarding || access.passwordChange || (onSetupPath && !access.ok && !assignment)) {
+  const onSetupPath = typeof window !== 'undefined' && /\/(control-room|antariksha-control-panel)\/setup$/.test(window.location.pathname.replace(/\/+$/, ''));
+  if (access.onboarding || access.passwordChange || (onSetupPath && !access.ok && !assignment && !access.reason)) {
     return (
       <AdminSetup
         mode={access.passwordChange ? 'change' : 'setup'}
@@ -332,13 +346,16 @@ export default function AdminRouter() {
 class AdminErrorBoundary extends Component {
   constructor(props) {
     super(props);
-    this.state = { error: null };
+    this.state = { error: null, correlationId: null };
   }
   static getDerivedStateFromError(error) {
     return { error };
   }
   componentDidCatch(error, info) {
-    console.error('[admin] crashed:', error, info?.componentStack);
+    const rec = logError('admin-boundary', 'render_crash', error, {
+      componentStackHead: String(info?.componentStack || '').slice(0, 200),
+    });
+    this.setState({ correlationId: rec.correlationId });
   }
   render() {
     if (!this.state.error) return this.props.children;
@@ -348,6 +365,7 @@ class AdminErrorBoundary extends Component {
           <div className="eyebrow text-ember">Control Panel</div>
           <h1 className="serif text-4xl mt-3 mb-4">Something broke</h1>
           <p className="text-cream/70 text-sm leading-relaxed break-words">{String(this.state.error?.message || this.state.error)}</p>
+          {this.state.correlationId && <p className="mt-2 text-xs text-cream/45 font-mono">Ref: {this.state.correlationId}</p>}
           <button onClick={() => window.location.reload()} className="mt-8 px-5 py-2.5 rounded-full bg-cream text-ink text-sm font-medium">Reload panel</button>
         </div>
       </div>

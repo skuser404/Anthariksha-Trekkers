@@ -1,0 +1,70 @@
+req_id,phase,requirement,implementation_record,evidence,validation_result,owner,dependency,status
+R-01,1 Audit,Technical SEO audit,doc 49 §2; technical_seo_issues.csv (30 issues),doc 42 F-1..F-26; doc 48; audit49 crawl of main build,Pass: every finding has evidence and severity,Claude,—,Completed
+R-02,1 Audit,On-page SEO audit,"onpage_register.csv (217 URLs, 31 columns)",audit49 rendered crawl of main build 25 Dec,"Pass: 217/217 rendered, 0 errors",Claude,—,Completed
+R-03,1 Audit,Off-page SEO audit,doc 51 §4,No Links report export; web-results scan only,Partial: referring-domain data unavailable,Claude,D-02 (Links export),Partially completed
+R-04,1 Audit,Local SEO audit,doc 51 §2,Code/NAP review; GBP not accessible,Partial: GBP fields unverified,Claude,D-15,Partially completed
+R-05,1 Audit,Content SEO audit,doc 49 §2.5; onpage_register word counts,Rendered words by type; doc 36 §4,Pass,Claude,—,Completed
+R-06,1 Audit,Image SEO audit,"doc 49 §2.6; TS-05, TS-23, TS-24","1,337 images, 0 missing alt; Drive og:image found",Pass,Claude,—,Completed
+R-07,1 Audit,Mobile SEO audit,TS-25..TS-27,doc 48: 110/110 checks; sticky findings,Pass,Claude,—,Completed
+R-08,1 Audit,International / multilingual audit,TS-28,hreflang 217/217 en-IN; lang en,Pass,Claude,—,Completed
+R-09,1 Audit,Google Search Console audit,doc 44; doc 35; TS-03,Only 23 Dec aggregate export exists,Blocked: no URL-level export,Owner,D-02,Blocked
+R-10,1 Audit,Analytics and conversion measurement audit,TS-29; kpi_framework.csv,No analytics installed (Report 46),Pass (audit); implementation pending,Claude,—,Completed
+R-11,1 Audit,AI search visibility audit,doc 51 §3,Eligibility audit done; AI answer visibility not measurable reliably,Partial,Claude,—,Partially completed
+R-12,1 Audit,Competitor SEO audit,"doc 09, doc 22 §4, keyword_workbook competition column",Web results 22–25 Dec,Pass (qualitative; no rank data),Claude,—,Completed
+R-13,1 Audit,Keyword cannibalisation audit,doc 50 §3,Bandaje 3 URLs; Gadaikallu/Gangadikal; trek vs guide rule,Pass,Claude,—,Completed
+R-14,1 Audit,Duplicate content audit,TS-12,0 duplicate titles/descriptions in 217,Pass,Claude,—,Completed
+R-15,1 Audit,Broken links and orphan pages,TS-18,"Link graph: 0 broken, 0 orphans, depth ≤3",Pass,Claude,—,Completed
+R-16,1 Audit,Indexability and canonicalisation,"TS-01, TS-02, TS-04; doc 48 §4",Hydration probes base vs patched,Pass (site); Google-side blocked (D-02),Claude,D-02,Completed
+R-17,1 Audit,Severity classification of every issue,technical_seo_issues.csv severity column,30/30 rows classified,Pass,Claude,—,Completed
+R-18,2 Keywords,Keyword strategy for the 13 priority topics,keyword_workbook.csv (14 rows; NY27 split from Gokarna),All 13 topics present,Pass,Claude,—,Completed
+R-19,2 Keywords,"Per keyword: intent, primary, secondary, long-tail, geo, competition, target page, content, conversion",keyword_workbook.csv columns,16 columns × 14 rows,Pass,Claude,—,Completed
+R-20,2 Keywords,Available search-volume evidence,keyword_workbook.csv column,Stated as none available (not estimated),Blocked: needs GSC queries / Keyword Planner,Owner,D-02,Blocked
+R-21,2 Keywords,Keyword-to-URL mapping,doc 50 §2; doc 04 §3,One owner URL per cluster,Pass,Claude,—,Completed
+R-22,2 Keywords,Cannibalisation identified,doc 50 §3,4 risks with rules,Pass,Claude,—,Completed
+R-23,3 On-page,Unique SEO titles,onpage_register,217 unique,Pass (live build),Antigravity,—,Completed
+R-24,3 On-page,Unique meta descriptions,onpage_register,217 unique; 0 <70 or >160,Pass,Antigravity,—,Completed
+R-25,3 On-page,Correct H1 and heading hierarchy,onpage_register; TS-08,"217 with one H1, 0 skips; home H1 off-topic",Partial,Owner + Antigravity,D-06,Partially completed
+R-26,3 On-page,Keywords and intent matching on priority pages,doc 50 §4 copy briefs,Briefs written; facts conflicts open,Partial,Owner + Antigravity,D-04 D-05 D-27 D-35,Partially completed
+R-27,3 On-page,Natural internal links,"TS-09, TS-10; patch internal links",0 orphans; 4 weak pages,Partial,Antigravity,E-26,Partially completed
+R-28,3 On-page,Descriptive image alt text,TS-23,0 missing alt,Pass,—,—,Completed
+R-29,3 On-page,Image filenames,TS-23,0 generic filenames among rendered images,Pass,—,—,Completed
+R-30,3 On-page,Canonical URLs,TS-01 (patch),Valid pages self-canonical; unknown state slugs fixed only in patch,Partial (not published),Antigravity,D-28,Partially completed
+R-31,3 On-page,Open Graph metadata,"TS-05, TS-14",217 with og tags; 3 Drive images; square default,Partial,Owner + Antigravity,D-20,Partially completed
+R-32,3 On-page,Twitter/X card metadata,TS-14,217 summary_large_image with square default image,Partial,Owner + Antigravity,D-20,Partially completed
+R-33,3 On-page,Breadcrumbs,onpage_register,BreadcrumbList on 216/217 (home excluded),Pass,—,—,Completed
+R-34,3 On-page,Relevant structured data,TS-16,"TravelAgency, WebSite, BreadcrumbList, TouristTrip, TouristDestination; no fake ratings",Pass,—,—,Completed
+R-35,3 On-page,Clear booking and enquiry CTAs,"onpage_register cta columns; TS-26, TS-27",25/25 treks with book/enquire; 2 sticky defects,Partial,Antigravity,E-27 E-28,Partially completed
+R-36,4 Content,Content strategy covering the 10 content types,doc 51 §1; doc 05; doc 27,All 10 types mapped to pieces,Pass,Claude,—,Completed
+R-37,4 Content,90-day editorial calendar,content_calendar_90d.csv (21 pieces),4 Jan – 4 Apr 2027,Pass,Claude,—,Completed
+R-38,4 Content,"Prioritisation by value, intent, impressions, opportunity",content_calendar_90d priority columns,Impressions column states no data,Partial (no impressions data),Claude,D-02,Partially completed
+R-39,4 Content,Owner-verification register,fact_verification_register.csv (18 rows),"Covers prices, distances, permits, grade, transport, stay, weather, safety, operating status",Pass (register); facts unconfirmed,Claude,—,Completed
+R-40,4 Content,Content pieces published,—,None published (rule),Pending,Owner + Antigravity,D-38 + facts,Pending owner approval
+R-41,5 Local,Google Business Profile audit,doc 51 §2,No access,Blocked,Owner,D-15,Blocked
+R-42,5 Local,Business information / NAP consistency,doc 51 §2 table,Phone conflict D-07; address pending,Partial,Owner,D-07 D-15,Partially completed
+R-43,5 Local,"Business categories, services and descriptions",doc 51 §2 (drafts),Draft copy ready,Pending,Owner,D-15,Pending owner approval
+R-44,5 Local,Local landing pages where justified,doc 51 §2,"Decision: no new city pages (single base, Bangalore)",Pass,Claude,—,Completed
+R-45,5 Local,Review acquisition strategy,doc 51 §2; doc 24 §6.3,Genuine-only process,Pending adoption,Owner,D-23,Pending owner approval
+R-46,5 Local,Review response templates,doc 51 §2.4,6 templates,Pass,Claude,—,Completed
+R-47,5 Local,Local citations,backlink_prospects BL-03..BL-07,Real platforms listed,Pending,Owner,D-15,Pending owner approval
+R-48,5 Local,Location-specific content and local keyword mapping,keyword_workbook geo column; doc 50,Mapped,Pass,Claude,—,Completed
+R-49,6 AI search,Entity consistency and brand identity,doc 51 §3; TS-15,Name/phone consistent; sameAs incomplete,Partial,Owner,D-19,Partially completed
+R-50,6 AI search,Destination expertise and factual consistency,fact_verification_register,Static/runtime conflicts open,Blocked,Owner,D-04 D-05 D-29 D-31,Blocked
+R-51,6 AI search,Structured information and crawl accessibility,"TS-16, TS-17","Prerendered HTML, schema, robots",Pass,—,—,Completed
+R-52,6 AI search,Author and organisation information,doc 51 §3,Team on /about; no bylines on guides yet,Partial,Owner,W14 [OWNER] fields,Partially completed
+R-53,6 AI search,FAQ content,W20,/faq 157 words,Partial,Claude + Antigravity,D-22,Partially completed
+R-54,6 AI search,Trust signals and source attribution,"doc 51 §3; D-24, D-32",Certification claim unverified,Partial,Owner,D-24 D-32,Partially completed
+R-55,7 Off-page,Legitimate authority-building strategy,doc 51 §4,"8 prospect types, no paid links",Pass,Claude,—,Completed
+R-56,7 Off-page,"Backlink prospecting sheet (relevance, authority evidence, status, follow-up)",backlink_prospects.csv (18),"Real, verifiable organisations",Pass,Claude,—,Completed
+R-57,7 Off-page,Outreach executed,—,None (rule),Pending,Owner,D-32 D-33 D-37,Pending owner approval
+R-58,8 SMO,"Platform strategy for Instagram, Facebook, YouTube, LinkedIn, Pinterest, WhatsApp Business (11 dimensions each)",doc 52 §1,6 platforms × 11 dimensions,Pass,Claude,—,Completed
+R-59,8 SMO,90-day social calendar with the 11 required fields,"social_calendar_90d.csv (74 rows, 28 Dec – 28 Mar)",All fields present,Pass,Claude,—,Completed
+R-60,8 SMO,"Covers reels, explainers, preparation, customer experiences, safety, BTS, seasonal and booking campaigns",social_calendar_90d content_topic,All 8 content kinds present,Pass,Claude,—,Completed
+R-61,8 SMO,Brand consistency across platforms,doc 52 §1; doc 46,Tagline variants; phone conflict,Partial,Owner,D-07,Partially completed
+R-62,8 SMO,Posts published / accounts updated,—,None (rule),Pending,Owner,D-14 D-20 D-38,Pending owner approval
+R-63,9 CRO,Journey evaluation Search → landing → trek → enquiry/booking → confirmation,doc 52 §2,Evidence from doc 48 probes,Pass,Claude,—,Completed
+R-64,9 CRO,Measurable improvements recommended,doc 52 §2 table,Each with metric,Pass,Claude,—,Completed
+R-65,9 CRO,Improvements implemented,—,Engineering items E-25..E-28,Not started,Antigravity,approval,Pending owner approval
+R-66,10 Measurement,Central SEO/SMO measurement framework (16 metrics),kpi_framework.csv (17),"Definitions, sources, cadence",Pass,Claude,—,Completed
+R-67,10 Measurement,Actual GSC and analytics data used; missing data labelled,kpi_framework baseline column,Real values where they exist; rest labelled Missing,Partial: most metrics missing,Owner,D-02 D-17,Partially completed
+R-68,Deliverables,15 required documents exist under docs/digital-growth/,doc 53 §1 index,15/15 mapped to files,Pass,Claude,—,Completed
+R-69,Release,SEO fixes live on the production site,—,Live = 0aabbc8,Blocked,Owner,C-2 D-28 H-1,Blocked

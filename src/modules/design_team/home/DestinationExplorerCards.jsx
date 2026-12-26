@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, Map as MapIcon, Globe2, MapPin, Calendar, Check, Clock } from 'lucide-react';
 import { Container } from '../../../design/primitives.jsx';
@@ -8,10 +8,7 @@ import { useSiteTheme } from '../../../lib/theme.js';
 import { useCatalog } from '../../../lib/catalog.js';
 import DriveImage from '../../../components/DriveImage.jsx';
 import { computeDisplayPricing, formatMoney, formatPaise } from '../../../lib/pricing.js';
-import { experienceModalLinkState } from '../../../app/experienceNav.js';
 import { openBooking } from '../../../components/BookingModal.jsx';
-import ExplorerPhoto, { PhotoCredit } from '../../destination_discovery/components/ExplorerPhoto.jsx';
-import { destinationPhoto } from '../../destination_discovery/data/destinationPhotos.js';
 import { applyStateSettings, availableIndiaRegions, buildIndiaExplorer, internationalCountryNames } from '../../destination_discovery/data/explorerData.js';
 import { useCatalogueStates } from '../../../lib/catalogueStates.js';
 
@@ -20,7 +17,7 @@ import { useCatalogueStates } from '../../../lib/catalogueStates.js';
 // untouched in the trek catalogue, search, /experiences/gokarna and booking flows.
 const INDIA_DISCOVERY_ORDER = ['kudremukh', 'kyatanamakki'];
 
-function FeaturedIndianTrekCard({ exp, modalState }) {
+function FeaturedIndianTrekCard({ exp }) {
   const pv = exp.pricing || computeDisplayPricing({
     priceInr: exp.price,
     offerPriceInr: exp.offerPrice,
@@ -48,9 +45,8 @@ function FeaturedIndianTrekCard({ exp, modalState }) {
         <DriveImage
           src={exp.image}
           alt={exp.title}
-          loading="eager"
           width={800}
-          sizes="(max-width: 768px) 92vw, 390px"
+          sizes="(max-width: 768px) 92vw, 520px"
           className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.05]"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-forest-950/65 via-transparent to-transparent" aria-hidden="true" />
@@ -81,7 +77,7 @@ function FeaturedIndianTrekCard({ exp, modalState }) {
         </div>
 
         <h4 className="serif mt-1.5 text-[22px] font-semibold leading-snug text-forest-900">
-          <Link to={routeTo} state={modalState} className="hover:underline outline-none focus-visible:underline">
+          <Link to={routeTo} className="hover:underline outline-none focus-visible:underline">
             {exp.title}
           </Link>
         </h4>
@@ -140,7 +136,6 @@ function FeaturedIndianTrekCard({ exp, modalState }) {
           <div className="flex items-center gap-2">
             <Link
               to={routeTo}
-              state={modalState}
               className="inline-flex items-center gap-1 rounded-full border border-line-field bg-white px-3.5 py-1.5 text-[12.5px] font-bold text-forest-900 hover:bg-mist-50 transition-colors"
             >
               Explore
@@ -155,7 +150,11 @@ function FeaturedIndianTrekCard({ exp, modalState }) {
                     name: exp.title,
                     region: exp.location,
                     priceInr: pv.hasPrice && pv.sellingPaise != null ? Math.round(pv.sellingPaise / 100) : exp.price,
+                    displayedUnitPricePaise: pv.hasPrice && pv.sellingPaise != null ? Math.round(pv.sellingPaise) : null,
                     originalPriceInr: exp.price,
+                    pricing: pv,
+                    pricingTier: exp.pricingTier || null,
+                    supportsTransportVariants: true,
                     durationDays: exp.durationDays,
                     departures: exp.nextDeparture ? [{ date: exp.nextDeparture.start }] : [],
                     availabilityStatus: pv.availabilityStatus,
@@ -186,59 +185,60 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  * In a festival theme the cards keep their photographs and layout and pick
  * up the festival accent strip and button colour.
  */
-function ExploreCard({ id, eyebrow, icon: Icon, title, subtitle, cta, to, photo, chips, festive, delay = 0 }) {
+function ExploreCard({ id, eyebrow, icon: Icon, title, subtitle, cta, to, chips, festive, delay = 0 }) {
+  const toneClass = id === 'international'
+    ? 'bg-gradient-to-br from-[#0B1D2E] via-[#102940] to-[#081523]'
+    : 'bg-gradient-to-br from-forest-950 via-forest-900 to-[#143025]';
   return (
     <motion.article
       initial={{ opacity: 0, y: 22 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={VIEWPORT_ONCE}
       transition={{ duration: 0.55, ease: EASE_EDITORIAL, delay }}
-      className="group relative isolate flex h-full min-h-[380px] flex-col justify-end overflow-hidden rounded-panel bg-forest-900 text-white shadow-panel sm:min-h-[420px]"
+      className={`group relative isolate flex h-full flex-col justify-between overflow-hidden rounded-panel border border-white/10 ${toneClass} text-white shadow-panel`}
       data-explore-card={id}
       aria-labelledby={`explore-card-${id}`}
     >
       {festive && <div aria-hidden="true" className="fx-card-accent absolute inset-x-0 top-0 z-20 h-1.5" />}
-      <ExplorerPhoto
-        photo={photo}
-        sizes="(max-width: 768px) 94vw, (max-width: 1320px) 48vw, 640px"
-        className="absolute inset-0 -z-20 h-full w-full object-cover transition-transform duration-[1400ms] ease-out group-hover:scale-[1.04]"
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full blur-3xl opacity-35 ${
+          id === 'international' ? 'bg-sky-400' : 'bg-emerald-400'
+        }`}
       />
-      <div className="absolute inset-0 -z-10 bg-gradient-to-t from-forest-950/95 via-forest-950/55 to-forest-950/10" aria-hidden="true" />
 
-      <div className="p-6 sm:p-8">
-        <p className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-forest-950/40 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-sand-100 backdrop-blur-sm sm:text-[11.5px] sm:tracking-[0.14em]">
+      <div className="relative p-6 sm:p-8 flex flex-1 flex-col">
+        <p className="inline-flex w-fit items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-sand-100 sm:text-[11.5px] sm:tracking-[0.14em]">
           <Icon size={13} aria-hidden="true" /> {eyebrow}
         </p>
-        <h3 id={`explore-card-${id}`} className="serif mt-3 text-[32px] font-medium leading-[1.05] tracking-[-0.02em] sm:text-[38px]">
+        <h3 id={`explore-card-${id}`} className="serif mt-4 text-[30px] font-medium leading-[1.08] tracking-[-0.02em] sm:text-[36px]">
           {title}
         </h3>
-        <p className="mt-2.5 max-w-md text-[15px] leading-relaxed text-white/90 sm:text-[16px]">{subtitle}</p>
+        <p className="mt-2.5 max-w-md text-[15px] leading-relaxed text-white/85 sm:text-[16px]">{subtitle}</p>
         {chips.length > 0 && (
-          <ul className="mt-4 flex flex-wrap gap-1.5" aria-label={`${title}: highlights`}>
+          <ul className="mt-5 flex flex-wrap gap-2" aria-label={`${title}: highlights`}>
             {chips.map((c) => (
-              <li key={c} className="rounded-full border border-white/25 bg-white/10 px-2.5 py-1 text-[12px] font-semibold text-white/95 backdrop-blur-sm">
+              <li key={c} className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[12px] font-semibold text-white/95">
                 {c}
               </li>
             ))}
           </ul>
         )}
-        <Link
-          to={to}
-          className="btn btn-primary btn-lg mt-6 shadow-lift outline-none after:absolute after:inset-0 after:content-[''] focus-visible:ring-4 focus-visible:ring-white/60"
-          data-explore-cta={id}
-        >
-          {cta} <ArrowRight size={17} className="transition-transform duration-base group-hover:translate-x-0.5" aria-hidden="true" />
-        </Link>
-        {/* Credit sits on the dark gradient (legible at every width) and above the card-wide link so its links stay clickable. */}
-        <PhotoCredit photo={photo} tone="overlay" className="relative z-10 mt-4 max-w-md" />
+        <div className="mt-auto pt-7">
+          <Link
+            to={to}
+            className="btn btn-primary btn-lg shadow-lift outline-none after:absolute after:inset-0 after:content-[''] focus-visible:ring-4 focus-visible:ring-white/60"
+            data-explore-cta={id}
+          >
+            {cta} <ArrowRight size={17} className="transition-transform duration-base group-hover:translate-x-0.5" aria-hidden="true" />
+          </Link>
+        </div>
       </div>
     </motion.article>
   );
 }
 
 export default function DestinationExplorerCards() {
-  const location = useLocation();
-  const modalState = experienceModalLinkState(location);
   const { currentTheme } = useSiteTheme();
   const festivalDesign = currentTheme?.slug && currentTheme.slug !== 'forest-standard' ? currentTheme?.experience?.festivalDesign || '' : '';
   const countries = internationalCountryNames();
@@ -285,7 +285,6 @@ export default function DestinationExplorerCards() {
               subtitle="Discover trekking destinations across India’s diverse landscapes."
               cta="Explore Indian States"
               to="/destinations?view=india"
-              photo={destinationPhoto('card-india')}
               chips={india.chips}
               festive={Boolean(festivalDesign)}
             />
@@ -299,7 +298,6 @@ export default function DestinationExplorerCards() {
               subtitle="Explore breathtaking trekking and travel experiences beyond India."
               cta="Explore International Trips"
               to="/destinations?view=international"
-              photo={destinationPhoto('card-international')}
               chips={countries}
               festive={Boolean(festivalDesign)}
               delay={0.08}
@@ -324,7 +322,7 @@ export default function DestinationExplorerCards() {
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-6">
               {featuredIndianTreks.map((exp) => (
-                <FeaturedIndianTrekCard key={exp.slug} exp={exp} modalState={modalState} />
+                <FeaturedIndianTrekCard key={exp.slug} exp={exp} />
               ))}
             </div>
           </div>

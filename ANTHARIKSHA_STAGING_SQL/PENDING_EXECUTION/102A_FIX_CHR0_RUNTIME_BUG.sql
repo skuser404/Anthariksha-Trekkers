@@ -16,6 +16,22 @@
 
 begin;
 
+-- 0. Staging identity gate (refuses Production shared database)
+do $$
+declare
+  v_prod_cnt integer;
+begin
+  select count(*) into v_prod_cnt
+  from unnest(array[
+    'attendance_audit', 'attendance_logs', 'extension_completion_logs', 'institution_holidays',
+    'rotation_extensions', 'rotation_schedule_import_rows', 'rotation_schedule_imports'
+  ]) t
+  where pg_catalog.to_regclass('public.' || t) is not null;
+  if v_prod_cnt > 0 then
+    raise exception 'ABORTED (step 102A, zero changes): detected % Production-only marker table(s). Run on Staging only.', v_prod_cnt;
+  end if;
+end $$;
+
 create or replace function public.fn_ops_evidence_plan_id(p_name text)
 returns uuid
 language plpgsql

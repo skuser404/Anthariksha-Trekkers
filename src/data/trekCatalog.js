@@ -264,9 +264,12 @@ export const TREKS = [
     difficulty: 'Easy',
     altitude: '1,450 m',
     distance: '8 km',
-    bestSeason: 'Year-round',
+    bestSeason: 'Upcoming — Dates TBA',
     fromBangalore: '60 km',
-    tag: 'Sunrise above the clouds. 60 km from Bangalore.',
+    availabilityStatus: 'coming_soon',
+    isOpen: false,
+    bookable: false,
+    tag: 'Coming soon. Sunrise above the clouds, 60 km from Bangalore.',
     highlights: [
       'Tipu Sultan\'s ruined hill fort at the summit',
       'Sea of clouds at sunrise (the famous "above the clouds" view)',
@@ -392,7 +395,7 @@ export const TREKS = [
       'Five iconic beaches: Gokarna → Kudle → Om → Half-Moon → Paradise',
       'Cliff-side trails with Arabian Sea views',
       'Mahabaleshwara Temple (Atmalinga shrine)',
-      'Bonfires + cliff jumping at Half-Moon Beach',
+      'Bonfires (where permitted) + sunset headland views at Half-Moon Beach (follow coastal safety guidance; avoid hazardous cliffs and strong currents)',
       'Beach-shack stay'
     ],
     itinerary: [

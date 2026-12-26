@@ -29,14 +29,20 @@ export const supabaseAdapter = {
   },
 
   repository: {
-    async list(table, { select = '*', eq = {}, orderBy = null, ascending = true, limit = 100 } = {}) {
+    async list(table, { select = '*', eq = {}, orderBy = null, ascending = true, limit = 100, offset = null } = {}) {
       if (!supabaseEnabled || !supabase) return { data: [], error: normalizeProviderError('Supabase disabled') };
       let q = supabase.from(table).select(select);
       for (const [k, v] of Object.entries(eq)) {
         if (v !== undefined) q = q.eq(k, v);
       }
       if (orderBy) q = q.order(orderBy, { ascending });
-      if (limit) q = q.limit(limit);
+      if (offset != null && Number.isFinite(Number(offset)) && Number(offset) >= 0) {
+        const start = Math.floor(Number(offset));
+        const pageLen = Math.max(1, Math.floor(Number(limit) || 100));
+        q = q.range(start, start + pageLen - 1);
+      } else if (limit) {
+        q = q.limit(limit);
+      }
       const { data, error } = await q;
       return {
         data: data || [],

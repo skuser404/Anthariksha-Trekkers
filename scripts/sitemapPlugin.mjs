@@ -13,6 +13,13 @@
  * first); any other address falls through to 404.html, which Vercel serves with HTTP status
  * 404. The rewrites used to point at /index.html, which Vercel does not serve while
  * cleanUrls is on (it redirects to "/"), so every rewritten route answered 404.
+ *
+ * Sitemap = prerendered pages only (doc 42, task T-04). The prerender step skips any URL it
+ * cannot build from the static catalogue (for example a database-only state place, or a trek
+ * whose database slug differs from its static slug). Such a URL would be served the noindex
+ * app shell while the sitemap still listed it: Search Console's "Excluded by 'noindex' tag"
+ * for pages in a sitemap. After prerendering, every sitemap URL without a written page is
+ * dropped and the sitemap is rewritten, with a warning naming each one.
  */
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -29,7 +36,7 @@ export function sitemapPlugin() {
     },
     async closeBundle() {
       const indexHtml = resolve(config.root, config.build.outDir, 'index.html');
-      const { writeSitemap } = await import(pathToFileURL(resolve(config.root, 'scripts/sitemap.mjs')).href);
+      const { writeSitemap, writeSitemapEntries, partitionByPrerenderedPage } = await import(pathToFileURL(resolve(config.root, 'scripts/sitemap.mjs')).href);
       const { prerenderSitemapRoutes, writeUtilityShells } = await import(pathToFileURL(resolve(config.root, 'scripts/prerender.mjs')).href);
       const env = loadEnv(config.mode, config.root, 'VITE_');
       const useDatabase = config.mode === 'production' && process.env.SITEMAP_OFFLINE !== '1';
@@ -44,6 +51,15 @@ export function sitemapPlugin() {
         await writeUtilityShells({ outDir }); // before the homepage text is added to index.html
         const pre = await prerenderSitemapRoutes({ outDir, entries: result.entries });
         console.log(`[prerender] ${pre.count} static SEO pages → ${config.build.outDir}/`);
+        const { kept, missing } = partitionByPrerenderedPage(outDir, result.entries);
+        if (missing.length) {
+          result.entries = kept;
+          Object.assign(result, await writeSitemapEntries(outFile, result.entries));
+          console.warn(
+            `[sitemap] dropped ${missing.length} URL(s) with no prerendered page (they would serve the noindex app shell): ` +
+              missing.map((e) => e.loc.replace(/^https:\/\/[^/]+/, '')).join(', ')
+          );
+        }
       }
       if (result.warning) console.warn(`[sitemap] ${result.warning}`);
       const c = result.counts;

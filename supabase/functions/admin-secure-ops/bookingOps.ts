@@ -47,8 +47,8 @@ function validatePdfAttachment(rawAttachment: any) {
     .slice(0, 80);
   const contentBase64 = String(rawAttachment.contentBase64 || '').trim();
   if (!contentBase64 || contentBase64.length > MAX_ATTACHMENT_BASE64_LEN) return null;
-  // `%PDF-` in base64 always starts with `JVBERi0`
-  if (!contentBase64.startsWith('JVBERi0')) return null;
+  // `%PDF-` in base64 always starts with `JVBERi0` and payload must be valid base64
+  if (!contentBase64.startsWith('JVBERi0') || !/^[A-Za-z0-9+/]+={0,2}$/.test(contentBase64)) return null;
   return {
     filename: filename.endsWith('.pdf') ? filename : `${filename}.pdf`,
     contentBase64,
@@ -74,9 +74,9 @@ async function resolveMailTransport({ adminClient, deps, validateTrustedSmtpConf
   const senderRow = senderRes?.data || null;
   const brand = {
     brandName: bizRow?.sender_name || smtpRow?.sender_name || 'Anthariksha Trekkers',
-    websiteUrl: bizRow?.website_url || 'https://anthariksha-trekkers.vercel.app',
-    supportPhone: bizRow?.support_phone || '+91 99027 04361',
-    supportEmail: bizRow?.support_email || senderRow?.reply_to_email || smtpRow?.sender_email || 'support@anthariksha-trekkers.vercel.app'
+    websiteUrl: bizRow?.website_url || 'https://antharikshatrekkers.com',
+    supportPhone: bizRow?.support_phone || '+91 91878 76375',
+    supportEmail: bizRow?.support_email || senderRow?.reply_to_email || smtpRow?.sender_email || ''
   };
   const smtpSecret = deps.getEnv('SMTP_SECRET') || '';
   if (error || !smtpRow || !smtpSecret) {
@@ -196,7 +196,23 @@ async function dispatchRecordedEmail({
       .select('id')
       .single();
     if (insErr) {
-      return { ok: false, status: 500, error: `Failed to record email_events row: ${insErr.message}` };
+      if (insErr.code === '23505' && idempotencyKey) {
+        const { data: raced } = await adminClient
+          .from('email_events')
+          .select('id, status, provider_message_id')
+          .eq('idempotency_key', idempotencyKey)
+          .maybeSingle();
+        if (raced) {
+          return {
+            ok: true,
+            duplicatePrevented: true,
+            deliveryStatus: raced.status,
+            emailEventId: raced.id,
+            providerMessageId: raced.provider_message_id || null
+          };
+        }
+      }
+      return { ok: false, status: 500, error: 'Failed to record email event.' };
     }
     eventId = insertedEvent.id;
   }
@@ -366,7 +382,8 @@ export async function handleCustomerBookingAction({
     }
 
     const sessionWindow = new Date().toISOString().slice(0, 13); // 1 welcome/sign-in notice per hour window
-    const idempotencyKey = String(body.idempotency_key || `signin:${actorId}:${sessionWindow}`).slice(0, 140);
+    // Server-derived idempotency key (never caller-controlled, prevents email flood via rotating keys)
+    const idempotencyKey = `signin:${actorId}:${sessionWindow}`;
 
     const result = await dispatchRecordedEmail({
       adminClient,
@@ -380,8 +397,8 @@ export async function handleCustomerBookingAction({
         customer_name: existingProfile?.full_name || displayName,
         customer_email: actorEmail,
         account_email: actorEmail,
-        website_url: 'https://anthariksha-trekkers.vercel.app',
-        support_phone: '+91 99027 04361'
+        website_url: 'https://antharikshatrekkers.com',
+        support_phone: '+91 91878 76375'
       }
     });
 
@@ -428,7 +445,10 @@ export async function handleCustomerBookingAction({
       return json({ ok: false, error: 'Booking enquiry not found for signed-in user.' }, 404);
     }
 
-    const attachment = validatePdfAttachment(body.attachment);
+    // Only attach caller-supplied PDF when sending to the verified signed-in user's own email (prevents relay phishing).
+    const sameAsActor = String(enquiry.customer_email || '').trim().toLowerCase() === String(actorEmail || '').trim().toLowerCase();
+    const attachment = sameAsActor ? validatePdfAttachment(body.attachment) : null;
+    const recipientEmail = sameAsActor ? enquiry.customer_email : actorEmail;
     const vars = {
       enquiry_ref: enquiry.enquiry_ref,
       customer_name: enquiry.customer_name,
@@ -437,8 +457,8 @@ export async function handleCustomerBookingAction({
       trek_name: enquiry.trek_name,
       departure_date: String(enquiry.departure_date || ''),
       traveller_count: String(enquiry.traveller_count || 1),
-      website_url: 'https://anthariksha-trekkers.vercel.app',
-      support_phone: '+91 99027 04361'
+      website_url: 'https://antharikshatrekkers.com',
+      support_phone: '+91 91878 76375'
     };
 
     const customerRes = await dispatchRecordedEmail({
@@ -446,7 +466,7 @@ export async function handleCustomerBookingAction({
       deps,
       validateTrustedSmtpConfig,
       templateKey: 'enquiry_acknowledgement',
-      recipientEmail: enquiry.customer_email,
+      recipientEmail,
       recipientUserId: actorId,
       enquiryId: enquiry.id,
       idempotencyKey: `enq_ack:${enquiry.id}`,
@@ -506,7 +526,7 @@ export async function handleCustomerBookingAction({
         booking_code: bk?.booking_code || String(canc.booking_id).slice(0, 8).toUpperCase(),
         trek_name: bk?.trek_name || '',
         customer_name: bk?.full_name || 'Traveller',
-        support_phone: '+91 99027 04361'
+        support_phone: '+91 91878 76375'
       }
     });
     return json(res, res.ok ? 200 : res.status || 500);
@@ -527,6 +547,23 @@ export async function handleAdminBookingAction({
   if (action === 'send_booking_email') {
     const bookingId = String(body.booking_id || '').trim();
     const templateKey = String(body.template_key || 'booking_confirmation').trim();
+    const ALLOWED_BOOKING_TEMPLATES = new Set([
+      'booking_confirmation',
+      'payment_receipt', 'payment_update',
+      'advance_payment_receipt', 'payment_advance_receipt',
+      'additional_payment_receipt',
+      'final_payment_receipt', 'payment_final_receipt',
+      'invoice_issued', 'ticket_issued',
+      'cancellation_update', 'cancellation_acknowledgement', 'cancellation_request_ack',
+      'cancellation_status', 'cancellation_status_update',
+      'refund_update', 'refund_status', 'refund_processed',
+      'enquiry_acknowledgement', 'booking_status_update',
+      'departure_reminder', 'post_trek_thankyou',
+      'trip_completed', 'trek_completed_thank_you'
+    ]);
+    if (!ALLOWED_BOOKING_TEMPLATES.has(templateKey)) {
+      return json({ ok: false, error: 'Unsupported booking email template.' }, 400);
+    }
     if (!bookingId) {
       return json({ ok: false, error: 'booking_id is required.' }, 400);
     }
@@ -548,9 +585,23 @@ export async function handleAdminBookingAction({
     const invoiceId = body.invoice_id ? String(body.invoice_id) : null;
     const paymentId = body.payment_id ? String(body.payment_id) : null;
 
-    const [{ data: inv }, { data: pay }] = await Promise.all([
-      invoiceId ? adminClient.from('invoices').select('*').eq('id', invoiceId).maybeSingle() : Promise.resolve({ data: null }),
-      paymentId ? adminClient.from('booking_payments').select('*').eq('id', paymentId).maybeSingle() : Promise.resolve({ data: null })
+    const [{ data: inv }, { data: pay }, { data: cancelRow }, { data: refundRow }] = await Promise.all([
+      invoiceId ? adminClient.from('invoices').select('*').eq('id', invoiceId).eq('booking_id', bookingId).maybeSingle() : Promise.resolve({ data: null }),
+      paymentId ? adminClient.from('booking_payments').select('*').eq('id', paymentId).eq('booking_id', bookingId).maybeSingle() : Promise.resolve({ data: null }),
+      adminClient
+        .from('cancellations')
+        .select('status, proposed_refund_paise, updated_at')
+        .eq('booking_id', bookingId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      adminClient
+        .from('refunds')
+        .select('refund_status, refund_amount_paise, refund_reference, updated_at')
+        .eq('booking_id', bookingId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
     ]);
 
     const currency = bk.currency || 'INR';
@@ -559,6 +610,8 @@ export async function handleAdminBookingAction({
     const outstandingPaise = Number(bk.outstanding_paise ?? Math.max(0, totalPaise + Number(bk.tax_amount_paise || 0) - totalPaidPaise));
     const newPayPaise = Number(pay?.amount_paise || 0);
     const prevPaidPaise = Math.max(0, totalPaidPaise - newPayPaise);
+    // SEC-O7: Never trust client-supplied cancellation/refund statuses, amounts, or references in emails.
+    const authoritativeRefundPaise = refundRow?.refund_amount_paise ?? cancelRow?.proposed_refund_paise ?? null;
 
     const idempotencyKey = String(
       body.idempotency_key || `${templateKey}:${bookingId}:${paymentId || invoiceId || bk.updated_at || ''}`
@@ -595,11 +648,11 @@ export async function handleAdminBookingAction({
         total_paid: formatPaiseText(totalPaidPaise, currency),
         paid_amount: formatPaiseText(totalPaidPaise, currency),
         outstanding_amount: formatPaiseText(outstandingPaise, currency),
-        cancellation_status: String(body.cancellation_status || ''),
-        refund_status: String(body.refund_status || ''),
-        refund_amount: body.refund_amount_paise != null ? formatPaiseText(Number(body.refund_amount_paise), currency) : '',
-        refund_reference: String(body.refund_reference || ''),
-        support_phone: '+91 99027 04361'
+        cancellation_status: String(cancelRow?.status || '').replace(/_/g, ' ').toUpperCase(),
+        refund_status: String(refundRow?.refund_status || '').replace(/_/g, ' ').toUpperCase(),
+        refund_amount: authoritativeRefundPaise != null ? formatPaiseText(Number(authoritativeRefundPaise), currency) : '',
+        refund_reference: String(refundRow?.refund_reference || ''),
+        support_phone: '+91 91878 76375'
       }
     });
 
@@ -626,6 +679,9 @@ export async function handleAdminBookingAction({
     if (evErr || !ev) {
       return json({ ok: false, error: 'email_events record not found.' }, 404);
     }
+    if (ev.status === 'sent' || ev.status === 'delivered') {
+      return json({ ok: false, error: `Email event is already ${ev.status}; refusing duplicate send.` }, 409);
+    }
     if (Number(ev.attempt_count || 0) >= 5) {
       return json({ ok: false, error: 'Maximum retry limit (5) reached for this email event.' }, 400);
     }
@@ -639,8 +695,13 @@ export async function handleAdminBookingAction({
         vars = {
           booking_code: bk.booking_code || bk.booking_ref || '',
           customer_name: bk.full_name || 'Traveller',
+          customer_email: targetEmail,
           trek_name: bk.trek_name || '',
           departure_date: String(bk.trek_date || ''),
+          return_date: String(bk.return_date || ''),
+          traveller_count: String(bk.party_size || 1),
+          booking_status: bk.status || '',
+          payment_status: bk.payment_status || '',
           total_amount: formatPaiseText(Number(bk.total_amount_paise || 0), bk.currency || 'INR'),
           total_paid: formatPaiseText(Number(bk.total_paid_paise || 0), bk.currency || 'INR'),
           outstanding_amount: formatPaiseText(Number(bk.outstanding_paise || 0), bk.currency || 'INR')
@@ -649,10 +710,22 @@ export async function handleAdminBookingAction({
     } else if (ev.enquiry_id) {
       const { data: enq } = await adminClient.from('booking_enquiries').select('*').eq('id', ev.enquiry_id).maybeSingle();
       if (enq) {
-        targetEmail = String(enq.customer_email || '').trim().toLowerCase();
+        if (ev.template_key === 'admin_new_enquiry_alert') {
+          const transport = await resolveMailTransport({ adminClient, deps, validateTrustedSmtpConfig });
+          if (!transport?.ready) {
+            try {
+              await adminClient.from('email_events').update({ status: 'pending_provider_config' }).eq('id', ev.id);
+            } catch { /* ignore best-effort status stamp */ }
+            return json({ ok: true, status: 'pending_provider_config', message: 'Mail provider is not configured; alert remains queued.' });
+          }
+          targetEmail = String(transport?.config?.senderEmail || '').trim().toLowerCase();
+        } else {
+          targetEmail = String(enq.customer_email || '').trim().toLowerCase();
+        }
         vars = {
           enquiry_ref: enq.enquiry_ref || '',
           customer_name: enq.customer_name || 'Traveller',
+          customer_email: String(enq.customer_email || '').trim().toLowerCase(),
           trek_name: enq.trek_name || '',
           departure_date: String(enq.departure_date || ''),
           traveller_count: String(enq.traveller_count || 1)
@@ -678,7 +751,7 @@ export async function handleAdminBookingAction({
       vars,
       attachment: validatePdfAttachment(body.attachment),
       existingEventId: ev.id,
-      retryCount: Number(ev.attempt_count || 0) + 1
+      retryCount: Number(ev.attempt_count || 0)
     });
 
     return json(result, result.ok ? 200 : result.status || 500);

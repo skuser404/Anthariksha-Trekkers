@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Menu, X, Heart, LogIn, Phone, MessageCircle, Instagram, Linkedin, UserRound, CalendarCheck, Mail, ArrowRight, ChevronDown, Search as SearchIcon } from 'lucide-react';
@@ -70,6 +70,7 @@ export default function MainHeader() {
   const festive = Boolean(design);
   const palette = exp.palette || design?.palette || null;
   const navRef = useRef(null);
+  const headerRef = useRef(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -94,13 +95,32 @@ export default function MainHeader() {
   }, [openMenu]);
 
   const closeDrawer = useCallback(() => setDrawer(false), []);
-  const iconBtn = `relative h-10 w-10 grid place-items-center rounded-full outline-none transition-colors focus-visible:ring-4 focus-visible:ring-sky-500/30 ${
+  const iconBtn = `relative h-8 w-8 min-[360px]:h-9 min-[360px]:w-9 sm:h-10 sm:w-10 grid place-items-center rounded-full outline-none transition-colors focus-visible:ring-4 focus-visible:ring-sky-500/30 ${
     festive ? 'text-white hover:bg-white/10' : 'text-forest-900 hover:bg-surface-green'
   }`;
+
+  // Publish actual rendered header height before paint so pt-header & sticky sub-navs sit at 0px overlap across themes & zoom levels.
+  useLayoutEffect(() => {
+    const el = headerRef.current;
+    if (!el || typeof window === 'undefined') return undefined;
+    const sync = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      if (h > 0) document.documentElement.style.setProperty('--anth-header-h', `${h}px`);
+    };
+    sync();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
+    if (ro) ro.observe(el);
+    window.addEventListener('resize', sync);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', sync);
+    };
+  }, [festive]);
 
   return (
     <>
       <header
+        ref={headerRef}
         style={{
           top: 'var(--ann-h, 0px)',
           ...(festive ? { backgroundColor: 'var(--anth-fest-header, #0B1A33)' } : {})
@@ -118,7 +138,7 @@ export default function MainHeader() {
           Skip to content
         </a>
         {festive && <FestiveContactBar />}
-        <div className="mx-auto max-w-container px-4 sm:px-6 lg:px-8 h-header-row flex items-center gap-3">
+        <div className="mx-auto max-w-container px-2 min-[360px]:px-3 sm:px-6 lg:px-8 h-header-row flex items-center gap-1 min-[360px]:gap-2 sm:gap-3">
           <BrandLogo tone={festive ? 'light' : 'dark'} />
 
           <nav
@@ -156,7 +176,7 @@ export default function MainHeader() {
             )}
           </nav>
 
-          <div className="ml-auto xl:ml-0 flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <div className="ml-auto xl:ml-0 flex items-center gap-0.5 sm:gap-1.5 shrink-0">
             {linkedinHref && (
               <a
                 href={linkedinHref}
@@ -232,7 +252,7 @@ export default function MainHeader() {
               aria-label="Open menu"
               aria-expanded={drawer}
               aria-controls="mobile-nav"
-              className={`xl:hidden h-10 w-10 grid place-items-center rounded-full outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30 ${
+              className={`xl:hidden h-8 w-8 min-[360px]:h-9 min-[360px]:w-9 sm:h-10 sm:w-10 grid place-items-center rounded-full outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30 ${
                 festive ? 'bg-white/10 text-white hover:bg-white/20' : 'text-forest-900 bg-surface-green hover:bg-mountain-100'
               }`}
             >
@@ -314,7 +334,7 @@ function NavDropdown({ item, festive, open, setOpenMenu, active, pathname, searc
         {active && <ActiveUnderline festive={festive} />}
       </button>
       {open && (
-        <div id={panelId} ref={panelRef} className="absolute left-1/2 top-full z-50 w-[340px] -translate-x-1/2 pt-2">
+        <div id={panelId} ref={panelRef} className="absolute left-1/2 top-full z-50 w-[min(340px,calc(100vw-2rem))] -translate-x-1/2 pt-2">
           <div className="rounded-2xl border border-line bg-white p-2 text-charcoal shadow-modal">
             <ul className="space-y-0.5">
               {item.items.map((sub) => {
@@ -552,6 +572,28 @@ function MobileNavDrawer({ onClose, user, count }) {
             {instagramHref && <a href={instagramHref} target="_blank" rel="noopener noreferrer" className={tile}><Instagram size={17} aria-hidden /> Instagram</a>}
             {linkedinHref && <a href={linkedinHref} target="_blank" rel="noopener noreferrer" className={tile}><Linkedin size={17} aria-hidden /> LinkedIn</a>}
           </div>
+          {(() => {
+            const extraLinks = socialLinks.filter((l) => !['phone', 'whatsapp', 'instagram', 'linkedin'].includes(l.platform));
+            if (!extraLinks.length) return null;
+            return (
+              <div className="flex flex-wrap gap-2 pt-1" aria-label="More social channels" data-testid="mobile-extra-social-links">
+                {extraLinks.map((l) => {
+                  const Icon = socialIcon(l.icon);
+                  return (
+                    <a
+                      key={l.platform + l.url}
+                      href={l.url}
+                      target={l.external ? '_blank' : undefined}
+                      rel={l.external ? 'noopener noreferrer' : undefined}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-line bg-mist-50 px-3 py-1.5 text-[12px] font-semibold text-forest-900 hover:bg-surface-green"
+                    >
+                      <Icon size={13} aria-hidden /> {l.handle || l.label}
+                    </a>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       </motion.div>
     </motion.div>

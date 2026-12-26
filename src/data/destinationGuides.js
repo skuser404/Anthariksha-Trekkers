@@ -199,7 +199,7 @@ export const DESTINATION_GUIDES = {
     ],
     gettingThere: 'Start from Gokarna town, near Mahabaleshwara temple and the main beach. Walking north to south puts the busiest beaches first and leaves the quiet ones for the afternoon.',
     season: 'October to March is the listed season. Even in winter the middle of the day is hot, so walk early and rest at Om Beach.',
-    preparation: 'Wear shoes for the headlands. Ask locally before swimming and stay out of the water after dark. Plan your return before sunset.',
+    preparation: 'Wear shoes for the headlands. Stay back from cliff edges, avoid swimming in strong currents or after dark, and plan your return before sunset.',
     faqs: [
       { q: 'Is the Gokarna trek good for beginners?', a: 'Yes. It is graded easy, with a beach to rest on between each section. The rocky parts still need care.' },
       { q: 'Where does the group stay?', a: 'The listed itinerary plans a camp or beach-shack stay near the quieter beaches, then a walk back to town the next morning. Ask which stay is confirmed for your dates, because it depends on the season.' },

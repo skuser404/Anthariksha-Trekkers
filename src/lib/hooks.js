@@ -1,9 +1,9 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
  * useGuardedSubmit — runs an async function with:
- *   - duplicate-call protection (in-flight lock)
- *   - cooldown after success (debounce)
+ *   - duplicate-call protection (synchronous ref in-flight lock)
+ *   - cooldown after success (debounce, cleaned up on unmount)
  *   - a fingerprint so identical payloads can't double-fire
  *
  * Usage:
@@ -13,32 +13,59 @@ import { useCallback, useRef, useState } from 'react';
 export function useGuardedSubmit(fn, { cooldownMs = 2500 } = {}) {
   const [busy, setBusy] = useState(false);
   const [recentlySubmitted, setRecent] = useState(false);
+  const busyRef = useRef(false);
+  const mountedRef = useRef(true);
+  const cooldownTimerRef = useRef(null);
   const lastFingerprint = useRef(null);
   const lastFiredAt = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (cooldownTimerRef.current !== null) {
+        clearTimeout(cooldownTimerRef.current);
+        cooldownTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const run = useCallback(
     async (...args) => {
       const now = Date.now();
-      const fp = JSON.stringify(args);
-      if (busy) return { skipped: 'busy' };
-      if (fp === lastFingerprint.current && now - lastFiredAt.current < cooldownMs) {
+      let fp = null;
+      try {
+        fp = JSON.stringify(args);
+      } catch {
+        fp = null;
+      }
+      if (busyRef.current) return { skipped: 'busy' };
+      if (fp !== null && fp === lastFingerprint.current && now - lastFiredAt.current < cooldownMs) {
         return { skipped: 'duplicate' };
       }
-      setBusy(true);
+      busyRef.current = true;
+      if (mountedRef.current) setBusy(true);
       try {
         const result = await fn(...args);
         lastFingerprint.current = fp;
         lastFiredAt.current = Date.now();
-        setRecent(true);
-        setTimeout(() => setRecent(false), cooldownMs);
+        if (mountedRef.current) {
+          setRecent(true);
+          if (cooldownTimerRef.current !== null) clearTimeout(cooldownTimerRef.current);
+          cooldownTimerRef.current = setTimeout(() => {
+            cooldownTimerRef.current = null;
+            if (mountedRef.current) setRecent(false);
+          }, cooldownMs);
+        }
         return { ok: true, result };
       } catch (err) {
         return { ok: false, error: err };
       } finally {
-        setBusy(false);
+        busyRef.current = false;
+        if (mountedRef.current) setBusy(false);
       }
     },
-    [fn, busy, cooldownMs]
+    [fn, cooldownMs]
   );
 
   return { run, busy, recentlySubmitted };
@@ -48,7 +75,6 @@ export function useGuardedSubmit(fn, { cooldownMs = 2500 } = {}) {
  * useDebounce — debounce any value (e.g., search input).
  * Returns the latest value after `ms` of inactivity.
  */
-import { useEffect } from 'react';
 export function useDebounce(value, ms = 300) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {

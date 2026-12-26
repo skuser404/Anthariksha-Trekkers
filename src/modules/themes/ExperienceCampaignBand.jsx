@@ -1,9 +1,9 @@
 import React from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { experienceModalLinkState } from '../../app/experienceNav.js';
+import { Link } from 'react-router-dom';
 import { ArrowRight, Compass, Snowflake, Mountain } from 'lucide-react';
 import { Container, Reveal } from '../../design/primitives.jsx';
 import { useSiteTheme } from '../../lib/theme.js';
+import { localVariants } from '../../lib/media.js';
 
 const CAMPAIGN_PHOTOS = {
   winter: [
@@ -60,8 +60,6 @@ const CAMPAIGN_PHOTOS = {
  * keeps festival campaign branding completely distinct from the company logo.
  */
 export default function ExperienceCampaignBand({ id }) {
-  const location = useLocation();
-  const modalState = experienceModalLinkState(location);
   const { currentTheme } = useSiteTheme();
   const exp = currentTheme?.experience || {};
   if (!currentTheme || currentTheme.slug === 'forest-standard' || !exp.campaignTitle) {
@@ -122,7 +120,7 @@ export default function ExperienceCampaignBand({ id }) {
                 const cardInner = (
                   <>
                     <img
-                      src={photo.src}
+                      src={localVariants(photo.src)?.src || photo.src}
                       alt={photo.alt}
                       loading="lazy"
                       decoding="async"
@@ -153,7 +151,6 @@ export default function ExperienceCampaignBand({ id }) {
                     {photo.to ? (
                       <Link
                         to={photo.to}
-                        state={photo.to.startsWith('/experiences/') ? modalState : undefined}
                         className="block h-full w-full outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
                       >
                         {cardInner}

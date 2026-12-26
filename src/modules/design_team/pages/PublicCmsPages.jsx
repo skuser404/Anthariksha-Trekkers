@@ -6,8 +6,7 @@
  * - /packages  (PackagesPage) : Curated multi-day & themed travel packages
  */
 import { useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { experienceModalLinkState } from '../../../app/experienceNav.js';
+import { Link } from 'react-router-dom';
 import { HelpCircle, ChevronDown, Tag, ArrowRight, CheckCircle2, Compass } from 'lucide-react';
 import { PageHero, Container, SectionHeader, ButtonLink } from '../../../design/primitives.jsx';
 import Gallery from '../../../components/Gallery.jsx';
@@ -46,6 +45,7 @@ export function FaqPage() {
       />
       <section className="bg-mist-50 py-10 sm:py-14 min-h-[45vh]">
         <Container className="max-w-4xl space-y-6">
+          <h2 className="sr-only">Questions and answers</h2>
           <div role="group" aria-label="FAQ categories" className="flex flex-wrap gap-2">
             {categories.map((c) => {
               const on = cat === c;
@@ -151,8 +151,6 @@ export function GalleryPage() {
 // ── 3. Authoritative Pricing Page (/pricing) ───────────────────────────────
 export function PricingPage() {
   usePageTitle('Trek Pricing');
-  const location = useLocation();
-  const modalState = experienceModalLinkState(location);
   const { experiences } = useCatalog();
 
   const pricedRows = useMemo(
@@ -174,6 +172,7 @@ export function PricingPage() {
       />
       <section className="bg-mist-50 py-10 sm:py-14">
         <Container className="space-y-8">
+          <h2 className="sr-only">Trek pricing table</h2>
           <div className="surface-card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-[14px]">
@@ -191,7 +190,7 @@ export function PricingPage() {
                   {pricedRows.map(({ exp, pricing }) => (
                     <tr key={exp.slug} className="hover:bg-mist-50/70 transition-colors">
                       <td className="p-4">
-                        <Link to={`/experiences/${exp.slug}`} state={modalState} className="font-bold text-forest-900 hover:underline">
+                        <Link to={`/experiences/${exp.slug}`} className="font-bold text-forest-900 hover:underline">
                           {exp.title}
                         </Link>
                         {exp.location && <div className="text-[12px] text-muted">{exp.location}</div>}
@@ -233,7 +232,22 @@ export function PricingPage() {
                         {pricing.bookingAllowed ? (
                           <button
                             type="button"
-                            onClick={() => openBooking({ id: exp.id || exp.slug, name: exp.title, price: exp.price, offerPrice: exp.offerPrice, availabilityStatus: pricing.availabilityStatus, bookingAllowed: true })}
+                            onClick={() => openBooking({
+                              id: exp.id || exp.slug,
+                              slug: exp.slug,
+                              name: exp.title,
+                              region: exp.location,
+                              priceInr: pricing.hasPrice && pricing.sellingPaise != null ? Math.round(pricing.sellingPaise / 100) : exp.price,
+                              displayedUnitPricePaise: pricing.hasPrice && pricing.sellingPaise != null ? Math.round(pricing.sellingPaise) : null,
+                              originalPriceInr: exp.price,
+                              pricing,
+                              pricingTier: exp.pricingTier || null,
+                              supportsTransportVariants: true,
+                              durationDays: exp.durationDays,
+                              departures: exp.nextDeparture ? [{ date: exp.nextDeparture.start }] : [],
+                              availabilityStatus: pricing.availabilityStatus,
+                              bookingAllowed: true
+                            })}
                             className="btn btn-primary btn-sm"
                           >
                             Book <ArrowRight size={13} aria-hidden />

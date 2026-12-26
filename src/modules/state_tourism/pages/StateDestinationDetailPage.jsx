@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import { Badge, Container, EmptyState, LoadingState, PageHero } from '../../../design/primitives.jsx';
 import { usePageTitle } from '../../../app/usePageTitle.js';
+import { useCatalogueItemSeo } from '../../../app/useCatalogueItemSeo.js';
+import { stateDestinationSeo } from '../../../config/seoMeta.js';
 import ImageLightbox from '../../../components/ImageLightbox.jsx';
 import {
   fetchStateDestination,
@@ -37,15 +39,14 @@ export default function StateDestinationDetailPage({ stateCode = 'TN' }) {
   }, [cfg.code, slug]);
 
   const { loading, destination, relatedItineraries, nearbyDestinations } = state;
+  // Same title and description as the prerendered page (src/config/seoMeta.js).
+  const seo = destination ? stateDestinationSeo(destination, cfg.name) : null;
   usePageTitle(
-    destination ? `${destination.name}, ${destination.district} — ${cfg.name}` : `${cfg.name} Destination`,
-    destination
-      ? {
-          description: destination.short_summary || `${destination.name} in ${destination.district}, ${cfg.name} — travel guide, best season, access details & curated circuits.`,
-          image: destination.primary_image?.image_url || undefined
-        }
-      : null
+    seo ? seo.title : `${cfg.name} Destination`,
+    seo ? { description: seo.description, image: destination.primary_image?.image_url || undefined } : null
   );
+  // Unknown slugs stay noindex with no canonical once the catalogue has settled (doc 42 T-03).
+  useCatalogueItemSeo(slug, Boolean(destination), !loading);
 
   if (loading) {
     return (

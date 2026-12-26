@@ -21,7 +21,8 @@ import { Container } from '../../../design/primitives.jsx';
 import BrandLogo from '../header/BrandLogo.jsx';
 import DriveImage from '../../../components/DriveImage.jsx';
 import TrekReviews from '../../../components/reviews/TrekReviews.jsx';
-import { GOKARNA_NY27_CAMPAIGN } from '../../../data/seasonalCampaignCatalog.js';
+import ItineraryApprovalAlert from '../../../components/ItineraryApprovalAlert.jsx';
+import { GOKARNA_NY27_CAMPAIGN, isGokarnaNy27Expired } from '../../../data/seasonalCampaignCatalog.js';
 import { findExperience, useCatalog } from '../../../lib/catalog.js';
 import { formatMoney, formatPaise, inrToPaise, validateCouponServer } from '../../../lib/pricing.js';
 import { useLiveCampaign, paiseToRupees } from '../../../lib/campaigns.js';
@@ -77,9 +78,10 @@ export default function GokarnaNewYearPage() {
     : GOKARNA_NY27_CAMPAIGN.contactTel;
   const departureText = live.campaign?.departure_note || raw.fromBangalore || GOKARNA_NY27_CAMPAIGN.departureReference;
 
+  const isExpired = isGokarnaNy27Expired(Date.now(), live.campaign?.ends_at);
   const isClosed = pricing?.availabilityStatus === 'closed';
   const isComingSoon = pricing?.availabilityStatus === 'coming_soon';
-  const canBook = !isClosed && !isComingSoon && experience?.bookingAllowed !== false;
+  const canBook = !isExpired && !isClosed && !isComingSoon && experience?.bookingAllowed !== false;
 
   const highlights = live.trip?.highlights?.length
     ? live.trip.highlights
@@ -161,6 +163,10 @@ export default function GokarnaNewYearPage() {
       name: experience?.title || GOKARNA_NY27_CAMPAIGN.title,
       region: experience?.location || 'Gokarna Coast · Karnataka',
       priceInr: regularPerPersonInr,
+      displayedUnitPricePaise: inrToPaise(regularPerPersonInr),
+      pricing: pricing || null,
+      pricingTier: experience?.pricingTier || null,
+      supportsTransportVariants: true,
       durationDays: experience?.durationDays || 2,
       departures: experience?.nextDeparture ? [{ date: experience.nextDeparture.start }] : [{ date: '2026-12-30' }],
       availabilityStatus: pricing?.availabilityStatus || 'available',
@@ -229,7 +235,7 @@ export default function GokarnaNewYearPage() {
       </section>
 
       {/* Sticky Section Nav */}
-      <nav aria-label="Package sections" className="sticky top-[var(--header-offset,64px)] z-30 glass-header border-b border-line">
+      <nav aria-label="Package sections" className="sticky top-header z-30 glass-header border-b border-line">
         <Container className="flex gap-2 overflow-x-auto py-3 scrollbar-none">
           {SECTION_LINKS.map((s) => (
             <a
@@ -243,10 +249,17 @@ export default function GokarnaNewYearPage() {
         </Container>
       </nav>
 
-      <Container className="mt-8 lg:mt-10 grid lg:grid-cols-12 gap-8 items-start">
+      <Container className="mt-6">
+        <ItineraryApprovalAlert
+          status={raw.itinerary_status}
+          publicationStatus={raw.publicationStatus}
+        />
+      </Container>
+
+      <Container className="mt-6 lg:mt-8 grid lg:grid-cols-12 gap-8 items-start">
         {/* Left Main Content */}
         <div className="lg:col-span-7 space-y-8">
-          <section id="overview" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-32">
+          <section id="overview" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-header-nav">
             <div className="text-eyebrow font-bold uppercase text-mountain-600">Overview</div>
             <h2 className="serif mt-1.5 text-[28px] font-medium text-forest-900">
               Coastal Celebration &amp; Heritage Circuit
@@ -269,7 +282,7 @@ export default function GokarnaNewYearPage() {
             </div>
           </section>
 
-          <section id="highlights" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-32">
+          <section id="highlights" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-header-nav">
             <div className="text-eyebrow font-bold uppercase text-mountain-600">Package Highlights</div>
             <h2 className="serif mt-1.5 text-[28px] font-medium text-forest-900">What Awaits on the Coast</h2>
             <ul className="mt-4 grid sm:grid-cols-2 gap-2.5">
@@ -288,9 +301,15 @@ export default function GokarnaNewYearPage() {
             </p>
           </section>
 
-          <section id="itinerary" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-32">
+          <section id="itinerary" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-header-nav">
             <div className="text-eyebrow font-bold uppercase text-mountain-600">2D / 1N Itinerary</div>
             <h2 className="serif mt-1.5 text-[28px] font-medium text-forest-900">Day-by-Day Coastal Flow</h2>
+            <ItineraryApprovalAlert
+              status={raw.itinerary_status}
+              publicationStatus={raw.publicationStatus}
+              className="mt-4 shadow-none"
+              testId="gokarna-itinerary-approval-alert"
+            />
             <ol className="mt-5 space-y-4">
               {itinerary.map((step, i) => (
                 <li key={step.day || i} className="rounded-2xl border border-line bg-white/80 p-4 sm:p-5">
@@ -313,7 +332,7 @@ export default function GokarnaNewYearPage() {
             </ol>
           </section>
 
-          <section id="inclusions" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-32">
+          <section id="inclusions" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-header-nav">
             <div className="grid sm:grid-cols-2 gap-6">
               <div>
                 <div className="text-eyebrow font-bold uppercase text-emerald-700">Inclusions</div>
@@ -356,7 +375,7 @@ export default function GokarnaNewYearPage() {
             )}
           </section>
 
-          <section id="policies" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-32 space-y-4">
+          <section id="policies" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-header-nav space-y-4">
             <div className="text-eyebrow font-bold uppercase text-mountain-600">Conditions &amp; Policies</div>
             <h2 className="serif text-[26px] font-medium text-forest-900">Booking Conditions &amp; Cancellation</h2>
             <ul className="space-y-2 text-[14px] text-charcoal">
@@ -378,15 +397,15 @@ export default function GokarnaNewYearPage() {
             </div>
           </section>
 
-          <section id="reviews" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-32">
+          <section id="reviews" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-header-nav">
             <TrekReviews trekId={GOKARNA_NY27_CAMPAIGN.id} trekName={GOKARNA_NY27_CAMPAIGN.title} />
           </section>
         </div>
 
         {/* Right Sticky Pricing & Coupon Card */}
-        <aside id="pricing" className="lg:col-span-5 lg:sticky lg:top-24 scroll-mt-32">
-          <div className="rounded-panel bg-[#0A1728] text-white border border-amber-300/40 p-6 sm:p-7 shadow-panel space-y-5">
-            <div className="flex items-center justify-between gap-2">
+        <aside id="pricing" className="lg:col-span-5 lg:sticky lg:top-[calc(var(--ann-h,0px)+var(--anth-header-h,calc(4.5rem+var(--anth-header-extra,0px)))+64px)] scroll-mt-header-nav min-w-0">
+          <div className="rounded-panel bg-[#0A1728] text-white border border-amber-300/40 p-5 sm:p-6 shadow-panel flex flex-col gap-4 lg:max-h-[calc(100svh-var(--ann-h,0px)-var(--anth-header-h,calc(4.5rem+var(--anth-header-extra,0px)))-76px)] lg:overflow-hidden">
+            <div className="flex items-center justify-between gap-2 shrink-0">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#0A1728]">
                 <Flame size={12} aria-hidden /> Campaign Tariff
               </span>
@@ -395,6 +414,7 @@ export default function GokarnaNewYearPage() {
               </span>
             </div>
 
+            <div data-lenis-prevent className="space-y-4 lg:flex-1 lg:min-h-0 lg:overflow-y-auto modal-scroll pr-1">
             <div className="rounded-2xl border border-white/15 bg-white/[0.06] p-4 space-y-2">
               <div className="text-[11.5px] uppercase tracking-[0.14em] text-slate-300 font-bold">
                 Regular Package Tariff (Before Coupon)
@@ -482,7 +502,7 @@ export default function GokarnaNewYearPage() {
                   onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
                   placeholder={activeCouponCode ? `Enter ${activeCouponCode}` : 'Enter promo code'}
                   aria-label="Coupon code"
-                  className="flex-1 h-10 rounded-xl border border-white/25 bg-white/10 px-3 text-[13px] font-mono uppercase text-white placeholder:text-slate-400 outline-none focus:border-amber-300"
+                  className="flex-1 min-w-0 h-10 rounded-xl border border-white/25 bg-white/10 px-3 text-[13px] font-mono uppercase text-white placeholder:text-slate-400 outline-none focus:border-amber-300"
                 />
                 <button
                   type="submit"
@@ -504,8 +524,9 @@ export default function GokarnaNewYearPage() {
                 </p>
               )}
             </div>
+            </div>
 
-            <div className="space-y-2.5">
+            <div className="shrink-0 space-y-2.5 pt-3 border-t border-white/15">
               {canBook ? (
                 <button
                   type="button"
@@ -515,8 +536,19 @@ export default function GokarnaNewYearPage() {
                   Enquire &amp; Book Package ({formatPaise(effectiveTotalPaise)})
                 </button>
               ) : (
-                <div className="rounded-xl border border-white/20 bg-white/10 p-3.5 text-center text-[13px] font-bold text-amber-200">
-                  {isClosed ? 'This package is Currently Unavailable / Closed' : 'Package Coming Soon — Bookings Opening Shortly'}
+                <div className="rounded-xl border border-white/20 bg-white/10 p-3.5 text-center text-[13px] font-bold text-amber-200 space-y-2">
+                  <div>
+                    {isExpired
+                      ? 'Campaign Ended — 30 Dec 2026 Departure Passed'
+                      : isClosed
+                        ? 'This package is Currently Unavailable / Closed'
+                        : 'Package Coming Soon — Bookings Opening Shortly'}
+                  </div>
+                  {isExpired && (
+                    <Link to="/experiences/gokarna" className="inline-flex items-center justify-center rounded-full bg-amber-400 px-4 py-1.5 text-[12px] font-extrabold text-[#0A1728] hover:bg-amber-300">
+                      Explore Regular Gokarna Trip
+                    </Link>
+                  )}
                 </div>
               )}
 

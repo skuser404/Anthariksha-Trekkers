@@ -1,18 +1,22 @@
 import { platformClient } from '../../services/platform/platformClient.js';
+import { useAdminControl } from '../adminSessionContext.jsx';
 import { useTable, EditorShell, LiveBadge, Select, toast } from './_shared.jsx';
 
 const STATUS_OPTIONS = [
-  { value: 'new', label: '🆕 New' },
-  { value: 'replied', label: '💬 Replied' },
-  { value: 'closed', label: '✅ Closed' }
+  { value: 'new', label: 'New' },
+  { value: 'replied', label: 'Replied' },
+  { value: 'closed', label: 'Closed' }
 ];
 
 const fmt = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : null);
 
 export default function PlanningRequestsView() {
+  const { canMutate } = useAdminControl();
+  const canEdit = canMutate('bookings', 'update');
   const { rows, loading, reload } = useTable('planning_requests', { order: 'created_at', ascending: false, limit: 100 });
 
   async function setStatus(r, status) {
+    if (!canEdit) return toast('Your role has read-only access to planning requests.', 'error');
     try {
       await platformClient.repository.update('planning_requests', r.id, { status });
       toast(`${r.full_name} → ${status}`);
@@ -24,7 +28,7 @@ export default function PlanningRequestsView() {
 
   function waReply(r) {
     const lines = [
-      `Hi ${r.full_name}! Anthariksha Trekkers here 👋`,
+      `Hi ${r.full_name}, greetings from Anthariksha Trekkers.`,
       `About your ${r.category || 'trip'} request${r.destination ? ` for ${r.destination}` : ''} — here's what we suggest:`,
       '',
       '• Package cost: ₹____ / person (with food) · ₹____ (without food)',
@@ -78,7 +82,7 @@ export default function PlanningRequestsView() {
                   className="text-xs rounded-full bg-ember text-cream px-3.5 py-1.5 font-medium hover:bg-cream hover:text-ink transition-colors"
                 >Reply on WhatsApp</button>
                 <div className="w-32">
-                  <Select value={r.status} onChange={(v) => setStatus(r, v)} options={STATUS_OPTIONS} />
+                  <Select value={r.status} disabled={!canEdit} onChange={(v) => setStatus(r, v)} options={STATUS_OPTIONS} />
                 </div>
               </div>
             </div>

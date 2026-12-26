@@ -82,7 +82,7 @@ export default function LegalDocumentLayout({
 
           <div className="grid gap-8 lg:grid-cols-12 items-start">
             {/* Sidebar TOC & quick legal navigation */}
-            <aside className="min-w-0 lg:col-span-4 space-y-5 lg:sticky lg:top-24 print:hidden">
+            <aside className="min-w-0 lg:col-span-4 space-y-5 lg:sticky lg:top-header-gap print:hidden">
               {sections.length > 0 && (
                 <nav aria-label="On this page" className="surface-card p-5">
                   <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-mountain-600">Contents</p>

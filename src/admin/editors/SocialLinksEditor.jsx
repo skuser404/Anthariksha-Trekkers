@@ -27,14 +27,16 @@ const ICON_OPTIONS = [{ value: '', label: 'Automatic (platform icon)' }, ...SOCI
 const URL_HINT = {
   phone: 'tel:+919876543210',
   email: 'mailto:hello@example.com',
-  whatsapp: 'https://wa.me/919876543210'
+  whatsapp: 'https://wa.me/919876543210',
+  linkedin: 'https://www.linkedin.com/company/your-company/'
 };
 
 let tempSeq = 0;
 const keyOf = (l) => l.id || l.tempId;
 
 export default function SocialLinksEditor() {
-  const { canMutate } = useAdminControl();
+  const { canMutate: canMutateFn } = useAdminControl();
+  const canMutate = () => canMutateFn('cms', 'edit') || canMutateFn('cms', 'publish');
   const [original, setOriginal] = useState([]);
   const [working, setWorking] = useState([]);
   const [loading, setLoading] = useState(true);
