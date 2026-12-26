@@ -364,7 +364,15 @@ await test('Diagnostic SQL 117 & 118 contain zero mutations and zero customer PI
 await test('Production Supabase config remains untouched (dev defaults to staging)', () => {
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.scripts.dev, 'vite --mode staging');
-  assert.equal(read('supabase/.temp/project-ref').trim(), 'uygidabjpzbcmmgwnrku');
+  assert.equal(pkg.scripts['dev:staging'], 'vite --mode staging');
+  assert.equal(pkg.scripts['build:staging'], 'vite build --mode staging');
+  // supabase/.temp/project-ref is gitignored; verify it whenever present (local CLI link).
+  const refPath = path.join(ROOT, 'supabase', '.temp', 'project-ref');
+  if (fs.existsSync(refPath)) {
+    assert.equal(fs.readFileSync(refPath, 'utf8').trim(), 'uygidabjpzbcmmgwnrku');
+  } else {
+    assert.notEqual(process.env.VITE_APP_ENV, 'production', 'default quality gate must not target production');
+  }
 });
 
 console.log(`\n${failed === 0 ? 'ALL PASSED' : 'FAILURES'}: ${passed} passed, ${failed} failed.`);
