@@ -24,9 +24,10 @@ export default function CTABanner() {
           whileInView={{ opacity: 1 }}
           viewport={{ once: true }}
           transition={{ duration: 0.8 }}
-          className="eyebrow text-cream/70 mb-8"
+          className="eyebrow text-cream/70 mb-8 inline-flex items-center gap-2"
         >
-          ✦ Let's Get You On A Trail
+          <span className="h-1.5 w-1.5 rounded-full bg-ember" aria-hidden="true" />
+          Let&apos;s Get You On A Trail
         </motion.span>
         <motion.h2
           initial={{ opacity: 0, y: 40 }}
@@ -39,7 +40,7 @@ export default function CTABanner() {
           <em className="italic text-ember">is calling.</em>
         </motion.h2>
         <motion.a
-          href="https://wa.me/919902704361"
+          href="https://wa.me/919187876375"
           target="_blank"
           rel="noopener noreferrer"
           initial={{ opacity: 0, y: 20 }}

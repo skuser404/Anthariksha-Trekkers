@@ -251,7 +251,11 @@ export default function HomestaysPage() {
                         <p className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-sand-100">
                           <MapPin size={12} aria-hidden /> {exp.location}
                         </p>
-                        <h3 className="serif text-[21px] font-medium leading-tight mt-0.5">{exp.title}</h3>
+                        <h3 className="serif text-[21px] font-medium leading-tight mt-0.5">
+                          <Link to={`/experiences/${exp.slug}`} className="hover:underline outline-none focus-visible:underline">
+                            {exp.title}
+                          </Link>
+                        </h3>
                       </div>
                     </div>
 

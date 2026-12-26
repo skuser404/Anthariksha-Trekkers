@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { platformClient } from '../services/platform/platformClient.js';
-import { TREK_PRICES } from './pricingRules.js';
+import { TREK_PRICES, isLockedComingSoonTrek } from './pricingRules.js';
 import { SEASONAL_EXPERIENCES } from '../data/seasonalCampaignCatalog.js';
 
 export { TREK_PRICES };
@@ -27,17 +27,18 @@ export function isTrekRowHidden(row) {
 
 /** Maps a public.treks row to the override merged onto the built-in catalogue entry. */
 export function trekOverrideFromRow(row) {
+  const lockedComingSoon = isLockedComingSoonTrek(row?.id) || isLockedComingSoonTrek(row?.slug);
   return {
     id: row.id,
     name: row.name,
     region: row.region || null,
-    price: row.price,
-    offerPrice: row.offer_price,
+    price: lockedComingSoon ? null : row.price,
+    offerPrice: lockedComingSoon ? null : row.offer_price,
     difficulty: row.difficulty,
     altitude: row.altitude,
     duration: row.duration,
     distance: row.distance,
-    bestSeason: row.best_season,
+    bestSeason: lockedComingSoon ? 'Upcoming — Dates TBA' : row.best_season,
     fromBangalore: row.from_bangalore,
     tag: row.tag,
     badge: row.badge,
@@ -60,6 +61,7 @@ export function trekOverrideFromRow(row) {
     safetyInfo: row.safety_info || null,
     featured: row.featured != null ? Boolean(row.featured) : null,
     publicationStatus: row.publication_status || 'published',
+    itinerary_status: row.itinerary_status || null,
     seoTitle: row.seo_title || null,
     seoDescription: row.seo_description || null,
     country: row.country || 'India',
@@ -68,17 +70,17 @@ export function trekOverrideFromRow(row) {
     destinationName: row.destination_name || null,
     experienceCategory: row.experience_category || null,
     sourceKind: row.source_kind || null,
-    bookable: row.bookable !== false,
-    availabilityStatus: row.availability_status || null,
+    bookable: lockedComingSoon ? false : row.bookable !== false,
+    availabilityStatus: lockedComingSoon ? 'coming_soon' : (row.availability_status || null),
     priceUnit: row.price_unit || null,
     currency: row.currency || 'INR',
-    groupPrice: row.group_price ?? null,
+    groupPrice: lockedComingSoon ? null : (row.group_price ?? null),
     pricingEffectiveDate: row.pricing_effective_date || null,
     pricingNotes: row.pricing_notes || null,
     pickupPoints: Array.isArray(row.pickup_points) && row.pickup_points.length ? row.pickup_points : null,
     thingsToCarry: Array.isArray(row.things_to_carry) && row.things_to_carry.length ? row.things_to_carry : null,
     permitsAndRestrictions: row.permits_and_restrictions || null,
-    isOpen: row.is_open !== false,
+    isOpen: lockedComingSoon ? false : row.is_open !== false,
     displayOrder: row.display_order ?? 500
   };
 }
@@ -87,9 +89,15 @@ export function trekOverrideFromRow(row) {
  * Database values win over the built-in entry. price, offerPrice, isOpen and bookable are always
  * taken from the database when present (so a built-in flag never overrides a database restriction);
  * empty database arrays and empty text fall back to the built-in text.
+ * Owner-locked Coming Soon trips (e.g. Skandagiri) remain unbookable regardless of stale DB/cache rows.
  */
 export function mergeTrekWithOverride(t, o) {
-  if (!o) return t;
+  if (!o) {
+    if (isLockedComingSoonTrek(t?.id) || isLockedComingSoonTrek(t?.slug)) {
+      return { ...t, availabilityStatus: 'coming_soon', isOpen: false, bookable: false, price: null, offerPrice: null, groupPrice: null, bestSeason: 'Upcoming — Dates TBA' };
+    }
+    return t;
+  }
   const next = { ...t };
   for (const k of Object.keys(o)) {
     if (k === 'price' || k === 'offerPrice' || k === 'isOpen' || k === 'bookable') {
@@ -100,8 +108,20 @@ export function mergeTrekWithOverride(t, o) {
       next[k] = o[k];
     }
   }
+  const lockedComingSoon = isLockedComingSoonTrek(next.id) || isLockedComingSoonTrek(next.slug);
   return {
     ...next,
+    ...(lockedComingSoon
+      ? {
+          availabilityStatus: 'coming_soon',
+          isOpen: false,
+          bookable: false,
+          price: null,
+          offerPrice: null,
+          groupPrice: null,
+          bestSeason: 'Upcoming — Dates TBA'
+        }
+      : {}),
     highlights: Array.isArray(next.highlights) ? next.highlights : [],
     itinerary: Array.isArray(next.itinerary) ? next.itinerary : [],
     gallery: Array.isArray(next.gallery) ? next.gallery.filter(Boolean) : next.gallery || null,

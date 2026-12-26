@@ -25,14 +25,16 @@ const PRICING_OPTIONS = [
 ];
 
 const VERIFY_OPTIONS = [
-  { value: 'verified', label: 'Verified' },
-  { value: 'needs_verification', label: 'Needs Verification' },
-  { value: 'unverified', label: 'Unverified' }
+  { value: 'verified', label: 'Research Fact-Checked' },
+  { value: 'needs_verification', label: 'Research Needs Review' },
+  { value: 'unverified', label: 'Research Unverified' }
 ];
 
 export default function TamilNaduTourismView() {
   const { canMutate, requestStepUp } = useAdminControl();
   const editable = canMutate('cms', 'edit');
+  // Matches Step 23 approve_tourism_content() server gate (requires fn_can_publish_tourism_cms + aal2 MFA).
+  const canPublish = canMutate('cms', 'publish');
 
   const destTable = useTable('destinations', { order: 'display_order', ascending: true, limit: 300 });
   const imgTable = useTable('destination_images', { order: 'display_order', ascending: true, limit: 500 });
@@ -175,7 +177,10 @@ export default function TamilNaduTourismView() {
   }
 
   async function runApprovalRpc(entityType, entityId, decision) {
-    if (!editable) return;
+    if (!canPublish) {
+      toast('Permission denied: cms.publish permission (super_admin/content_admin) is required to approve or publish.', 'error');
+      return;
+    }
     if (decision === 'archive' && !window.confirm('Archive this item from public state tourism pages?')) return;
     setSaving(true);
     try {
@@ -363,7 +368,7 @@ export default function TamilNaduTourismView() {
                     <Button
                       type="button"
                       variant="ghost"
-                      disabled={!editable || saving}
+                      disabled={!canPublish || saving}
                       onClick={() => runApprovalRpc('destination', selectedDest.id, 'publish')}
                     >
                       <ShieldCheck size={14} /> MFA Approve &amp; Publish
@@ -371,7 +376,7 @@ export default function TamilNaduTourismView() {
                     <Button
                       type="button"
                       variant="danger"
-                      disabled={!editable || saving}
+                      disabled={!canPublish || saving}
                       onClick={() => runApprovalRpc('destination', selectedDest.id, 'archive')}
                     >
                       Archive
@@ -569,10 +574,10 @@ export default function TamilNaduTourismView() {
                     <h3 className="serif text-xl text-cream mt-0.5">{selectedItn.title}</h3>
                   </div>
                   <div className="flex gap-2">
-                    <Button type="button" variant="ghost" disabled={!editable || saving} onClick={() => runApprovalRpc('itinerary', selectedItn.id, 'publish')}>
+                    <Button type="button" variant="ghost" disabled={!canPublish || saving} onClick={() => runApprovalRpc('itinerary', selectedItn.id, 'publish')}>
                       <CheckCircle2 size={14} /> MFA Publish
                     </Button>
-                    <Button type="button" variant="danger" disabled={!editable || saving} onClick={() => runApprovalRpc('itinerary', selectedItn.id, 'archive')}>
+                    <Button type="button" variant="danger" disabled={!canPublish || saving} onClick={() => runApprovalRpc('itinerary', selectedItn.id, 'archive')}>
                       Archive
                     </Button>
                   </div>

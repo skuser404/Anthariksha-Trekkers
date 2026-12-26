@@ -446,7 +446,7 @@ await test('11. All public modals, drawers & admin dialogs integrate unified scr
   assert.doesNotMatch(expSrc, /lockScroll|document\.body\.style\.overflow/, 'ExperiencesPage relies on TrekModal scrollLock');
 
   const panelSrc = read('src/components/auth/CustomerAuthPanel.jsx');
-  assert.doesNotMatch(panelSrc, /9902704361|99027 04361/, 'CustomerAuthPanel must read phone from useContactChannels');
+  assert.doesNotMatch(panelSrc, /9902704361|99027 04361|9187876375|91878 76375/, 'CustomerAuthPanel must read phone from useContactChannels');
   assert.match(panelSrc, /useContactChannels\(\)/);
   assert.match(panelSrc, /onMouseDown=\{\(e\) => e\.preventDefault\(\)\}/, 'password toggle preserves focus');
 });

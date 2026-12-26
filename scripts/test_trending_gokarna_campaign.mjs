@@ -30,7 +30,8 @@ const { TREKS } = await import('../src/data/trekCatalog.js');
 const {
   SEASONAL_EXPERIENCES,
   TRENDING_EXPERIENCE_CONFIG,
-  GOKARNA_NY27_CAMPAIGN
+  GOKARNA_NY27_CAMPAIGN,
+  isGokarnaNy27Expired
 } = await import('../src/data/seasonalCampaignCatalog.js');
 const { resolveAdminManagedStates } = await import('../src/lib/stateAvailability.js');
 
@@ -64,7 +65,7 @@ await test('3. Gokarna NY 2027 campaign never sets unconditional discounted offe
   assert.equal(GOKARNA_NY27_CAMPAIGN.savingsInr, 1501);
   assert.equal(GOKARNA_NY27_CAMPAIGN.couponCode, 'ATNEWYEAR2027');
   assert.equal(GOKARNA_NY27_CAMPAIGN.departureReference, '30 December night from Bangalore');
-  assert.equal(GOKARNA_NY27_CAMPAIGN.contactPhone, '9902704361');
+  assert.equal(GOKARNA_NY27_CAMPAIGN.contactPhone, '9187876375');
 });
 
 await test('4. Gokarna NY 2027 preserves exact 11 highlights, 4 inclusions & 2D/1N itinerary with optional Honnavara', () => {
@@ -185,6 +186,18 @@ await test('9. Step 50 backend contracts wired into Gokarna NY27, Trending, Home
   const modal = read('src/components/BookingModal.jsx');
   assert.match(modal, /setCouponInput\(selectedTrek\?\.prefilledCoupon \|\| ''\)/);
   assert.match(modal, /setCouponState\(\{ busy: false, applied: null/);
+});
+
+await test('10. Gokarna NY27 campaign auto-expires after 30 Dec 2026 23:59:59 IST (and honors server ends_at)', () => {
+  assert.equal(GOKARNA_NY27_CAMPAIGN.endsAt, '2026-12-30T23:59:59+05:30');
+  assert.equal(isGokarnaNy27Expired(Date.parse('2026-12-26T12:00:00+05:30')), false);
+  assert.equal(isGokarnaNy27Expired(Date.parse('2026-12-30T23:59:59+05:30')), false);
+  assert.equal(isGokarnaNy27Expired(Date.parse('2026-12-31T00:00:00+05:30')), true);
+  assert.equal(isGokarnaNy27Expired(Date.parse('2027-01-01T10:00:00+05:30')), true);
+  assert.equal(isGokarnaNy27Expired(Date.parse('2026-12-29T12:00:00+05:30'), '2026-12-28T23:59:59+05:30'), true);
+  assert.equal(isGokarnaNy27Expired(Date.parse('2026-12-31T12:00:00+05:30'), '2027-01-02T23:59:59+05:30'), false);
+  assert.match(read('src/modules/design_team/home/GokarnaNewYearCampaignBanner.jsx'), /isGokarnaNy27Expired/);
+  assert.match(read('src/modules/design_team/pages/GokarnaNewYearPage.jsx'), /isGokarnaNy27Expired/);
 });
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed.`);

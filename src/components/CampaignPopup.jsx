@@ -10,7 +10,12 @@ import { platformClient } from '../services/platform/platformClient.js';
 import { useCms } from '../lib/cms.js';
 import { useSession } from '../lib/auth.js';
 import { safeInternalPath } from '../lib/safeRedirect.js';
-import { HOMEPAGE_POPUP_ACTIVE_EVENT } from '../lib/announcements.js';
+import {
+  HOMEPAGE_POPUP_ACTIVE_EVENT,
+  PROMO_MODAL_SHOWN_SESSION_KEY,
+  PROMO_MODAL_VISIBILITY_EVENT,
+  isHomepagePath
+} from '../lib/announcements.js';
 
 const DISMISS_STORAGE_KEY = 'anth.campaign_popup_dismissed.v1';
 const PENDING_REDEEM_KEY = 'anth.pending_campaign_redeem.v1';
@@ -250,24 +255,34 @@ export default function CampaignPopup() {
   useEffect(() => {
     if (loading || !activeOffer || annPopupActive) {
       if (annPopupActive) setOpen(false);
-      return;
+      return undefined;
     }
     if (SUPPRESSED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
       setOpen(false);
-      return;
+      return undefined;
     }
     const freq = activeOffer.frequency || 'once_per_day';
-    if (isDismissedRecently(activeOffer.slug, freq)) return;
+    if (isDismissedRecently(activeOffer.slug, freq)) return undefined;
 
-    // The delay starts when the page has finished loading, so the offer and its picture never
-    // compete with the page's own content on a slow connection.
+    // Respect single promotional modal per browser session so closing a holiday
+    // popup never triggers a second interrupting campaign modal on inner routes.
+    const alreadyShownInSession = () => {
+      if (typeof window === 'undefined') return false;
+      try { return Boolean(window.sessionStorage.getItem(PROMO_MODAL_SHOWN_SESSION_KEY)); } catch { return false; }
+    };
+    if (alreadyShownInSession()) return undefined;
+
+    // Delay starts after page load; homepage waits longer (2600ms) so AnnouncementBanner (950ms) wins priority.
+    const delayMs = isHomepagePath(pathname) ? 2600 : 1600;
     let timer = 0;
     const schedule = () => {
       timer = window.setTimeout(() => {
+        if (window.__anthHomepagePopupActive || alreadyShownInSession()) return;
         if (!isDismissedRecently(activeOffer.slug, freq)) {
+          try { window.sessionStorage.setItem(PROMO_MODAL_SHOWN_SESSION_KEY, `campaign:${activeOffer.slug}`); } catch { /* ignore */ }
           setOpen(true);
         }
-      }, 1600);
+      }, delayMs);
     };
     if (document.readyState === 'complete') schedule();
     else window.addEventListener('load', schedule, { once: true });
@@ -276,7 +291,22 @@ export default function CampaignPopup() {
       window.removeEventListener('load', schedule);
       window.clearTimeout(timer);
     };
-  }, [loading, activeOffer, pathname]);
+  }, [loading, activeOffer, pathname, annPopupActive]);
+
+  // Coordinate visibility with CookieConsent so floating bars never stack behind an open modal.
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    try {
+      window.dispatchEvent(new CustomEvent(PROMO_MODAL_VISIBILITY_EVENT, { detail: { open, source: 'campaign' } }));
+    } catch { /* ignore */ }
+    return () => {
+      if (open) {
+        try {
+          window.dispatchEvent(new CustomEvent(PROMO_MODAL_VISIBILITY_EVENT, { detail: { open: false, source: 'campaign' } }));
+        } catch { /* ignore */ }
+      }
+    };
+  }, [open]);
 
   if (!activeOffer) return null;
 

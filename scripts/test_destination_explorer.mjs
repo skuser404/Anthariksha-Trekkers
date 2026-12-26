@@ -368,7 +368,7 @@ await test('Homepage: the explorer cards sit below the search panel and above Tr
   assert.match(home, /const placed = withExplorerSection\(ordered\);/);
 });
 
-await test('Homepage cards: copy, buttons and explorer links match the brief; festival accent; credits shown', () => {
+await test('Homepage cards: copy, buttons and explorer links match the brief; festival accent; unwanted photos & credits removed', () => {
   const src = read('src/modules/design_team/home/DestinationExplorerCards.jsx');
   for (const text of ['title="Explore India"', 'subtitle="Discover trekking destinations across India’s diverse landscapes."', 'cta="Explore Indian States"',
     'title="International Adventures"', 'subtitle="Explore breathtaking trekking and travel experiences beyond India."', 'cta="Explore International Trips"',
@@ -377,7 +377,14 @@ await test('Homepage cards: copy, buttons and explorer links match the brief; fe
   }
   assert.match(src, /md:grid-cols-2/, 'side by side on desktop');
   assert.match(src, /fx-card-accent/, 'festival accent strip');
-  assert.match(src, /<PhotoCredit photo=\{photo\}/);
+  assert.ok(!/<PhotoCredit|<ExplorerPhoto/.test(src), 'unwanted photos and credits removed from homepage explorer cards');
+  for (const rel of [
+    'src/modules/destination_discovery/components/CountryCard.jsx',
+    'src/modules/destination_discovery/components/RegionCard.jsx',
+    'src/modules/destination_discovery/pages/DestinationExplorerPage.jsx'
+  ]) {
+    assert.ok(!/<PhotoCredit|<ExplorerPhoto/.test(read(rel)), `${rel} must not render removed third-party photos or credits`);
+  }
   assert.ok(!/stateTourism/.test(src), 'homepage does not load the state datasets');
   const sections = read('src/modules/design_team/home/HomepageSections.jsx');
   assert.ok(!/pt-24 sm:pt-28 lg:pt-32/.test(sections), 'the empty gap above Trending is gone');

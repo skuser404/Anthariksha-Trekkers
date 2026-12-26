@@ -68,7 +68,7 @@ export default function GroupUpdatesView() {
     weather_guidance: 'Check evening mountain forecast before packing layers.',
     safety_instructions: 'Stay with the group sweep at all times.',
     trip_instructions: '',
-    emergency_contact: '+91 99027 04361',
+    emergency_contact: '+91 91878 76375',
   });
 
   const [waInviteUrl, setWaInviteUrl] = useState('');

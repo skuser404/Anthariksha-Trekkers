@@ -111,7 +111,7 @@ export default function Navbar() {
                   {l.label}
                 </motion.a>
               ))}
-              <a href="tel:+919902704361" className="mt-10 text-sm opacity-70">+91 9902704361</a>
+              <a href="tel:+919187876375" className="mt-10 text-sm opacity-70">+91 91878 76375</a>
               <a href="#batches" onClick={() => setOpen(false)} className="btn-pill btn-solid w-fit mt-4">
                 Book Now <span className="arrow">→</span>
               </a>

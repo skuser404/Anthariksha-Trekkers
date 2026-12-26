@@ -7,7 +7,7 @@
  *   - HTTP status codes, non-empty rendered content, zero JS pageerror / console errors
  *   - Zero horizontal overflow at desktop (1280x800) and mobile (375x812)
  *   - Canonical LinkedIn company URL (no viewAsMember=true) and local <img> integrity on /
- *   - Gokarna NY27 verified contact phone (9902704361; no unverified 9187876375)
+ *   - Gokarna NY27 owner-confirmed contact phone (9187876375; no outdated 9902704361)
  *   - Skandagiri Coming Soon lockdown (no Book Now; Opening Soon disabled)
  *   - Gokarna Beach Trek zero cliff-jumping encouragement
  *   - Unknown trek / top-level unknown route noindex protection
@@ -264,8 +264,8 @@ try {
       }
 
       if (spec.check === 'gokarna_ny27') {
-        assert.doesNotMatch(desktop.bodyText, /9187876375/, 'Unverified phone 9187876375 leaked');
-        assert.match(desktop.bodyText, /9902704361|99027 04361/, 'Verified contact phone missing');
+        assert.doesNotMatch(desktop.bodyText, /9902704361|99027 04361/, 'Outdated phone 9902704361 leaked');
+        assert.match(desktop.bodyText, /9187876375|91878 76375/, 'Owner-confirmed contact phone missing');
       }
 
       if (spec.check === 'gokarna_safety') {

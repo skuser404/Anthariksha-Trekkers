@@ -14,6 +14,8 @@ import {
 } from '../../../lib/stateTourism.js';
 import StateRouteTimeline from '../components/StateRouteTimeline.jsx';
 import StateEnquiryForm from '../components/StateEnquiryForm.jsx';
+import ItineraryApprovalAlert from '../../../components/ItineraryApprovalAlert.jsx';
+import { ITINERARY_STATUS_META, isItineraryApproved, normalizeItineraryStatus } from '../../../lib/announcements.js';
 
 export default function StateItineraryDetailPage({ stateCode = 'TN' }) {
   const cfg = getStateConfig(stateCode);
@@ -141,6 +143,35 @@ export default function StateItineraryDetailPage({ stateCode = 'TN' }) {
 
       <section className="py-12 lg:py-16 bg-white">
         <Container className="space-y-10">
+          {(() => {
+            const st = normalizeItineraryStatus(itinerary.itinerary_status);
+            const approved = isItineraryApproved(itinerary.itinerary_status, itinerary.publication_status);
+            const stMeta = ITINERARY_STATUS_META[st];
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span
+                  data-testid="state-itinerary-status-badge"
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-bold uppercase tracking-[0.08em] ${
+                    approved
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                      : 'border-amber-300 bg-amber-50 text-amber-900'
+                  }`}
+                >
+                  {approved ? 'Confirmed Itinerary' : stMeta.label}
+                </span>
+                {!approved && (
+                  <span className="text-[12px] text-muted">
+                    Operational approval pending — research notes do not constitute final confirmation.
+                  </span>
+                )}
+              </div>
+            );
+          })()}
+          <ItineraryApprovalAlert
+            status={itinerary.itinerary_status}
+            publicationStatus={itinerary.publication_status}
+            testId="state-itinerary-approval-alert"
+          />
           <div className="grid lg:grid-cols-12 gap-8">
             <div className="lg:col-span-8">
               <h2 className="serif text-[26px] font-medium text-forest-900">Circuit Design &amp; Pacing Notes</h2>

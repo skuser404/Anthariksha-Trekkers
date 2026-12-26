@@ -80,6 +80,13 @@ export function validateSocialUrl(rawUrl, platform) {
   if (meta.hosts && !hostMatches(host, meta.hosts)) {
     return { ok: false, error: `${meta.label} links must point to ${meta.hosts[0]}.` };
   }
+  if (meta.value === 'linkedin') {
+    const isShort = host === 'lnkd.in' && /^\/[A-Za-z0-9_-]{4,}$/.test(parsed.pathname);
+    const isValidPath = /^\/(in|company|school|showcase)\/[A-Za-z0-9][A-Za-z0-9._%-]*\/?$/.test(parsed.pathname);
+    if (!isShort && !isValidPath) {
+      return { ok: false, error: 'LinkedIn links must point to a profile (/in/...) or company page (/company/...).' };
+    }
+  }
   let warning = null;
   if (meta.value === 'whatsapp' && host === 'wa.me') {
     const digits = parsed.pathname.replace(/\D/g, '');

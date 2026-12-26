@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import {
-  ArrowLeft, ArrowRight, Calendar, CalendarDays, Check, Clock, Info,
+  ArrowLeft, ArrowRight, Calendar, CalendarDays, Check, CheckCircle2, Clock, Info,
   Loader2, MapPin, MessageCircle, Mountain, Navigation, Phone, SearchX,
   ShieldCheck, Sun, Tag, TrendingUp, X, Expand, AlertCircle
 } from 'lucide-react';
@@ -12,13 +12,15 @@ import TrekGuidelines from '../../../components/TrekGuidelines.jsx';
 import NearbyExplore from '../../../components/NearbyExplore.jsx';
 import TrekReviews from '../../../components/reviews/TrekReviews.jsx';
 import GroupPicturesGallery from '../../../components/GroupPicturesGallery.jsx';
+import ItineraryApprovalAlert from '../../../components/ItineraryApprovalAlert.jsx';
 import { Container, EmptyState, ButtonLink } from '../../../design/primitives.jsx';
 import { useCatalog, findExperience } from '../../../lib/catalog.js';
 import { computeDisplayPricing, formatPaise, validateCouponServer } from '../../../lib/pricing.js';
+import { isLockedComingSoonTrek } from '../../../lib/pricingRules.js';
 import { resolveTrekTransportOptions, calculateTransportVariantQuote, isCampaignVariantTrek, isTransportOptionBookable } from '../../../lib/transportOptions.js';
 import { useTripExtras, describeTripExtra } from '../../../lib/tripExtras.js';
 import { useContactChannels } from '../../../lib/cms.js';
-import { ITINERARY_STATUS_META, normalizeItineraryStatus } from '../../../lib/announcements.js';
+import { ITINERARY_STATUS_META, isItineraryApproved, normalizeItineraryStatus } from '../../../lib/announcements.js';
 import { usePageTitle } from '../../../app/usePageTitle.js';
 import { useTrekPageSeo } from '../../../app/useTrekPageSeo.js';
 import { trekMeta } from '../../../config/seoMeta.js';
@@ -172,9 +174,10 @@ export default function TrekItineraryPage() {
     );
   }
 
-  const bookingOpen = Boolean(pricing?.bookingAllowed !== false && trek.isOpen !== false);
-  const isClosed = pricing?.availabilityStatus === 'closed';
-  const isComingSoon = pricing?.availabilityStatus === 'coming_soon';
+  const lockedComingSoon = isLockedComingSoonTrek(trek.id) || isLockedComingSoonTrek(trek.slug);
+  const bookingOpen = !lockedComingSoon && Boolean(pricing?.bookingAllowed !== false && trek.isOpen !== false);
+  const isClosed = !lockedComingSoon && pricing?.availabilityStatus === 'closed';
+  const isComingSoon = lockedComingSoon || pricing?.availabilityStatus === 'coming_soon';
   const inclusions = Array.isArray(trek.inclusions) ? trek.inclusions.filter(Boolean) : (Array.isArray(trek.included) ? trek.included.filter(Boolean) : []);
   const exclusions = Array.isArray(trek.exclusions) ? trek.exclusions.filter(Boolean) : [];
   const itinerary = Array.isArray(trek.itinerary) ? trek.itinerary : [];
@@ -244,7 +247,7 @@ export default function TrekItineraryPage() {
   }
 
   function handleOpenBooking() {
-    if (!bookingOpen) return;
+    if (lockedComingSoon || !bookingOpen) return;
     if (!isTransportOptionBookable(activeOption)) return;
     const isCampaign = isCampaignVariantTrek(trek);
     openBooking({
@@ -308,7 +311,7 @@ export default function TrekItineraryPage() {
             src={detail.image}
             alt={detail.title}
             className="absolute inset-0 h-full w-full object-cover opacity-55"
-            sizes="100vw"
+            sizes="(max-width: 640px) 260px, 100vw"
             loading="eager"
             fetchpriority="high"
           />
@@ -400,8 +403,39 @@ export default function TrekItineraryPage() {
         </Container>
       </nav>
 
+      {/* Owner-Locked Coming Soon Notice (Skandagiri) */}
+      {lockedComingSoon && (
+        <Container className="pt-6">
+          <div
+            role="note"
+            data-testid="skandagiri-coming-soon-notice"
+            className="rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:p-5 text-amber-950 space-y-1.5"
+          >
+            <div className="text-[12px] font-bold uppercase tracking-[0.12em] text-amber-900">
+              Coming Soon — Bookings Currently Unavailable
+            </div>
+            <p className="text-[13.5px] leading-relaxed">
+              This trek is currently marked <strong>Coming Soon</strong> and cannot be booked online. No confirmed reopening date has been announced; bookings will remain closed until official confirmation.
+            </p>
+            <p className="text-[12.5px] leading-relaxed text-amber-900/90">
+              Official notice check: the Karnataka Forest Department Aranya Vihaara portal (<code>aranyavihaara.karnataka.gov.in</code>) lists administrative notices and temporary closures (including the reported 19 Dec 2026 notice for 01-01-2027). Always verify current status directly on the official portal before travelling.
+            </p>
+          </div>
+        </Container>
+      )}
+
+      {/* Provisional Itinerary Approval Notice (hidden automatically once admin approves) */}
+      {!isItineraryApproved(trek.itinerary_status, trek.publicationStatus) && (
+        <Container className="pt-6">
+          <ItineraryApprovalAlert
+            status={trek.itinerary_status}
+            publicationStatus={trek.publicationStatus}
+          />
+        </Container>
+      )}
+
       {/* Key Facts Strip */}
-      <Container className="pt-8">
+      <Container className="pt-6">
         <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
           <StatItem icon={Clock} label="Duration" value={trek.duration || detail.durationLabel} />
           <StatItem icon={TrendingUp} label="Difficulty" value={trek.difficulty || detail.difficultyLabel} />
@@ -510,9 +544,10 @@ export default function TrekItineraryPage() {
             <section id="itinerary-plan" className="scroll-mt-header-nav surface-card p-6 sm:p-8">
               {(() => {
                 const statusKey = normalizeItineraryStatus(trek.itinerary_status);
+                const approved = isItineraryApproved(trek.itinerary_status, trek.publicationStatus);
                 const statusMeta = ITINERARY_STATUS_META[statusKey];
                 const badgeCls =
-                  statusKey === 'confirmed'
+                  approved
                     ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
                     : statusKey === 'under_review'
                       ? 'border-sky-300 bg-sky-50 text-sky-900'
@@ -530,17 +565,26 @@ export default function TrekItineraryPage() {
                         data-testid="trek-itinerary-status-badge"
                         className={`inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] ${badgeCls}`}
                       >
-                        Status: {statusMeta.label}
+                        Status: {approved ? 'Confirmed' : statusMeta.label}
                       </span>
                     </div>
-                    <p
-                      data-testid="trek-itinerary-advisory"
-                      role="note"
-                      className={`rounded-xl border px-3.5 py-2.5 text-[12.5px] leading-relaxed flex items-start gap-2 ${badgeCls}`}
-                    >
-                      <AlertCircle size={15} className="shrink-0 mt-0.5" aria-hidden />
-                      <span>{statusMeta.note}</span>
-                    </p>
+                    {approved ? (
+                      <p
+                        data-testid="trek-itinerary-advisory"
+                        role="note"
+                        className={`rounded-xl border px-3.5 py-2.5 text-[12.5px] leading-relaxed flex items-start gap-2 ${badgeCls}`}
+                      >
+                        <CheckCircle2 size={15} className="shrink-0 mt-0.5" aria-hidden />
+                        <span>{statusMeta.note}</span>
+                      </p>
+                    ) : (
+                      <ItineraryApprovalAlert
+                        status={trek.itinerary_status}
+                        publicationStatus={trek.publicationStatus}
+                        testId="trek-itinerary-advisory"
+                        className="shadow-none"
+                      />
+                    )}
                   </div>
                 );
               })()}

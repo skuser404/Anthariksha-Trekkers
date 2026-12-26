@@ -572,6 +572,28 @@ function MobileNavDrawer({ onClose, user, count }) {
             {instagramHref && <a href={instagramHref} target="_blank" rel="noopener noreferrer" className={tile}><Instagram size={17} aria-hidden /> Instagram</a>}
             {linkedinHref && <a href={linkedinHref} target="_blank" rel="noopener noreferrer" className={tile}><Linkedin size={17} aria-hidden /> LinkedIn</a>}
           </div>
+          {(() => {
+            const extraLinks = socialLinks.filter((l) => !['phone', 'whatsapp', 'instagram', 'linkedin'].includes(l.platform));
+            if (!extraLinks.length) return null;
+            return (
+              <div className="flex flex-wrap gap-2 pt-1" aria-label="More social channels" data-testid="mobile-extra-social-links">
+                {extraLinks.map((l) => {
+                  const Icon = socialIcon(l.icon);
+                  return (
+                    <a
+                      key={l.platform + l.url}
+                      href={l.url}
+                      target={l.external ? '_blank' : undefined}
+                      rel={l.external ? 'noopener noreferrer' : undefined}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-line bg-mist-50 px-3 py-1.5 text-[12px] font-semibold text-forest-900 hover:bg-surface-green"
+                    >
+                      <Icon size={13} aria-hidden /> {l.handle || l.label}
+                    </a>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       </motion.div>
     </motion.div>

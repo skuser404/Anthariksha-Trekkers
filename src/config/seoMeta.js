@@ -154,10 +154,19 @@ export function brandTitle(title) {
   return full.length <= TITLE_MAX ? full : t;
 }
 
+const ABBREVIATION_END = /\b(?:St|Dr|Mt|Ft|No|Sr|Jr|Rd|vs|c|ca|approx)\.$/;
+
 /** Cuts at a word boundary so a search result never ends mid-word. */
 export function clampDescription(text, max = DESCRIPTION_MAX) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
   if (clean.length <= max) return clean;
+  // Last full sentence that fits; "St." / "Dr." / "c." are abbreviations, not sentence ends.
+  let sentence = '';
+  for (const m of clean.slice(0, max + 1).matchAll(/[.!?](?=\s)/g)) {
+    const s = clean.slice(0, m.index + 1);
+    if (!ABBREVIATION_END.test(s)) sentence = s;
+  }
+  if (sentence.length >= 100) return sentence;
   const cut = clean.slice(0, max - 1);
   const space = cut.lastIndexOf(' ');
   return `${(space > 90 ? cut.slice(0, space) : cut).replace(/[\s,;:.\-–—]+$/, '')}…`;
@@ -172,9 +181,12 @@ const hasNumber = (v) => /\d/.test(String(v || ''));
 export function trekMeta(trek) {
   const road = /km$/.test(String(trek.fromBangalore || '').trim());
   const name = trek.name;
+  const comingSoon = String(trek.availabilityStatus || '').toLowerCase() === 'coming_soon'
+    || /\b(upcoming|tba|to be announced)\b/i.test(String(trek.bestSeason || ''));
+  const label = comingSoon ? 'Coming Soon' : 'Itinerary & Price';
   const title = [
-    road ? `${name} from Bangalore: Itinerary & Price` : null,
-    `${name}: Itinerary & Price`
+    road ? `${name} from Bangalore: ${label}` : null,
+    `${name}: ${label}`
   ].find((t) => t && t.length <= TITLE_MAX) || name;
   const region = trek.region || trek.location || '';
   const where = region ? ` in ${String(region).replace(/\s*·\s*/g, ', ')}` : '';
@@ -184,10 +196,19 @@ export function trekMeta(trek) {
     hasNumber(trek.distance) ? trek.distance : null,
     road ? `about ${trek.fromBangalore} from Bangalore` : null
   ].filter(Boolean).join(', ');
-  const season = trek.bestSeason ? `, best season (${trek.bestSeason})` : '';
+  const lead = `${name}${where}${facts ? `: ${facts}` : ''}`;
+  const bestSeason = comingSoon ? '' : String(trek.bestSeason || '').trim();
+  const options = comingSoon
+    ? [`${lead}. Dates to be announced. See the planned day-wise route.`, `${lead}. Dates to be announced.`]
+    : [
+        bestSeason ? `${lead}. See the day-wise plan, best season (${bestSeason}) and booking options.` : null,
+        bestSeason ? `${lead}. Best season: ${bestSeason}. See the day-wise plan.` : null,
+        bestSeason ? `${lead}. Best season: ${bestSeason}.` : null,
+        `${lead}. See the day-wise plan and booking options.`
+      ].filter(Boolean);
   return {
     title: brandTitle(title),
-    description: clampDescription(`${name}${where}${facts ? `: ${facts}` : ''}. See the day-wise plan${season} and booking options.`)
+    description: options.find((d) => d.length <= DESCRIPTION_MAX) || clampDescription(options[options.length - 1])
   };
 }
 
@@ -207,6 +228,15 @@ export function placeMeta(place, typeLabel, guide = null) {
  * replaced each prerendered description with a different one after it loaded).
  */
 const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+/** What a state destination page is, by its primary category (used when the summary is too long). */
+const GUIDE_KIND = {
+  adventure_outdoor: 'outdoor guide', beaches_coastal: 'beach guide', family_sightseeing: 'sightseeing guide',
+  heritage_forts: 'heritage guide', hill_stations: 'hill station guide', museums_culture: 'culture guide',
+  temples_pilgrimage: 'temple visit guide', trekking: 'trek guide', waterfalls_rivers: 'river and waterfall guide',
+  wildlife_nature: 'wildlife and nature guide'
+};
+/** "September to May (crisp winter views Dec–Feb)" -> "September to May"; "Year-round" -> "year-round". */
+const shortSeason = (s) => { const t = norm(String(s || '').replace(/\(.*?\)/g, '').split(/[;,]/)[0]); return /^year-round$/i.test(t) ? 'year-round' : t; };
 const mentions = (text, part) => Boolean(part) && norm(text).toLowerCase().includes(norm(part).toLowerCase());
 
 /** The first candidate within TITLE_MAX (branded when the brand still fits), else the shortest one. */
@@ -234,7 +264,23 @@ export function stateDestinationSeo(dest, stateName) {
   ]);
   const place = [where, stateName].filter(Boolean).join(', ');
   const summary = norm(dest?.short_summary) || 'Travel guide, highlights, nearest airport and railhead, best season and permits.';
-  return { title, h1: name, description: clampDescription(`${name}${place ? ` in ${place}` : ''}: ${summary}`) };
+  const lead = `${name}${place ? ` in ${place}` : ''}`;
+  const full = `${lead}: ${summary}`;
+  if (full.length <= DESCRIPTION_MAX) return { title, h1: name, description: full };
+  const sentence = clampDescription(full);
+  if (!sentence.endsWith('…')) return { title, h1: name, description: sentence };
+  // The summary does not fit: describe what the page holds instead of cutting it mid-sentence.
+  const kind = GUIDE_KIND[dest?.primary_category] || 'travel guide';
+  const season = shortSeason(dest?.best_season);
+  const air = dest?.nearest_airport ? ' and nearest airport' : '';
+  const options = [
+    season ? `${lead}: ${kind} with highlights, best season (${season})${air}.` : null,
+    season ? `${lead}: ${kind}, best season (${season})${air}.` : null,
+    season && stateName ? `${name} in ${stateName}: ${kind}, best season (${season})${air}.` : null,
+    `${lead}: ${kind} with highlights${air}.`,
+    `${name}: ${kind} with highlights${air}.`
+  ].filter(Boolean);
+  return { title, h1: name, description: options.find((d) => d.length <= DESCRIPTION_MAX) || clampDescription(full) };
 }
 
 /** A state itinerary page. */
@@ -242,10 +288,19 @@ export function stateItinerarySeo(itn, stateName) {
   const t = norm(itn?.title);
   const span = itn?.duration_days ? `${itn.duration_days}D/${itn.duration_nights ?? Math.max(0, itn.duration_days - 1)}N ` : '';
   const summary = norm(itn?.subtitle || itn?.overview) || 'Day-by-day route and travel planning.';
-  return {
-    title: fitTitle([t]),
-    description: clampDescription(`${t} (${span}${stateName} itinerary): ${summary}`)
-  };
+  const full = `${t} (${span}${stateName} itinerary): ${summary}`;
+  if (full.length <= DESCRIPTION_MAX) return { title: fitTitle([t]), description: full };
+  // Too long to show whole: state the trip length, grade and season instead of cutting the summary.
+  const days = itn?.duration_days ? `${itn.duration_days}-day ` : '';
+  const grade = itn?.difficulty ? `${String(itn.difficulty).toLowerCase()} ` : '';
+  const season = shortSeason(itn?.best_season);
+  const options = [
+    season ? `${t}: ${days}${grade}${stateName} itinerary with day-by-day route and stops. Best season: ${season}.` : null,
+    season ? `${t}: ${days}${stateName} itinerary, day-by-day route. Best season: ${season}.` : null,
+    `${t}: ${days}${stateName} itinerary with day-by-day route and stops.`,
+    `${t}: ${days}${stateName} itinerary.`
+  ].filter(Boolean);
+  return { title: fitTitle([t]), description: options.find((d) => d.length <= DESCRIPTION_MAX) || clampDescription(full) };
 }
 
 /** A state landing page. Counts come from the published static catalogue, as the sitemap does. */

@@ -15,6 +15,7 @@ import {
   PRICING_STATUS,
   PRICING_STATUS_OPTIONS,
   formatMoney,
+  isLockedComingSoonTrek,
   priceUnitLabel,
   pricingStatusLabel,
   validatePricingInput
@@ -79,6 +80,13 @@ export default function PriceEditor() {
   }
 
   function handleStatusChange(nextStatus) {
+    if (
+      (isLockedComingSoonTrek(editingTrip?.id) || isLockedComingSoonTrek(editingTrip?.slug)) &&
+      nextStatus === PRICING_STATUS.AVAILABLE
+    ) {
+      toast('Skandagiri is owner-locked to Coming Soon. Available status is disabled.', 'error');
+      return;
+    }
     setDraft((prev) => ({
       ...prev,
       status: nextStatus,
@@ -92,6 +100,12 @@ export default function PriceEditor() {
   async function save() {
     if (!editingTrip || savingRef.current) return;
     if (!canEdit) return toast('Your role cannot edit pricing.', 'error');
+    if (
+      (isLockedComingSoonTrek(editingTrip?.id) || isLockedComingSoonTrek(editingTrip?.slug)) &&
+      draft.status === PRICING_STATUS.AVAILABLE
+    ) {
+      return toast('Skandagiri is owner-locked to Coming Soon. Available status cannot be saved.', 'error');
+    }
     if (!validation.ok) return toast(validation.errors[0], 'error');
 
     savingRef.current = true;

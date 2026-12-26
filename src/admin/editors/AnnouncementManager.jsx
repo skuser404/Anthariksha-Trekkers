@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Eye, Sparkles, CalendarClock } from 'lucide-react';
+import { useAdminControl } from '../adminSessionContext.jsx';
 import { platformClient } from '../../services/platform/platformClient.js';
 import { refreshSiteAnnouncements } from '../../hooks/useSiteAnnouncements.js';
 import {
@@ -73,6 +74,10 @@ const STATE_BADGES = {
 };
 
 export default function AnnouncementManager() {
+  const { canMutate } = useAdminControl();
+  const canCreate = canMutate('cms', 'create');
+  const canEdit = canMutate('cms', 'edit');
+  const canPublish = canMutate('cms', 'publish');
   const { rows, loading, reload } = useTable('announcements', { order: 'display_order' });
   const [draft, setDraft] = useState(null);
   const [previewing, setPreviewing] = useState(null);
@@ -94,6 +99,9 @@ export default function AnnouncementManager() {
   }
 
   async function save() {
+    if (draft?.id ? !canEdit : !canCreate) {
+      return toast(`Permission denied: cms.${draft?.id ? 'edit' : 'create'} is required.`, 'error');
+    }
     const validationErr = validateAnnouncementDraft(draft);
     if (validationErr) return toast(validationErr, 'error');
 
@@ -138,6 +146,9 @@ export default function AnnouncementManager() {
   }
 
   async function togglePublish(row) {
+    if (!canPublish) {
+      return toast('Permission denied: cms.publish is required to publish or unpublish announcements.', 'error');
+    }
     try {
       await platformClient.repository.update('announcements', row.id, { is_active: !row.is_active });
       toast(row.is_active ? 'Announcement unpublished.' : 'Announcement published.');
@@ -149,6 +160,9 @@ export default function AnnouncementManager() {
   }
 
   async function executeDelete(row) {
+    if (!canPublish) {
+      return toast('Permission denied: cms.publish is required to delete announcements.', 'error');
+    }
     setSaving(true);
     try {
       await platformClient.repository.remove('announcements', row.id);
@@ -184,10 +198,15 @@ export default function AnnouncementManager() {
       action={
         <div className="flex items-center gap-3">
           <LiveBadge />
-          <Button onClick={() => setDraft({ ...EMPTY })}>+ New Announcement</Button>
+          <Button onClick={() => setDraft({ ...EMPTY })} disabled={!canCreate}>+ New Announcement</Button>
         </div>
       }
     >
+      {!canCreate && !canEdit && !canPublish && (
+        <div className="mb-4 rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-100">
+          Read-only access: creating, editing, publishing, or deleting announcements requires CMS permissions.
+        </div>
+      )}
       {loading && <div className="text-cream/40 text-sm">Loading…</div>}
       {!loading && rows.length === 0 && (
         <EmptyState>No announcements configured yet. Temporary Christmas window &amp; Itinerary Advisory defaults remain safely separated.</EmptyState>
@@ -239,9 +258,9 @@ export default function AnnouncementManager() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs flex-shrink-0">
                   <Button variant="ghost" onClick={() => setPreviewing(a)}><Eye size={13} aria-hidden /> Preview</Button>
-                  <Button variant="ghost" onClick={() => togglePublish(a)}>{a.is_active ? 'Unpublish' : 'Publish'}</Button>
-                  <Button variant="ghost" onClick={() => openEdit(a)}>Edit</Button>
-                  <Button variant="danger" onClick={() => setConfirmDelete(a)}>Delete</Button>
+                  <Button variant="ghost" onClick={() => togglePublish(a)} disabled={!canPublish}>{a.is_active ? 'Unpublish' : 'Publish'}</Button>
+                  <Button variant="ghost" onClick={() => openEdit(a)} disabled={!canEdit}>Edit</Button>
+                  <Button variant="danger" onClick={() => setConfirmDelete(a)} disabled={!canPublish}>Delete</Button>
                 </div>
               </div>
             </div>

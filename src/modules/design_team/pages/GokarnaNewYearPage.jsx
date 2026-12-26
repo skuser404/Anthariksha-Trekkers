@@ -21,7 +21,8 @@ import { Container } from '../../../design/primitives.jsx';
 import BrandLogo from '../header/BrandLogo.jsx';
 import DriveImage from '../../../components/DriveImage.jsx';
 import TrekReviews from '../../../components/reviews/TrekReviews.jsx';
-import { GOKARNA_NY27_CAMPAIGN } from '../../../data/seasonalCampaignCatalog.js';
+import ItineraryApprovalAlert from '../../../components/ItineraryApprovalAlert.jsx';
+import { GOKARNA_NY27_CAMPAIGN, isGokarnaNy27Expired } from '../../../data/seasonalCampaignCatalog.js';
 import { findExperience, useCatalog } from '../../../lib/catalog.js';
 import { formatMoney, formatPaise, inrToPaise, validateCouponServer } from '../../../lib/pricing.js';
 import { useLiveCampaign, paiseToRupees } from '../../../lib/campaigns.js';
@@ -77,9 +78,10 @@ export default function GokarnaNewYearPage() {
     : GOKARNA_NY27_CAMPAIGN.contactTel;
   const departureText = live.campaign?.departure_note || raw.fromBangalore || GOKARNA_NY27_CAMPAIGN.departureReference;
 
+  const isExpired = isGokarnaNy27Expired(Date.now(), live.campaign?.ends_at);
   const isClosed = pricing?.availabilityStatus === 'closed';
   const isComingSoon = pricing?.availabilityStatus === 'coming_soon';
-  const canBook = !isClosed && !isComingSoon && experience?.bookingAllowed !== false;
+  const canBook = !isExpired && !isClosed && !isComingSoon && experience?.bookingAllowed !== false;
 
   const highlights = live.trip?.highlights?.length
     ? live.trip.highlights
@@ -247,7 +249,14 @@ export default function GokarnaNewYearPage() {
         </Container>
       </nav>
 
-      <Container className="mt-8 lg:mt-10 grid lg:grid-cols-12 gap-8 items-start">
+      <Container className="mt-6">
+        <ItineraryApprovalAlert
+          status={raw.itinerary_status}
+          publicationStatus={raw.publicationStatus}
+        />
+      </Container>
+
+      <Container className="mt-6 lg:mt-8 grid lg:grid-cols-12 gap-8 items-start">
         {/* Left Main Content */}
         <div className="lg:col-span-7 space-y-8">
           <section id="overview" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-header-nav">
@@ -295,6 +304,12 @@ export default function GokarnaNewYearPage() {
           <section id="itinerary" className="glass-card rounded-card p-6 sm:p-8 scroll-mt-header-nav">
             <div className="text-eyebrow font-bold uppercase text-mountain-600">2D / 1N Itinerary</div>
             <h2 className="serif mt-1.5 text-[28px] font-medium text-forest-900">Day-by-Day Coastal Flow</h2>
+            <ItineraryApprovalAlert
+              status={raw.itinerary_status}
+              publicationStatus={raw.publicationStatus}
+              className="mt-4 shadow-none"
+              testId="gokarna-itinerary-approval-alert"
+            />
             <ol className="mt-5 space-y-4">
               {itinerary.map((step, i) => (
                 <li key={step.day || i} className="rounded-2xl border border-line bg-white/80 p-4 sm:p-5">
@@ -521,8 +536,19 @@ export default function GokarnaNewYearPage() {
                   Enquire &amp; Book Package ({formatPaise(effectiveTotalPaise)})
                 </button>
               ) : (
-                <div className="rounded-xl border border-white/20 bg-white/10 p-3.5 text-center text-[13px] font-bold text-amber-200">
-                  {isClosed ? 'This package is Currently Unavailable / Closed' : 'Package Coming Soon — Bookings Opening Shortly'}
+                <div className="rounded-xl border border-white/20 bg-white/10 p-3.5 text-center text-[13px] font-bold text-amber-200 space-y-2">
+                  <div>
+                    {isExpired
+                      ? 'Campaign Ended — 30 Dec 2026 Departure Passed'
+                      : isClosed
+                        ? 'This package is Currently Unavailable / Closed'
+                        : 'Package Coming Soon — Bookings Opening Shortly'}
+                  </div>
+                  {isExpired && (
+                    <Link to="/experiences/gokarna" className="inline-flex items-center justify-center rounded-full bg-amber-400 px-4 py-1.5 text-[12px] font-extrabold text-[#0A1728] hover:bg-amber-300">
+                      Explore Regular Gokarna Trip
+                    </Link>
+                  )}
                 </div>
               )}
 

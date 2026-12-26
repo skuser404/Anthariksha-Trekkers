@@ -207,7 +207,7 @@ export function renderGroupUpdateEmail({
           <hr style="margin:22px 0;border:none;border-top:1px solid #e2e8f0;" />
           <div style="font-size:11.5px;color:#64748b;line-height:1.5;">
             Pre-trek transactional coordination update from Anthariksha Trekkers.<br/>
-            Emergency Support: ${escapeHtml(vars.emergency_contact || '+91 99027 04361')} · My Bookings: https://antharikshatrekkers.com/my-bookings
+            Emergency Support: ${escapeHtml(vars.emergency_contact || '+91 91878 76375')} · My Bookings: https://antharikshatrekkers.com/my-bookings
           </div>
         </div>
       </div>

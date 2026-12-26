@@ -655,10 +655,10 @@ export default function ReviewPage() {
 
       if (user) {
         const [elig, prof] = await Promise.all([
-          fetchMyReviewEligibility().catch(() => ({ eligible: [] })),
+          fetchMyReviewEligibility().catch(() => []),
           fetchCustomerProfile(user.id).catch(() => null)
         ]);
-        const list = Array.isArray(elig?.eligible) ? elig.eligible : [];
+        const list = Array.isArray(elig) ? elig : (Array.isArray(elig?.eligible) ? elig.eligible : []);
         setBookings(list);
         const fallbackName = prof?.full_name || displayName(user) || '';
         const fallbackEmail = prof?.email || user.email || '';
@@ -1681,9 +1681,26 @@ export default function ReviewPage() {
                       onChange={(e) => setPermissionGranted(e.target.checked)}
                       disabled={submitting}
                       className={CHECKBOX_CLASS}
+                      data-testid="review-publication-consent-checkbox"
                     />
-                    <span>
-                      I grant Anthariksha Trekkers permission to showcase this feedback on the website once reviewed and approved by a moderator.
+                    <span className="space-y-1">
+                      <span className="block">
+                        Allow Anthariksha Trekkers to publish this review on the <strong className="text-forest-900">homepage and the selected trek&apos;s page</strong> once reviewed and approved by a moderator.
+                      </span>
+                      <span
+                        data-testid="review-publication-consent-status"
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          permissionGranted
+                            ? 'bg-[#ECF6F0] text-[#226B46] border border-[#B9DBC7]'
+                            : 'bg-[#FDF6E7] text-[#7A5613] border border-[#E6D09B]'
+                        }`}
+                      >
+                        {permissionGranted
+                          ? 'Eligible to appear publicly after admin approval'
+                          : user
+                            ? 'Private only — will NOT appear publicly even after approval (you can change this later in My Bookings)'
+                            : 'Private only — will NOT appear publicly even after approval (guest choice cannot be toggled later without an account)'}
+                      </span>
                     </span>
                   </label>
                   <label className="flex items-start gap-3 cursor-pointer">

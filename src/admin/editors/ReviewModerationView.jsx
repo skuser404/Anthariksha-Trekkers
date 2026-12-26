@@ -922,22 +922,41 @@ export default function ReviewModerationView({ embedded = false }) {
                       <Button variant="ghost" onClick={() => setDetailDialog(r)}>
                         <FileSearch size={13} aria-hidden /> Full details
                       </Button>
-                      {canModerate && decisions.map((d) => (
-                        <Button
-                          key={d}
-                          variant={d === 'reject' || d === 'revoke_permission' ? 'danger' : 'ghost'}
-                          onClick={() => onDecision(r, d)}
-                          loading={busy && !reasonDialog}
-                          disabled={busy}
-                          title={d === 'approve' && r.moderation_status === 'rejected' ? 'Reconsider and approve this rejected review' : undefined}
-                        >
-                          {d === 'approve' && r.moderation_status === 'rejected' ? 'Reconsider & Approve' : MODERATION_DECISIONS[d].label}
-                        </Button>
-                      ))}
+                      {canModerate || canPublish ? decisions.filter((d) => (d === 'publish' || d === 'unpublish' ? canPublish : canModerate)).map((d) => {
+                        const isEditorialNoConsent = r.source !== 'customer' && r.source !== 'guest' && !r.permission_granted;
+                        const variant =
+                          d === 'reject' || d === 'revoke_permission'
+                            ? 'danger'
+                            : (d === 'approve_with_offline_permission' && isEditorialNoConsent) || d === 'publish'
+                              ? 'primary'
+                              : 'ghost';
+                        return (
+                          <Button
+                            key={d}
+                            variant={variant}
+                            onClick={() => onDecision(r, d)}
+                            loading={busy && !reasonDialog}
+                            disabled={busy}
+                            title={d === 'approve' && r.moderation_status === 'rejected' ? 'Reconsider and approve this rejected review' : undefined}
+                          >
+                            {d === 'approve' && r.moderation_status === 'rejected' ? 'Reconsider & Approve' : MODERATION_DECISIONS[d].label}
+                          </Button>
+                        );
+                      }) : null}
                       {canModerate && (
                         <Button variant="danger" onClick={() => onDecision(r, 'delete')} disabled={busy}>Delete</Button>
                       )}
                     </div>
+
+                    {r.moderation_status === 'pending' && !r.permission_granted && (
+                      <p className="mt-2 text-[11px] text-amber-200/85">
+                        {r.source === 'customer'
+                          ? 'Heads-up: this reviewer has not allowed public display yet. Clicking Approve records approval while keeping the review private until the reviewer enables publishing in My Bookings.'
+                          : r.source === 'guest'
+                            ? 'Heads-up: guest submitted without publication consent. Clicking Approve keeps this review private permanently (guest reviews cannot receive offline admin permission).'
+                            : 'Heads-up: no written permission recorded yet. Use “Approve & record written permission” to approve and publish in one audited step.'}
+                      </p>
+                    )}
 
                     {r.moderation_status === 'approved' && !r.is_published && (
                       <p className="mt-2 text-[11px] text-amber-200/80">

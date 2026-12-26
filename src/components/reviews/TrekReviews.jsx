@@ -88,11 +88,21 @@ export default function TrekReviews({ trekId, trekName }) {
               </div>
             </div>
           </div>
-        ) : rows.length > 0 ? (
-          <div className="text-xs font-semibold text-forest-900">
-            {rows.length}{hasMore ? '+' : ''} approved review{rows.length === 1 ? '' : 's'}
-          </div>
-        ) : (
+        ) : rows.length > 0 ? (() => {
+          const validRatings = rows.map((r) => Number(r?.rating)).filter((n) => Number.isFinite(n) && n >= 1 && n <= 5);
+          const avg = validRatings.length ? validRatings.reduce((a, b) => a + b, 0) / validRatings.length : null;
+          return (
+            <div className="flex items-center gap-3">
+              {avg != null && <span className="serif text-4xl text-forest-900 leading-none">{avg.toFixed(1)}</span>}
+              <div>
+                {avg != null && <StarDisplay value={avg} size={15} />}
+                <div className="text-xs text-muted mt-0.5">
+                  {rows.length}{hasMore ? '+' : ''} approved review{rows.length === 1 ? '' : 's'}
+                </div>
+              </div>
+            </div>
+          );
+        })() : (
           !loading && !error && <div className="text-xs text-muted">No ratings yet</div>
         )}
       </div>

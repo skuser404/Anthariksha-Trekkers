@@ -12,7 +12,7 @@ import {
 import { Container, Reveal } from '../../../design/primitives.jsx';
 import DriveImage from '../../../components/DriveImage.jsx';
 import BrandLogo from '../header/BrandLogo.jsx';
-import { GOKARNA_NY27_CAMPAIGN } from '../../../data/seasonalCampaignCatalog.js';
+import { GOKARNA_NY27_CAMPAIGN, isGokarnaNy27Expired } from '../../../data/seasonalCampaignCatalog.js';
 import { openBooking } from '../../../components/BookingModal.jsx';
 import { formatMoney, formatPaise } from '../../../lib/pricing.js';
 import { useLiveCampaign } from '../../../lib/campaigns.js';
@@ -22,6 +22,9 @@ export default function GokarnaNewYearCampaignBanner({ experience, compact = fal
   // settings decide whether the banner shows, and every price and coupon figure comes from the server.
   const live = useLiveCampaign(GOKARNA_NY27_CAMPAIGN.id, GOKARNA_NY27_CAMPAIGN.id);
   if (live.available && !live.loading && (!live.campaign || (homepageOnly && live.campaign.homepage_featured === false))) return null;
+
+  // Hide automatically after campaign expiry (server ends_at or 30 Dec 2026 23:59:59 IST cutoff)
+  if (isGokarnaNy27Expired(Date.now(), live.campaign?.ends_at)) return null;
 
   // Respect admin unpublishing / deactivation if backend removed or closed the campaign row
   if (experience && (experience.raw?.is_active === false || experience.raw?.publication_status === 'archived')) {

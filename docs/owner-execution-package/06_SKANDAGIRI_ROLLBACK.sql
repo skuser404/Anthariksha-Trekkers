@@ -1,0 +1,43 @@
+-- =============================================================================
+-- 06_SKANDAGIRI_ROLLBACK.sql — TEMPLATE ONLY (DO NOT RUN WITHOUT CONFIRMATION)
+-- =============================================================================
+-- Skandagiri MUST remain Coming Soon until the owner explicitly confirms the
+-- official reopening date, permit status on aranyavihaara.karnataka.gov.in,
+-- approved tariff, and best season. Do NOT auto-reopen on July 1.
+-- Restore values ONLY from your saved 01_STAGING_PRECHECK.sql snapshot or
+-- newly approved owner figures.
+--
+-- Example (uncomment ONLY after explicit owner reopening decision):
+-- begin;
+-- do $$
+-- declare
+--   v_prod_cnt integer;
+-- begin
+--   select count(*) into v_prod_cnt
+--   from pg_catalog.unnest(array[
+--     'attendance_audit', 'attendance_logs', 'extension_completion_logs', 'institution_holidays',
+--     'rotation_extensions', 'rotation_schedule_import_rows', 'rotation_schedule_imports'
+--   ]) t
+--   where pg_catalog.to_regclass('public.' || t) is not null;
+--   if v_prod_cnt > 0 then
+--     raise exception 'ABORTED (zero changes): detected % Production marker table(s).', v_prod_cnt;
+--   end if;
+-- end $$;
+--
+-- update public.treks
+-- set availability_status = 'available',
+--     is_open = true,
+--     bookable = true,
+--     price = <OWNER_APPROVED_PRICE_INR>,
+--     offer_price = <OWNER_APPROVED_OFFER_PRICE_OR_NULL>,
+--     best_season = '<OWNER_APPROVED_SEASON>',
+--     tag = '<OWNER_APPROVED_TAGLINE>'
+-- where id in ('skandagiri', 'skandagiri-trek-bangalore')
+--    or slug in ('skandagiri', 'skandagiri-trek-bangalore');
+--
+-- update public.trek_pricing
+-- set availability_status = 'available',
+--     is_active = true
+-- where trek_id in ('skandagiri', 'skandagiri-trek-bangalore')
+--   and id in ('<TIER_UUID_FROM_PRECHECK>');
+-- commit;

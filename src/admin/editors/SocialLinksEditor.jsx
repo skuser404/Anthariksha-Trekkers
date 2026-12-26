@@ -27,7 +27,8 @@ const ICON_OPTIONS = [{ value: '', label: 'Automatic (platform icon)' }, ...SOCI
 const URL_HINT = {
   phone: 'tel:+919876543210',
   email: 'mailto:hello@example.com',
-  whatsapp: 'https://wa.me/919876543210'
+  whatsapp: 'https://wa.me/919876543210',
+  linkedin: 'https://www.linkedin.com/company/your-company/'
 };
 
 let tempSeq = 0;

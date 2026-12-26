@@ -97,7 +97,7 @@ export default function ExperienceHero({ category, onCategoryChange }) {
               <Link to="/explore" className="btn btn-on-dark h-12 px-7 text-[14.5px]">
                 {exp.heroCtaPrimary || 'Explore Departures'} <ArrowRight size={16} aria-hidden />
               </Link>
-              <Link to="/explore?category=camping" className="btn btn-outline-on-dark h-12 px-6 text-[14.5px]">
+              <Link to="/search?cat=activities&activity=camping" className="btn btn-outline-on-dark h-12 px-6 text-[14.5px]">
                 {exp.heroCtaSecondary || 'Weekend Batches'}
               </Link>
             </div>
@@ -332,7 +332,7 @@ export default function ExperienceHero({ category, onCategoryChange }) {
                 <Link to="/explore" className="btn btn-on-dark h-12 px-7">
                   {exp.heroCtaPrimary || 'Explore Festival Batches'} <ArrowRight size={16} aria-hidden />
                 </Link>
-                <Link to="/explore?category=homestays" className="btn btn-outline-on-dark h-12 px-6">
+                <Link to="/homestays" className="btn btn-outline-on-dark h-12 px-6">
                   {exp.heroCtaSecondary || 'Browse Stays'}
                 </Link>
               </div>

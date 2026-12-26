@@ -8,6 +8,7 @@
  * for any trip that is not "Booking open", whatever path inserts them.
  */
 import { platformClient } from '../services/platform/platformClient.js';
+import { isLockedComingSoonTrek } from './pricingRules.js';
 
 export const LIFECYCLE_STATES = [
   { value: 'draft', label: 'Draft', hint: 'Hidden from the website.' },
@@ -59,8 +60,14 @@ export function describeLifecycleError(err) {
   return msg || 'The server did not accept this change.';
 }
 
-export function validateLifecycleChange({ state, reason, price }) {
+export function validateLifecycleChange({ trekId = null, slug = null, state, reason, price }) {
   if (!LIFECYCLE_STATES.some((s) => s.value === state)) return 'Choose a status.';
+  if (
+    (isLockedComingSoonTrek(trekId) || isLockedComingSoonTrek(slug)) &&
+    (state === 'booking_open' || state === 'published')
+  ) {
+    return 'Skandagiri is owner-locked to Coming Soon. Bookings and published pricing cannot be enabled from Trip Status without explicit owner approval and code release.';
+  }
   const r = String(reason || '').trim();
   if (r.length > 300) return 'The reason must be at most 300 characters.';
   if (/[<>]/.test(r)) return 'The reason must not contain < or >.';

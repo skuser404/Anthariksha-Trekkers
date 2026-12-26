@@ -130,8 +130,9 @@ export default function VideoStory() {
               transition={{ duration: 0.95, ease: [0.7, 0, 0.2, 1] }}
               className="max-w-5xl"
             >
-              <div className="eyebrow text-white/85 mb-6 tracking-[0.28em]">
-                ✦ Now Showing
+              <div className="eyebrow text-white/85 mb-6 tracking-[0.28em] inline-flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-sand-100" aria-hidden="true" />
+                Now Showing
               </div>
               <h2 className="serif text-5xl md:text-7xl lg:text-[6.5rem] tracking-tight font-medium leading-[1.05] drop-shadow-[0_8px_40px_rgba(0,0,0,0.6)]">
                 <em className="italic font-normal text-sand-100">{trek.name.split(' ')[0]}</em>

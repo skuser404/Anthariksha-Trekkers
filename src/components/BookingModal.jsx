@@ -21,6 +21,7 @@ import { formatINR } from '../lib/treks.js';
 import { useSession, displayName } from '../lib/auth.js';
 import { fetchCustomerProfile } from '../lib/customer.js';
 import { inrToPaise, formatPaise, validateCouponServer } from '../lib/pricing.js';
+import { isLockedComingSoonTrek } from '../lib/pricingRules.js';
 import { resolveTrekTransportOptions, calculateTransportVariantQuote, isTransportOptionBookable } from '../lib/transportOptions.js';
 import {
   clearPendingBookingTrek,
@@ -127,6 +128,8 @@ export default function BookingModal() {
 
   const isTrekUnavailable = (candidate) =>
     Boolean(
+      isLockedComingSoonTrek(candidate?.id) ||
+      isLockedComingSoonTrek(candidate?.slug) ||
       candidate?.availabilityStatus === 'coming_soon' ||
       candidate?.availability_status === 'coming_soon' ||
       candidate?.availabilityStatus === 'closed' ||

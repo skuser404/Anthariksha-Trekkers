@@ -35,7 +35,7 @@ export default function UnsubscribePage() {
       if (res.migrationPending) {
         setDone(true);
         setNote(
-          'Suppression endpoint requires the Stage 4 compliance database migration before server persistence is live. Reach us directly on +91 99027 04361 if you still receive departure emails.'
+          'Suppression endpoint requires the Stage 4 compliance database migration before server persistence is live. Reach us directly on +91 91878 76375 if you still receive departure emails.'
         );
       } else {
         setDone(true);

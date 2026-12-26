@@ -73,6 +73,7 @@ import {
   fromIstInput,
   toIstInput
 } from './ThemeAutomationPanels.jsx';
+import RegionalFestivalPanel from './RegionalFestivalPanel.jsx';
 
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -1646,6 +1647,9 @@ export default function ThemeStudioView() {
           </div>
         </div>
       </div>
+
+      {/* ── Karnataka-First Regional Festival & Greeting Engine ─────────────── */}
+      <RegionalFestivalPanel isSuper={isSuper} requestStepUp={requestStepUp} />
     </EditorShell>
   );
 }

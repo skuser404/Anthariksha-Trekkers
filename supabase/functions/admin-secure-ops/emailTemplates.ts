@@ -89,7 +89,7 @@ export function resolveTemplateDefinition(
   brand: BrandedEmailConfig = {}
 ): { subject: string; headline: string; textLines: string[]; ctaLabel?: string; ctaUrl?: string; badge?: string } {
   const siteUrl = safeHttpsOrInternalUrl(vars.website_url || brand.websiteUrl || 'https://antharikshatrekkers.com', 'https://antharikshatrekkers.com');
-  const supportPhone = vars.support_phone || brand.supportPhone || '+91 99027 04361';
+  const supportPhone = vars.support_phone || brand.supportPhone || '+91 91878 76375';
 
   switch (templateKey) {
     case 'account_verification':
@@ -635,7 +635,7 @@ export function buildBrandedEmail({
   const siteUrl = safeHttpsOrInternalUrl(vars.website_url || brand.websiteUrl || 'https://antharikshatrekkers.com', 'https://antharikshatrekkers.com');
   const logoUrl = safeHttpsOrInternalUrl(brand.logoUrl || `${siteUrl}/images/logo.png`, `${siteUrl}/images/logo.png`);
   const brandName = brand.brandName || 'Anthariksha Trekkers';
-  const supportPhone = vars.support_phone || brand.supportPhone || '+91 99027 04361';
+  const supportPhone = vars.support_phone || brand.supportPhone || '+91 91878 76375';
   const supportEmail = brand.supportEmail || '';
 
   const def = resolveTemplateDefinition(templateKey, vars, brand);

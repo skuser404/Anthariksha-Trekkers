@@ -10,8 +10,10 @@
 import { useMemo, useState } from 'react';
 import { Plus, Copy, Eye, Save, Send, EyeOff, Archive, RotateCcw, AlertTriangle, CheckCircle2, ArrowUp, ArrowDown, X } from 'lucide-react';
 import { useAdminControl } from '../adminSessionContext.jsx';
+import { platformClient } from '../../services/platform/platformClient.js';
+import { ITINERARY_STATUS_OPTIONS, ITINERARY_STATUS_META, isItineraryApproved, normalizeItineraryStatus } from '../../lib/announcements.js';
 import { EXPERIENCE_CATEGORIES, SOURCE_KIND_LABELS, slugifyTripId } from '../../lib/unifiedCatalog.js';
-import { pricingStatusLabel, formatMoney } from '../../lib/pricingRules.js';
+import { isLockedComingSoonTrek, pricingStatusLabel, formatMoney } from '../../lib/pricingRules.js';
 import { useAdminCatalogue, saveUnifiedTripRecord } from './useAdminCatalogue.js';
 import { CatalogueFilterBar, filterCatalogueTrips } from './CatalogueFilterBar.jsx';
 import AdminDialog from './AdminDialog.jsx';
@@ -119,10 +121,24 @@ function newBlankTripForm() {
 }
 
 export default function ItineraryEditor() {
-  const { user, canMutate } = useAdminControl();
+  const { user, canMutate, requestStepUp } = useAdminControl();
   const canEdit = canMutate('treks', 'edit') || canMutate('cms', 'edit');
+  // Matches Step 115 public.admin_set_trek_itinerary_status() (treks.edit + aal2 MFA)
+  // and Step 120 public.admin_set_state_itinerary_status() (cms.publish + aal2 MFA).
+  const canApproveItinerary = canMutate('treks', 'edit');
+  const canApproveStateItinerary = canMutate('cms', 'publish');
   const [includeLandmarks, setIncludeLandmarks] = useState(false);
-  const { trips, dbTrekIds, allTripIds, loading, error, reload } = useAdminCatalogue({ includeStateLandmarks: includeLandmarks });
+  const { trips, raw, dbTrekIds, allTripIds, loading, error, reload } = useAdminCatalogue({ includeStateLandmarks: includeLandmarks });
+  const stateItnById = useMemo(() => {
+    const map = new Map();
+    for (const r of raw?.itineraries || []) {
+      if (r?.id) map.set(r.id, r);
+      if (r?.slug) map.set(r.slug, r);
+    }
+    return map;
+  }, [raw?.itineraries]);
+  const [approvalNote, setApprovalNote] = useState('');
+  const [approvalBusy, setApprovalBusy] = useState(false);
 
   const [filters, setFilters] = useState({
     search: '',
@@ -203,6 +219,13 @@ export default function ItineraryEditor() {
   async function persist(nextStatus = null) {
     if (!form) return;
     if (!canEdit) return toast('Your role has read-only access to itineraries.', 'error');
+    const resolvedId = form.id.trim() || slugifyTripId(form.name);
+    if (
+      (isLockedComingSoonTrek(resolvedId) || isLockedComingSoonTrek(form.slug)) &&
+      (form.bookable === true || form.isOpen === true || form.availabilityStatus === 'available')
+    ) {
+      return toast('Skandagiri is owner-locked to Coming Soon and cannot be saved as open or bookable.', 'error');
+    }
     setSaving(true);
     try {
       const targetPub = nextStatus || form.publicationStatus || 'draft';
@@ -239,6 +262,64 @@ export default function ItineraryEditor() {
       toast(e?.message || 'Save failed', 'error');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleSetItineraryStatus(nextApprovalStatus, targetKind = 'trek', stateRowId = null) {
+    if (isNewTrip) {
+      toast('Save this itinerary to the database first before changing approval status.', 'error');
+      return;
+    }
+    const isState = targetKind === 'state_itinerary';
+    if (isState) {
+      if (!stateRowId) {
+        toast('This state circuit is not yet stored in public.itineraries.', 'error');
+        return;
+      }
+      if (!canApproveStateItinerary) {
+        toast('Permission denied: cms.publish permission (super_admin/content_admin) is required.', 'error');
+        return;
+      }
+    } else {
+      if (!form?.id || !dbTrekIds.has(form.id)) {
+        toast('Save this itinerary to the database first before changing approval status.', 'error');
+        return;
+      }
+      if (!canApproveItinerary) {
+        toast('Permission denied: treks.edit permission is required to change itinerary approval status.', 'error');
+        return;
+      }
+    }
+    setApprovalBusy(true);
+    try {
+      if (typeof requestStepUp === 'function') {
+        await requestStepUp(isState ? 'state_itinerary_status' : 'trek_itinerary_status');
+      }
+      if (isState) {
+        await platformClient.repository.rpc('admin_set_state_itinerary_status', {
+          p_id: stateRowId,
+          p_status: nextApprovalStatus,
+          p_reason: approvalNote.trim() || null
+        });
+      } else {
+        await platformClient.repository.rpc('admin_set_trek_itinerary_status', {
+          p_trek_id: form.id,
+          p_status: nextApprovalStatus,
+          p_reason: approvalNote.trim() || null
+        });
+      }
+      toast(`Itinerary approval status set to ${ITINERARY_STATUS_META[normalizeItineraryStatus(nextApprovalStatus)].label}.`);
+      setApprovalNote('');
+      await reload();
+    } catch (e) {
+      const msg = String(e?.message || e || 'Failed to update itinerary approval status.');
+      if (isState && /PGRST202|42883|42703|does not exist/i.test(msg)) {
+        toast('SQL 120 (admin_set_state_itinerary_status) is not installed on this database yet. State circuits remain provisional.', 'error');
+      } else {
+        toast(msg, 'error');
+      }
+    } finally {
+      setApprovalBusy(false);
     }
   }
 
@@ -422,6 +503,64 @@ export default function ItineraryEditor() {
 
       {editorTab === 'overview' && (
         <div className="space-y-5">
+          {!isNewTrip && (dbTrekIds.has(form.id) || (form.sourceKind === 'state_itinerary' && stateItnById.has(form.id))) && (() => {
+            const isStateCircuit = form.sourceKind === 'state_itinerary' && stateItnById.has(form.id) && !dbTrekIds.has(form.id);
+            const liveRow = isStateCircuit
+              ? stateItnById.get(form.id)
+              : (raw?.treks || []).find((r) => r.id === form.id);
+            const pubStatus = isStateCircuit ? (liveRow?.publication_status || form.publicationStatus) : form.publicationStatus;
+            const curStatus = normalizeItineraryStatus(liveRow?.itinerary_status);
+            const approved = isItineraryApproved(liveRow?.itinerary_status, pubStatus);
+            const meta = ITINERARY_STATUS_META[curStatus];
+            const canAct = isStateCircuit ? canApproveStateItinerary : canApproveItinerary;
+            return (
+              <div
+                data-testid="admin-itinerary-approval-panel"
+                className={`rounded-2xl border p-4 space-y-3 ${approved ? 'border-emerald-400/35 bg-emerald-500/10' : 'border-amber-400/35 bg-amber-500/10'}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-cream">
+                      Itinerary Approval Status: <span className={approved ? 'text-emerald-200' : 'text-amber-200'}>{approved ? 'Confirmed (Final Approved)' : `${meta.label} (Provisional Notice Shown)`}</span>
+                    </div>
+                    <p className="text-[11px] text-cream/65 mt-0.5">
+                      {isStateCircuit ? (
+                        <>Backed by <code>public.itineraries.itinerary_status</code> (SQL 120 MFA RPC). Research fact-check status (<code>{liveRow?.verification_status || 'unverified'}</code>) is separate and never marks a circuit confirmed.</>
+                      ) : (
+                        <>Backed by <code>public.treks.itinerary_status</code> (Step 115 MFA RPC). Public pages automatically hide the provisional notice only when status is <strong>Confirmed</strong> and published.</>
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={approvalNote}
+                    onChange={(e) => setApprovalNote(e.target.value)}
+                    placeholder="Optional audit note (e.g. Verified trail timings)"
+                    disabled={!canAct || approvalBusy}
+                    className="flex-1 min-w-[200px] rounded-lg border border-cream/15 bg-base/60 px-3 py-1.5 text-xs text-cream placeholder:text-cream/35 focus:outline-none focus:border-ember"
+                  />
+                  {ITINERARY_STATUS_OPTIONS.map((opt) => (
+                    <Button
+                      key={opt.value}
+                      variant={opt.value === 'confirmed' ? 'primary' : 'ghost'}
+                      disabled={!canAct || approvalBusy || curStatus === opt.value}
+                      onClick={() => handleSetItineraryStatus(opt.value, isStateCircuit ? 'state_itinerary' : 'trek', isStateCircuit ? liveRow?.id : null)}
+                    >
+                      {opt.value === 'confirmed' ? 'Approve & Confirm' : opt.label}
+                    </Button>
+                  ))}
+                </div>
+                {!canAct && (
+                  <p className="text-[11px] text-amber-200/85">
+                    Read-only: changing approval status requires <code>{isStateCircuit ? 'cms.publish' : 'treks.edit'}</code> permission and MFA (aal2) verification.
+                  </p>
+                )}
+              </div>
+            );
+          })()}
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <Field label="Trip Name *">
               <TextInput value={form.name} onChange={(v) => setField('name', v)} placeholder="e.g. Kudremukh Trek" />

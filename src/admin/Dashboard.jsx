@@ -130,7 +130,7 @@ const NAV_GROUPS = [
       { id: 'tamil_nadu',    cap: 'cms',          icon: Globe,           title: 'State Tourism (TN, KL, MH & AP)',desc: 'TN, KL, MH & Andhra Pradesh hubs & itineraries.',   accent: 'from-emerald-400/30 to-emerald-400/5' },
       { id: 'themes',        cap: 'themes',       icon: Palette,         title: 'Theme Studio',           desc: 'Festival & seasonal themes with CSS sanitization.',   accent: 'from-fuchsia-400/30 to-fuchsia-400/5' },
       { id: 'announcements', cap: 'cms',          icon: Megaphone,       title: 'Announcements',          desc: 'Banner messages + monsoon notices + campaigns.',      accent: 'from-rose-400/30 to-rose-400/5' },
-      { id: 'social',        cap: 'settings',     icon: Share2,          title: 'Social Media Links',     desc: 'Instagram · WhatsApp · phone · Google Business.',     accent: 'from-sky-400/30 to-sky-400/5' }
+      { id: 'social',        cap: 'settings',     icon: Share2,          title: 'Social Media Links',     desc: 'Instagram · LinkedIn · WhatsApp · phone · Google Business.', accent: 'from-sky-400/30 to-sky-400/5' }
     ]
   },
   {

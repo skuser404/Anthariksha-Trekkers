@@ -10,6 +10,7 @@ import { assertClientBookingAllowed } from './protectionState.js';
 import {
   PRICING_STATUS,
   formatMoney,
+  isLockedComingSoonTrek,
   normalizeCurrency,
   normalizePriceUnit,
   normalizePricingStatus,
@@ -46,19 +47,23 @@ export function computeDisplayPricing({
   pricingTier = null,
   trekRow = null
 } = {}) {
-  const rawStatus = pricingTier?.availability_status ?? trekRow?.availabilityStatus ?? trekRow?.availability_status;
-  const originalPaise =
-    pricingTier?.original_price_paise != null
-      ? Number(pricingTier.original_price_paise)
-      : inrToPaise(priceInr);
+  const lockedComingSoon = isLockedComingSoonTrek(trekRow?.id) || isLockedComingSoonTrek(trekRow?.slug) || isLockedComingSoonTrek(pricingTier?.trek_id);
+  const rawStatus = lockedComingSoon
+    ? PRICING_STATUS.COMING_SOON
+    : (pricingTier?.availability_status ?? trekRow?.availabilityStatus ?? trekRow?.availability_status);
+  const originalPaise = lockedComingSoon
+    ? null
+    : (pricingTier?.original_price_paise != null
+        ? Number(pricingTier.original_price_paise)
+        : inrToPaise(priceInr));
   const currency = normalizeCurrency(pricingTier?.currency || trekRow?.currency || 'INR');
   const priceUnit = normalizePriceUnit(pricingTier?.price_unit || trekRow?.priceUnit || trekRow?.price_unit || 'per_person');
   const effectiveDate = pricingTier?.effective_date || trekRow?.effectiveDate || trekRow?.pricing_effective_date || null;
-  const hasPrice = originalPaise != null && originalPaise > 0;
-  const isOpen = trekRow?.isOpen !== false && trekRow?.is_open !== false;
-  const bookable = trekRow?.bookable !== false;
-  const availabilityStatus = normalizePricingStatus(rawStatus, { isOpen, hasPrice });
-  const bookingAllowed = availabilityStatus === PRICING_STATUS.AVAILABLE && isOpen && bookable;
+  const hasPrice = !lockedComingSoon && originalPaise != null && originalPaise > 0;
+  const isOpen = !lockedComingSoon && trekRow?.isOpen !== false && trekRow?.is_open !== false;
+  const bookable = !lockedComingSoon && trekRow?.bookable !== false;
+  const availabilityStatus = lockedComingSoon ? PRICING_STATUS.COMING_SOON : normalizePricingStatus(rawStatus, { isOpen, hasPrice });
+  const bookingAllowed = !lockedComingSoon && availabilityStatus === PRICING_STATUS.AVAILABLE && isOpen && bookable;
   const statusLabel = pricingStatusLabel(availabilityStatus);
   const unitLabel = priceUnitLabel(priceUnit);
 

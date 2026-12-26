@@ -77,7 +77,7 @@ export default function MainFooter() {
   }, [statesOpenDesktop]);
 
   const heading = 'text-eyebrow font-bold uppercase text-sand-100/75 mb-4';
-  const link = 'text-[14.5px] text-white/85 hover:text-white underline-offset-4 hover:underline transition-colors outline-none focus-visible:underline';
+  const link = 'inline-flex min-h-[28px] min-w-[28px] items-center text-[14.5px] text-white/85 hover:text-white underline-offset-4 hover:underline transition-colors outline-none focus-visible:underline';
   const waHref = settings.whatsapp_phone ? `https://wa.me/${settings.whatsapp_phone.replace(/\D/g, '')}` : CONTACT.whatsapp;
   const telHref = settings.support_phone ? `tel:${settings.support_phone.replace(/\s+/g, '')}` : CONTACT.phoneHref;
 
@@ -108,7 +108,7 @@ export default function MainFooter() {
 
           <nav aria-label="Footer — site" className="lg:col-span-2">
             <div className={heading}>Navigate</div>
-            <ul className="space-y-2.5">
+            <ul className="space-y-1.5">
               {NAV_LINKS.map((l) => <li key={l.to}><Link to={l.to} className={link}>{l.label}</Link></li>)}
               <li><Link to="/homestays" className={link}>Homestays</Link></li>
               <li><Link to="/packages" className={link}>Packages</Link></li>
@@ -121,7 +121,7 @@ export default function MainFooter() {
 
           <nav aria-label="Footer — categories" className="lg:col-span-2">
             <div className={heading}>Adventures</div>
-            <ul className="space-y-2.5">
+            <ul className="space-y-1.5">
               {CATEGORIES.map((c) => (
                 <li key={c.key}><Link to={`/?tab=${c.key}#search`} className={link}>{c.title}</Link></li>
               ))}

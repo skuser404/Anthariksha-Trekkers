@@ -9,8 +9,6 @@ import { useCatalog } from '../../../lib/catalog.js';
 import DriveImage from '../../../components/DriveImage.jsx';
 import { computeDisplayPricing, formatMoney, formatPaise } from '../../../lib/pricing.js';
 import { openBooking } from '../../../components/BookingModal.jsx';
-import ExplorerPhoto, { PhotoCredit } from '../../destination_discovery/components/ExplorerPhoto.jsx';
-import { destinationPhoto } from '../../destination_discovery/data/destinationPhotos.js';
 import { applyStateSettings, availableIndiaRegions, buildIndiaExplorer, internationalCountryNames } from '../../destination_discovery/data/explorerData.js';
 import { useCatalogueStates } from '../../../lib/catalogueStates.js';
 
@@ -187,51 +185,54 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  * In a festival theme the cards keep their photographs and layout and pick
  * up the festival accent strip and button colour.
  */
-function ExploreCard({ id, eyebrow, icon: Icon, title, subtitle, cta, to, photo, chips, festive, delay = 0 }) {
+function ExploreCard({ id, eyebrow, icon: Icon, title, subtitle, cta, to, chips, festive, delay = 0 }) {
+  const toneClass = id === 'international'
+    ? 'bg-gradient-to-br from-[#0B1D2E] via-[#102940] to-[#081523]'
+    : 'bg-gradient-to-br from-forest-950 via-forest-900 to-[#143025]';
   return (
     <motion.article
       initial={{ opacity: 0, y: 22 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={VIEWPORT_ONCE}
       transition={{ duration: 0.55, ease: EASE_EDITORIAL, delay }}
-      className="group relative isolate flex h-full min-h-[380px] flex-col justify-end overflow-hidden rounded-panel bg-forest-900 text-white shadow-panel sm:min-h-[420px]"
+      className={`group relative isolate flex h-full flex-col justify-between overflow-hidden rounded-panel border border-white/10 ${toneClass} text-white shadow-panel`}
       data-explore-card={id}
       aria-labelledby={`explore-card-${id}`}
     >
       {festive && <div aria-hidden="true" className="fx-card-accent absolute inset-x-0 top-0 z-20 h-1.5" />}
-      <ExplorerPhoto
-        photo={photo}
-        sizes="(max-width: 768px) 94vw, (max-width: 1320px) 48vw, 640px"
-        className="absolute inset-0 -z-20 h-full w-full object-cover transition-transform duration-[1400ms] ease-out group-hover:scale-[1.04]"
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full blur-3xl opacity-35 ${
+          id === 'international' ? 'bg-sky-400' : 'bg-emerald-400'
+        }`}
       />
-      <div className="absolute inset-0 -z-10 bg-gradient-to-t from-forest-950/95 via-forest-950/55 to-forest-950/10" aria-hidden="true" />
 
-      <div className="p-6 sm:p-8">
-        <p className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-forest-950/40 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-sand-100 backdrop-blur-sm sm:text-[11.5px] sm:tracking-[0.14em]">
+      <div className="relative p-6 sm:p-8 flex flex-1 flex-col">
+        <p className="inline-flex w-fit items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-sand-100 sm:text-[11.5px] sm:tracking-[0.14em]">
           <Icon size={13} aria-hidden="true" /> {eyebrow}
         </p>
-        <h3 id={`explore-card-${id}`} className="serif mt-3 text-[32px] font-medium leading-[1.05] tracking-[-0.02em] sm:text-[38px]">
+        <h3 id={`explore-card-${id}`} className="serif mt-4 text-[30px] font-medium leading-[1.08] tracking-[-0.02em] sm:text-[36px]">
           {title}
         </h3>
-        <p className="mt-2.5 max-w-md text-[15px] leading-relaxed text-white/90 sm:text-[16px]">{subtitle}</p>
+        <p className="mt-2.5 max-w-md text-[15px] leading-relaxed text-white/85 sm:text-[16px]">{subtitle}</p>
         {chips.length > 0 && (
-          <ul className="mt-4 flex flex-wrap gap-1.5" aria-label={`${title}: highlights`}>
+          <ul className="mt-5 flex flex-wrap gap-2" aria-label={`${title}: highlights`}>
             {chips.map((c) => (
-              <li key={c} className="rounded-full border border-white/25 bg-white/10 px-2.5 py-1 text-[12px] font-semibold text-white/95 backdrop-blur-sm">
+              <li key={c} className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[12px] font-semibold text-white/95">
                 {c}
               </li>
             ))}
           </ul>
         )}
-        <Link
-          to={to}
-          className="btn btn-primary btn-lg mt-6 shadow-lift outline-none after:absolute after:inset-0 after:content-[''] focus-visible:ring-4 focus-visible:ring-white/60"
-          data-explore-cta={id}
-        >
-          {cta} <ArrowRight size={17} className="transition-transform duration-base group-hover:translate-x-0.5" aria-hidden="true" />
-        </Link>
-        {/* Credit sits on the dark gradient (legible at every width) and above the card-wide link so its links stay clickable. */}
-        <PhotoCredit photo={photo} tone="overlay" className="relative z-10 mt-4 max-w-md" />
+        <div className="mt-auto pt-7">
+          <Link
+            to={to}
+            className="btn btn-primary btn-lg shadow-lift outline-none after:absolute after:inset-0 after:content-[''] focus-visible:ring-4 focus-visible:ring-white/60"
+            data-explore-cta={id}
+          >
+            {cta} <ArrowRight size={17} className="transition-transform duration-base group-hover:translate-x-0.5" aria-hidden="true" />
+          </Link>
+        </div>
       </div>
     </motion.article>
   );
@@ -284,7 +285,6 @@ export default function DestinationExplorerCards() {
               subtitle="Discover trekking destinations across India’s diverse landscapes."
               cta="Explore Indian States"
               to="/destinations?view=india"
-              photo={destinationPhoto('card-india')}
               chips={india.chips}
               festive={Boolean(festivalDesign)}
             />
@@ -298,7 +298,6 @@ export default function DestinationExplorerCards() {
               subtitle="Explore breathtaking trekking and travel experiences beyond India."
               cta="Explore International Trips"
               to="/destinations?view=international"
-              photo={destinationPhoto('card-international')}
               chips={countries}
               festive={Boolean(festivalDesign)}
               delay={0.08}

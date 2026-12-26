@@ -3,6 +3,7 @@ import { BUSINESS_IDENTITY, POLICY_VERSIONS } from '../config/complianceConfig.j
 import { buildBookingRequest, isMissingRpc, toE164, WHATSAPP_CONSENT_VERSION } from './bookingRequest.js';
 import { assertClientBookingAllowed } from './protectionState.js';
 import { isCampaignVariantTrek } from './transportOptions.js';
+import { isLockedComingSoonTrek } from './pricingRules.js';
 import { safeInternalPath } from './safeRedirect.js';
 import { logWarn } from './logger.js';
 
@@ -203,6 +204,8 @@ export async function getSignedBookingDocumentUrl(storagePath, expiresSec = 180)
 export async function submitCustomerEnquiry({ user, trek, form, business, clientRequestId: providedRequestId = null, couponCode = null, contact = null }) {
   assertClientBookingAllowed('booking');
   if (
+    isLockedComingSoonTrek(trek?.id) ||
+    isLockedComingSoonTrek(trek?.slug) ||
     trek?.availabilityStatus === 'coming_soon' ||
     trek?.availability_status === 'coming_soon' ||
     trek?.availabilityStatus === 'closed' ||
@@ -213,7 +216,7 @@ export async function submitCustomerEnquiry({ user, trek, form, business, client
     trek?.is_open === false
   ) {
     throw new Error(
-      trek?.availabilityStatus === 'coming_soon' || trek?.availability_status === 'coming_soon'
+      isLockedComingSoonTrek(trek?.id) || isLockedComingSoonTrek(trek?.slug) || trek?.availabilityStatus === 'coming_soon' || trek?.availability_status === 'coming_soon'
         ? 'This trek is marked Coming Soon; bookings and payments are currently disabled.'
         : 'Bookings are currently closed or unavailable for this trek.'
     );

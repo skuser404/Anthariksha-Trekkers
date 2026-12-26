@@ -872,7 +872,7 @@ export async function handleAdminOpsAction({
           permitted_pickups: pickupSummary,
           bus_info: String(body.bus_info || 'See Field Portal'),
           access_expires_at: String(body.access_expires_at || targetLead.access_expires_at || 'End of departure window'),
-          coordinator_contact: String(dep.emergency_contact || '+91 99027 04361'),
+          coordinator_contact: String(dep.emergency_contact || '+91 91878 76375'),
           portal_url: `${portalBase}/trek-lead`,
           website_url: portalBase,
         },
@@ -1022,7 +1022,7 @@ export async function handleAdminOpsAction({
     let trekName = String(body.trek_name || '');
     let depDate = String(body.departure_date || '');
     let reportingTime = String(body.reporting_time || '');
-    let coordContact = String(body.coordinator_contact || '+91 99027 04361');
+    let coordContact = String(body.coordinator_contact || '+91 91878 76375');
     const departureId = body.departure_id ? String(body.departure_id).trim() : null;
     let pickupListText = String(body.permitted_pickups || '');
 
@@ -1113,14 +1113,26 @@ export async function handleAdminOpsAction({
         return json({ ok: false, error: `Secret key "${k}" is forbidden from client payloads; set it in Edge Secrets.` }, 400);
       }
     }
+    const clientId = String(body.oauth_client_id || '').trim();
+    const wsDomain = String(body.google_workspace_domain || '').trim().toLowerCase();
+    const senderEmail = String(body.gmail_sender_email || '').trim().toLowerCase();
+    if (clientId && !/^[a-zA-Z0-9._-]+\.apps\.googleusercontent\.com$/i.test(clientId)) {
+      return json({ ok: false, error: 'Google OAuth Client ID must end with .apps.googleusercontent.com.' }, 400);
+    }
+    if (wsDomain && senderEmail) {
+      const emailDomain = senderEmail.split('@')[1] || '';
+      if (emailDomain !== wsDomain && !emailDomain.endsWith(`.${wsDomain}`)) {
+        return json({ ok: false, error: `Authorized Gmail sender must match Workspace domain ${wsDomain}.` }, 400);
+      }
+    }
     if (!userClient) {
       return json({ ok: false, error: 'Authenticated user session required.' }, 401);
     }
     const { data, error } = await userClient.rpc('admin_save_google_integration_metadata', {
       p_payload: {
-        oauth_client_id: body.oauth_client_id || null,
-        google_workspace_domain: body.google_workspace_domain || null,
-        gmail_sender_email: body.gmail_sender_email || null,
+        oauth_client_id: clientId || null,
+        google_workspace_domain: wsDomain || null,
+        gmail_sender_email: senderEmail || null,
         drive_root_folder_id: body.drive_root_folder_id || null,
         enabled_scopes: Array.isArray(body.enabled_scopes) ? body.enabled_scopes : [],
       },
@@ -1134,11 +1146,78 @@ export async function handleAdminOpsAction({
 
   if (action === 'ops_check_google_integration') {
     const required = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REFRESH_TOKEN'];
+    const targetScopes = [
+      'https://www.googleapis.com/auth/gmail.send',
+      'https://www.googleapis.com/auth/drive.file',
+      'https://www.googleapis.com/auth/spreadsheets',
+    ];
     const missingSecrets = required.filter((k) => !String(deps.getEnv(k) || '').trim());
+    const scopeResults = Object.fromEntries(targetScopes.map((s) => [s, missingSecrets.length ? 'unconfigured' : 'not_verified']));
+
+    const fetchFn = typeof deps.fetchImpl === 'function' ? deps.fetchImpl : (typeof globalThis.fetch === 'function' ? globalThis.fetch : null);
+    if (missingSecrets.length === 0 && body?.verify_live === true && fetchFn) {
+      try {
+        const form = new URLSearchParams({
+          client_id: String(deps.getEnv('GOOGLE_CLIENT_ID')).trim(),
+          client_secret: String(deps.getEnv('GOOGLE_CLIENT_SECRET')).trim(),
+          refresh_token: String(deps.getEnv('GOOGLE_REFRESH_TOKEN')).trim(),
+          grant_type: 'refresh_token',
+        });
+        const tokRes = await fetchFn('https://oauth2.googleapis.com/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: form.toString(),
+        });
+        let tokJson: Record<string, unknown> = {};
+        try {
+          const parsed = await tokRes.json();
+          if (parsed && typeof parsed === 'object') tokJson = parsed as Record<string, unknown>;
+        } catch {
+          tokJson = {};
+        }
+        if (!tokRes.ok || !tokJson?.access_token) {
+          return json({
+            ok: true,
+            ready: false,
+            tokenRefreshed: false,
+            missingSecrets: [],
+            scopeResults: Object.fromEntries(targetScopes.map((s) => [s, 'token_error'])),
+            error: String(tokJson?.error_description || tokJson?.error || 'Google OAuth token refresh failed.'),
+            checkedAt: new Date().toISOString(),
+          });
+        }
+        const granted = new Set(String(tokJson.scope || '').split(/\s+/).filter(Boolean));
+        for (const s of targetScopes) {
+          scopeResults[s] = granted.has(s) ? 'verified' : 'missing_scope';
+        }
+        const allVerified = targetScopes.every((s) => scopeResults[s] === 'verified');
+        return json({
+          ok: true,
+          ready: allVerified,
+          tokenRefreshed: true,
+          missingSecrets: [],
+          scopeResults,
+          checkedAt: new Date().toISOString(),
+        });
+      } catch (err) {
+        return json({
+          ok: true,
+          ready: false,
+          tokenRefreshed: false,
+          missingSecrets: [],
+          scopeResults: Object.fromEntries(targetScopes.map((s) => [s, 'error'])),
+          error: err instanceof Error ? err.message : 'Unable to reach Google OAuth token endpoint.',
+          checkedAt: new Date().toISOString(),
+        });
+      }
+    }
+
     return json({
       ok: true,
-      ready: missingSecrets.length === 0,
+      ready: false,
+      secretsPresent: missingSecrets.length === 0,
       missingSecrets,
+      scopeResults,
       checkedAt: new Date().toISOString(),
     });
   }
@@ -1353,7 +1432,7 @@ export async function handleAdminOpsAction({
         permitted_pickups: plan.location || 'Assigned Plan Roster',
         bus_info: `Plan Code ${plan.plan_code} · ${plan.participant_count || 0} participants`,
         access_expires_at: expiresAt.slice(0, 10),
-        coordinator_contact: '+91 99027 04361',
+        coordinator_contact: '+91 91878 76375',
         portal_url: portalUrl,
         website_url: portalBase,
       },

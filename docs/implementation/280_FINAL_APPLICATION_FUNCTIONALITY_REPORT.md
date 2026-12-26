@@ -1,0 +1,17 @@
+# 280 — Final Application Functionality Report
+
+- **Date / Time (IST):** 2026-12-26 12:46 IST
+- **Scope:** Auth, Admin/CMS, Trek Catalogue & Itineraries, Business Rules (`+91 91878 76375`, Skandagiri, Kaiwara, Gokarna NY27 expiry, Christmas expiry), Booking/Enquiry/Payment, Email/WhatsApp.
+
+| Functional Area | Verified Local Implementation & Tests | Live Hosted Status |
+| --- | --- | :---: |
+| **Customer Auth & Session** | Unified auth modal/pages, session persistence, redirect safety (`safeInternalPath`), `test_customer_auth.mjs` **PASS** | Google OAuth / email reset **BLOCKED** (needs Staging Auth URL allow-list) |
+| **Admin Panel & CMS** | Unified Catalogue, Itinerary Editor (trek + state approval), Price Editor, Trip Status (schema-tier fallback), Review Moderation, Announcement Manager, Theme Studio + Regional Festival Engine, Google Integrations live scope probe (`operationsOps.ts`), RBAC guards (`ADM-RBAC-01/02/03`) — all local suites **PASS** | Live `aal2` MFA & Edge deploy **BLOCKED** |
+| **Trek Catalogue & 217 Pages** | `25` core treks, `11` explorer places, `8` state guides, `124` state destinations, `29` itineraries, `20` core pages = **`217` prerendered HTML pages & `217` sitemap URLs**; Explore opens dedicated same-tab pages (`test_explore_navigation_e2e.mjs` Edge **PASS**) | Pending Preview deploy |
+| **Official Contact (`+91 91878 76375`)** | `0` active `9902704361` hits in `index.html`, `src/`, `supabase/functions/`, `dist/`; verified `hasNewPhone: true`, `hasOldPhone: false` across all 8 Edge DOM audits; customer & placeholder phones preserved | DB script `02` pending owner run |
+| **Skandagiri `COMING SOON`** | 10 local layers (pricing, catalogue, modal, bookingService, TrekItineraryPage, TripStatus, PriceEditor, ItineraryEditor, useAdminCatalogue) + `dist/experiences/skandagiri.html` (`0` `1899` / `Book Now` / `Year-round`) + Edge DOM audit (`hasSkandagiriLock: true`, `has1899: false`) | DB `04` + `114` pending owner run |
+| **Kaiwara (1 Jan 2027 Notice)** | `0` active Kaiwara listings in repo; `01_STAGING_PRECHECK.sql` checks `2027-01-01` enquiry/planning counts (0 PII, 0 cancellations/refunds/messages) | Owner must verify `aranyavihaara.karnataka.gov.in` live |
+| **Gokarna NY27 Expiry** | **Fixed in this pass:** `GOKARNA_NY27_CAMPAIGN.endsAt = '2026-12-30T23:59:59+05:30'` + `isGokarnaNy27Expired()` hides banner and disables booking CTA/offer after 30 Dec IST (honors server `ends_at`); test #10 **PASS** | Post-2 Jan 301 (`D-M16`) pending owner decision |
+| **Christmas Theme & Countdown** | `ChristmasHomepageAccent.jsx` auto-expires `2026-12-27T00:00:00+05:30` IST; `CountdownPill` hides cleanly once `target <= now` | Verified locally |
+| **Booking, Pricing, Coupons & Payments** | `test_booking_payment_journey.mjs`, `test_booking_ticketing.mjs`, `test_booking_consent_hardening.mjs`, `test_campaign_packages.mjs`, `test_catalogue_coupons_campaigns.mjs`, `test_payment_gateway.mjs` **PASS** (idempotency, transport variants, server coupon RPC, Razorpay HMAC handler OFF by default) | Live Razorpay sandbox **BLOCKED** (needs merchant test keys) |
+| **Email & WhatsApp** | `bookingOps.ts`, `emailTemplates.ts`, `operationsOps.ts` (+91 91878 76375); `test_email_and_leads.mjs`, `test_phase6_group_email_booking_invoices.mjs`, `test_whatsapp_messaging.mjs` **PASS** | Live SMTP / Meta delivery **BLOCKED** (needs secrets + Edge deploy) |

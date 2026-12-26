@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { platformClient } from '../../services/platform/platformClient.js';
 import { buildUnifiedCatalogue, buildTrekSavePayload } from '../../lib/unifiedCatalog.js';
-import { PRICING_STATUS, validatePricingInput } from '../../lib/pricingRules.js';
+import { PRICING_STATUS, isLockedComingSoonTrek, validatePricingInput } from '../../lib/pricingRules.js';
 import { inrToPaise } from '../../lib/pricing.js';
 
 const isMissingSchema = (err) => /PGRST20[245]|42P01|42703|42883|schema cache|does not exist|column .* of relation/i.test(`${err?.code || ''} ${err?.message || err || ''}`);
@@ -104,6 +104,12 @@ export async function saveUnifiedTripRecord(form, { existingIds = new Set(), isN
     throw new Error(built.errors[0]);
   }
   const { corePayload, extendedPayload, cleanedDays } = built;
+  if (
+    (isLockedComingSoonTrek(corePayload.id) || isLockedComingSoonTrek(corePayload.slug)) &&
+    (corePayload.is_open === true || extendedPayload.bookable === true || extendedPayload.availability_status === PRICING_STATUS.AVAILABLE)
+  ) {
+    throw new Error('Skandagiri is owner-locked to Coming Soon and cannot be marked open or bookable.');
+  }
 
   // Prefer extended Step 43 columns; gracefully fall back to base `treks` columns if Step 43 is pending.
   let savedRow = null;
@@ -230,6 +236,12 @@ export async function saveUnifiedPricingRecord(trip, form, { user = null, expect
     throw new Error(check.errors[0]);
   }
   const n = check.normalized;
+  if (
+    (isLockedComingSoonTrek(trip?.id) || isLockedComingSoonTrek(trip?.slug)) &&
+    n.status === PRICING_STATUS.AVAILABLE
+  ) {
+    throw new Error('Skandagiri is owner-locked to Coming Soon. Pricing cannot be set to Available without explicit owner approval and code release.');
+  }
 
   // Validate optional Step 111 transport-variant inputs strictly (never invent a fare when blank).
   const parseOptPaise = (v, label) => {

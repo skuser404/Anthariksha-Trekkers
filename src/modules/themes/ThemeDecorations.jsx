@@ -251,10 +251,12 @@ export function ThemeAtmosphereOverlay({ effect = 'none', themeSlug = '' }) {
 }
 
 export function CountdownWidget({ targetIso, label = 'Countdown (IST)' }) {
-  const [parts, setParts] = useState(() => computeCountdownParts(targetIso));
+  const targetMs = targetIso ? Date.parse(targetIso) : NaN;
+  const [now, setNow] = useState(() => Date.now());
+  const isExpired = Number.isFinite(targetMs) && targetMs <= now;
 
   useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
+    if (typeof window === 'undefined' || isExpired) return undefined;
     let id = null;
     const stop = () => {
       if (id !== null) {
@@ -265,9 +267,9 @@ export function CountdownWidget({ targetIso, label = 'Countdown (IST)' }) {
     const start = () => {
       stop();
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      setParts(computeCountdownParts(targetIso));
+      setNow(Date.now());
       id = window.setInterval(() => {
-        setParts(computeCountdownParts(targetIso));
+        setNow(Date.now());
       }, 1000);
     };
     const onVisibility = () => {
@@ -280,7 +282,11 @@ export function CountdownWidget({ targetIso, label = 'Countdown (IST)' }) {
       stop();
       document?.removeEventListener?.('visibilitychange', onVisibility);
     };
-  }, [targetIso]);
+  }, [targetIso, isExpired]);
+
+  // Never silently wrap around to next year once an explicit target passes.
+  if (isExpired) return null;
+  const parts = computeCountdownParts(targetIso, now);
 
   return (
     <div

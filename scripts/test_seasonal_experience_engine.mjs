@@ -88,7 +88,7 @@ await test('2. Flagship themes use genuinely distinct archetypes, artwork motifs
   assert.equal(grand.priority, 95);
 });
 
-await test('3. Countdown IST math computes accurate Days/Hours/Min/Sec', async () => {
+await test('3. Countdown IST math computes accurate Days/Hours/Min/Sec and CountdownWidget stops on expiry', async () => {
   const { computeCountdownParts } = await import('../src/lib/themeCore.js');
   const target = '2027-01-01T00:00:00+05:30';
   const now = Date.parse('2026-12-31T18:00:00+05:30'); // 6 hours before New Year IST
@@ -98,6 +98,10 @@ await test('3. Countdown IST math computes accurate Days/Hours/Min/Sec', async (
   assert.equal(p.minutes, '00');
   assert.equal(p.seconds, '00');
   assert.equal(p.targetYear, 2027);
+  const decoSrc = read('src/modules/themes/ThemeDecorations.jsx');
+  assert.match(decoSrc, /if \(isExpired\) return null;/, 'CountdownWidget must hide once explicit target passes');
+  const heroSrc = read('src/modules/themes/FestivalSceneHero.jsx');
+  assert.match(heroSrc, /if \(!live\) return null;/, 'CountdownPill must hide once target passes');
 });
 
 await test('4. IST Annual Recurrence & Lunar Date Confirmation guard', async () => {

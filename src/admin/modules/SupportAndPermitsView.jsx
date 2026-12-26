@@ -56,14 +56,16 @@ export default function SupportAndPermitsView() {
         supabase.from('customer_support_notes').select('id, user_id, booking_id, body, created_at').order('created_at', { ascending: false }).limit(100),
       ]);
 
+      let missingMsg = '';
       if (isMissingTableOrRpc(chkRes.error)) {
-        setMigrationMissing('Step 113 (departure_permit_checks) is pending on this database.');
+        missingMsg = 'Step 113A (departure_permit_checks) is pending on this database.';
       } else if (chkRes.error) {
         setError(sanitizeUserErrorMessage(chkRes.error, 'Could not load permit checks.'));
       }
-      if (isMissingTableOrRpc(grvRes.error) && !migrationMissing) {
-        setMigrationMissing('Step 74 (customer_grievances) is pending on this database.');
+      if (isMissingTableOrRpc(grvRes.error) && !missingMsg) {
+        missingMsg = 'Step 74 (customer_grievances) is pending on this database.';
       }
+      if (missingMsg) setMigrationMissing(missingMsg);
 
       setDepartures(depRes.data || []);
       setPermits(permRes.data || []);
@@ -77,7 +79,7 @@ export default function SupportAndPermitsView() {
     } finally {
       setLoading(false);
     }
-  }, [selectedDepId, selectedPermitId, migrationMissing]);
+  }, [selectedDepId, selectedPermitId]);
 
   useEffect(() => {
     loadData();

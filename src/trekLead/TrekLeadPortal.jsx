@@ -765,7 +765,7 @@ export default function TrekLeadPortal() {
                   <>
                     <div>Trek: <strong>{activeDep.trek_id}</strong> · Date: <strong>{activeDep.departure_date}</strong></div>
                     <div>Reporting Time: <strong>{activeDep.reporting_time || 'Check schedule'}</strong></div>
-                    <div>Emergency Contact: <strong className="inline-flex items-center gap-1"><Phone size={12} /> {activeDep.emergency_contact || '+91 99027 04361'}</strong></div>
+                    <div>Emergency Contact: <strong className="inline-flex items-center gap-1"><Phone size={12} /> {activeDep.emergency_contact || '+91 91878 76375'}</strong></div>
                     <div>Assigned Passengers: <strong>{depPax.length}</strong></div>
                   </>
                 ) : (

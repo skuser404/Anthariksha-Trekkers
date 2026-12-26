@@ -59,7 +59,7 @@ export default function ExperienceCard({ exp, index = 0 }) {
       {isFestivalActive && (
         <div
           aria-hidden="true"
-          className="fx-card-accent h-1 w-full bg-gradient-to-r from-forest-900 via-mountain-600 to-forest-900"
+          className="fx-card-accent h-[3px] w-full bg-mountain-600"
         />
       )}
       <div className="relative aspect-[4/3] overflow-hidden bg-forest-800">

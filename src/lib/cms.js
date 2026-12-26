@@ -9,7 +9,7 @@
  *
  * IMPORTANT: Never invents prices, ratings, customer reviews, or promotions.
  */
-import { createContext, createElement, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase, supabaseEnabled } from './supabase.js';
 import { contactChannels } from './contactChannels.js';
 import { fetchAllPublicReviews, subscribePublicReviewInvalidation, subscribeReviewsRealtime } from './reviews.js';
@@ -17,8 +17,8 @@ import { fetchAllPublicReviews, subscribePublicReviewInvalidation, subscribeRevi
 export const DEFAULT_SITE_SETTINGS = {
   brand_name: 'Anthariksha Trekkers',
   tagline: 'Born to Trek. Built to Explore.',
-  support_phone: '+91 99027 04361',
-  whatsapp_phone: '+919902704361',
+  support_phone: '+91 91878 76375',
+  whatsapp_phone: '+919187876375',
   contact_email: '',
   instagram_url: 'https://www.instagram.com/anthariksha_trekkers/',
   office_city: 'Bangalore, Karnataka',
@@ -96,6 +96,8 @@ const CmsContext = createContext({
   destinationsById: {},
   visualPagesByKey: {},
   legalDocsByKind: {},
+  reviewsError: null,
+  reloadReviews: () => {},
   ready: !supabaseEnabled
 });
 
@@ -124,14 +126,18 @@ export function CmsProvider({ children }) {
     destinationsById: {},
     visualPagesByKey: {},
     legalDocsByKind: {},
+    reviewsError: null,
     ready: !supabaseEnabled
   });
+
+  const reloadReviewsRef = useRef(() => {});
 
   useEffect(() => {
     if (!supabaseEnabled || !supabase) return;
     let cancelled = false;
 
     async function loadAll() {
+      let reviewsError = null;
       const [
         siteRes,
         hpLegacyRes,
@@ -152,8 +158,11 @@ export function CmsProvider({ children }) {
         safeSelect(supabase.from('promotional_banners').select('*').eq('publication_status', 'published').eq('is_active', true).order('display_order', { ascending: true })),
         safeSelect(supabase.from('faqs').select('*').eq('publication_status', 'published').order('display_order', { ascending: true })),
         // Consent-gated server RPC: returns only published + approved + permission-granted
-        // reviews, with safe columns (no reviewer account ids). Missing RPC → no reviews.
-        fetchAllPublicReviews().catch(() => []),
+        // reviews, with safe columns (no reviewer account ids). Missing/failed RPC surfaces reviewsError.
+        fetchAllPublicReviews().catch((err) => {
+          reviewsError = err?.message || 'Could not load reviews right now.';
+          return [];
+        }),
         safeSelect(supabase.from('trek_pricing').select('*').eq('is_active', true)),
         safeSelect(supabase.from('trek_images').select('*').eq('publication_status', 'published').order('display_order', { ascending: true })),
         safeSelect(supabase.from('trek_itinerary_days').select('*').eq('publication_status', 'published').order('display_order', { ascending: true }).order('day_number', { ascending: true })),
@@ -259,6 +268,7 @@ export function CmsProvider({ children }) {
         destinationsById,
         visualPagesByKey,
         legalDocsByKind,
+        reviewsError,
         ready: true
       });
     }
@@ -271,16 +281,27 @@ export function CmsProvider({ children }) {
       clearTimeout(refreshTimer);
       refreshTimer = setTimeout(async () => {
         if (cancelled) return;
-        const fresh = await fetchAllPublicReviews().catch(() => null);
-        if (cancelled || !Array.isArray(fresh)) return;
-        const nextApproved = fresh.filter((r) => r && Number(r.rating) >= 1 && Number(r.rating) <= 5);
-        setState((prev) => ({
-          ...prev,
-          approvedReviews: nextApproved,
-          hasLiveReviews: nextApproved.length > 0
-        }));
+        try {
+          const fresh = await fetchAllPublicReviews();
+          if (cancelled || !Array.isArray(fresh)) return;
+          const nextApproved = fresh.filter((r) => r && Number(r.rating) >= 1 && Number(r.rating) <= 5);
+          setState((prev) => ({
+            ...prev,
+            approvedReviews: nextApproved,
+            hasLiveReviews: nextApproved.length > 0,
+            reviewsError: null
+          }));
+        } catch (err) {
+          if (!cancelled) {
+            setState((prev) => ({
+              ...prev,
+              reviewsError: err?.message || 'Could not load reviews right now.'
+            }));
+          }
+        }
       }, 200);
     };
+    reloadReviewsRef.current = refreshPublicReviews;
     const unsubscribeReviews = subscribeReviewsRealtime('cms-public-reviews', refreshPublicReviews);
     const unsubscribeLocal = subscribePublicReviewInvalidation(refreshPublicReviews);
 
@@ -292,7 +313,10 @@ export function CmsProvider({ children }) {
     };
   }, []);
 
-  const value = useMemo(() => state, [state]);
+  const value = useMemo(
+    () => ({ ...state, reloadReviews: () => reloadReviewsRef.current?.() }),
+    [state]
+  );
   return createElement(CmsContext.Provider, { value }, children);
 }
 

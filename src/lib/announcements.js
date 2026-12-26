@@ -113,6 +113,29 @@ export function normalizeAnnouncementType(raw) {
   return 'general';
 }
 
+export const ITINERARY_APPROVAL_NOTICE = Object.freeze({
+  title: 'Important Notice — Itinerary Not Yet Confirmed',
+  body: 'This itinerary is currently under review and has not yet received final approval. The details shown are provisional and may be revised.'
+});
+
+const UNAPPROVED_PUBLICATION_STATES = new Set(['draft', 'pending', 'rejected', 'unpublished', 'archived', 'under_review']);
+
+/**
+ * Returns true ONLY when an authorized administrator explicitly approved the
+ * itinerary (`itinerary_status = 'confirmed'`) and publication status is not
+ * draft/pending/rejected/unpublished/archived. Never infers approval from
+ * website visibility alone.
+ */
+export function isItineraryApproved(itineraryStatus, publicationStatus = 'published') {
+  const pub = String(publicationStatus ?? 'published').trim().toLowerCase();
+  if (pub && UNAPPROVED_PUBLICATION_STATES.has(pub)) return false;
+  return normalizeItineraryStatus(itineraryStatus) === 'confirmed';
+}
+
+export function shouldShowItineraryApprovalAlert(itineraryStatus, publicationStatus = 'published') {
+  return !isItineraryApproved(itineraryStatus, publicationStatus);
+}
+
 export function normalizeItineraryStatus(raw) {
   const val = String(raw || '').trim().toLowerCase();
   if (ITINERARY_STATUS_META[val]) return val;
@@ -247,3 +270,5 @@ export function validateAnnouncementDraft(draft = {}) {
 
 /** Event name used to avoid double-stacking CampaignPopup with an active homepage Announcement popup. */
 export const HOMEPAGE_POPUP_ACTIVE_EVENT = 'anth:homepage-announcement-popup';
+export const PROMO_MODAL_VISIBILITY_EVENT = 'anth:promo-modal-visibility';
+export const PROMO_MODAL_SHOWN_SESSION_KEY = 'anth-promo-modal-shown-v1';

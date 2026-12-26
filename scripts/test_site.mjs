@@ -42,10 +42,10 @@ await test('Logo and brand name are one link to "/" with an accessible name', ()
 });
 
 await test('contactChannels derives every link from CMS settings and hides unset channels', () => {
-  const c = contactChannels({ support_phone: '+91 99027 04361', whatsapp_phone: '+919902704361' });
-  assert.equal(c.phoneHref, 'tel:+919902704361');
-  assert.equal(c.phoneDisplay, '+91 99027 04361');
-  assert.equal(c.whatsappHref, 'https://wa.me/919902704361');
+  const c = contactChannels({ support_phone: '+91 91878 76375', whatsapp_phone: '+919187876375' });
+  assert.equal(c.phoneHref, 'tel:+919187876375');
+  assert.equal(c.phoneDisplay, '+91 91878 76375');
+  assert.equal(c.whatsappHref, 'https://wa.me/919187876375');
   const none = contactChannels({ support_phone: '', whatsapp_phone: 'n/a' });
   assert.equal(none.phoneHref, null);
   assert.equal(none.whatsappHref, null);
@@ -58,8 +58,8 @@ await test('No component hardcodes the business number; the floating action hide
     'src/components/PlanTrip.jsx', 'src/components/FeaturedTreks.jsx', 'src/modules/design_team/header/navConfig.js',
     'src/app/AppRouter.jsx'
   ];
-  for (const f of live) assert.ok(!/9902704361|99027 04361/.test(read(f)), `${f} hardcodes the number`);
-  assert.match(read('src/lib/cms.js'), /support_phone: '\+91 99027 04361'/, 'the one default lives in lib/cms.js');
+  for (const f of live) assert.ok(!/9902704361|99027 04361|9187876375|91878 76375/.test(read(f)), `${f} hardcodes the number`);
+  assert.match(read('src/lib/cms.js'), /support_phone: '\+91 91878 76375'/, 'the one default lives in lib/cms.js');
   const float = read('src/components/ContactUsFloat.jsx');
   assert.match(float, /aria-expanded=\{open\}/);
   assert.match(float, /\{open && \(/);

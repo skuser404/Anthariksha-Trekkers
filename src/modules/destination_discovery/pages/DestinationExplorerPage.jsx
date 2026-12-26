@@ -10,7 +10,6 @@ import ExplorerTabs from '../components/ExplorerTabs.jsx';
 import RegionCard from '../components/RegionCard.jsx';
 import CountryCard from '../components/CountryCard.jsx';
 import DestinationCard from '../components/DestinationCard.jsx';
-import ExplorerPhoto, { PhotoCredit } from '../components/ExplorerPhoto.jsx';
 import {
   INDIA_ZONES,
   applyStateSettings,
@@ -24,7 +23,6 @@ import {
   summarizeIndia
 } from '../data/explorerData.js';
 import { buildDestinationRecords, filterDestinations } from '../data/destinationAdapter.js';
-import { destinationPhoto } from '../data/destinationPhotos.js';
 import { useCatalogueStates } from '../../../lib/catalogueStates.js';
 
 const VIEW_COPY = {
@@ -61,20 +59,6 @@ function chipClass(active) {
   return `inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 text-[13px] font-semibold transition-colors duration-fast outline-none focus-visible:ring-4 focus-visible:ring-sky-500/30 ${
     active ? 'border-forest-900 bg-forest-900 text-white' : 'border-line-field/70 bg-white text-forest-900 hover:bg-surface-green'
   }`;
-}
-
-function HeroPhoto({ photo }) {
-  if (!photo) return null;
-  return (
-    <figure>
-      <div className="relative aspect-[16/9] overflow-hidden rounded-panel bg-forest-900 shadow-panel lg:aspect-[5/4]">
-        <ExplorerPhoto photo={photo} eager sizes="(max-width: 1024px) 92vw, 520px" className="absolute inset-0 h-full w-full object-cover" />
-      </div>
-      <figcaption className="mt-2 px-1">
-        <PhotoCredit photo={photo} />
-      </figcaption>
-    </figure>
-  );
 }
 
 function SearchField({ id, label, value, onChange, placeholder }) {
@@ -183,7 +167,7 @@ export default function DestinationExplorerPage({ view = 'india' }) {
 
   return (
     <>
-      <PageHero eyebrow={copy.eyebrow} title={copy.title} intro={copy.intro} aside={<HeroPhoto photo={destinationPhoto(copy.photo)} />}>
+      <PageHero eyebrow={copy.eyebrow} title={copy.title} intro={copy.intro}>
         <ExplorerTabs active={view} className="mt-7" />
       </PageHero>
 

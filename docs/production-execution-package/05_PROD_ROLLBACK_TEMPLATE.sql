@@ -1,0 +1,32 @@
+-- =============================================================================
+-- 05_PROD_ROLLBACK_TEMPLATE.sql — COMMENTED TEMPLATE ONLY (NOT APPROVED)
+-- TARGET PROJECT : nyeuhreixmpajemmhhwb (PRODUCTION ONLY)
+-- Replace every <...> placeholder ONLY with exact values from your saved
+-- 01_PROD_READ_ONLY_PRECHECK.sql output + explicit owner approval.
+-- =============================================================================
+-- begin;
+-- do $$
+-- declare
+--   v_prod_cnt integer;
+-- begin
+--   select count(*) into v_prod_cnt
+--   from pg_catalog.unnest(array[
+--     'attendance_audit', 'attendance_logs', 'extension_completion_logs', 'institution_holidays',
+--     'rotation_extensions', 'rotation_schedule_import_rows', 'rotation_schedule_imports'
+--   ]) t
+--   where pg_catalog.to_regclass('public.' || t) is not null;
+--   if v_prod_cnt = 0 then
+--     raise exception 'ABORTED: Production markers not found.';
+--   end if;
+-- end $$;
+--
+-- -- Restore exact saved contact values ONLY for rows modified by 02:
+-- -- update public.site_settings set support_phone = '<ORIG>', whatsapp_phone = '<ORIG>' where id = 1;
+-- -- update public.social_links set url = '<ORIG_URL>', handle = '<ORIG_HANDLE>' where id = '<UUID>';
+--
+-- -- Restore Skandagiri ONLY after explicit owner reopening authorization:
+-- -- update public.treks
+-- -- set availability_status = '<ORIG>', is_open = <ORIG>, bookable = <ORIG>,
+-- --     price = <ORIG>, offer_price = <ORIG>, best_season = '<ORIG>', tag = '<ORIG>'
+-- -- where id = '<ID>';
+-- commit;

@@ -88,8 +88,8 @@ test('4. Gokarna removes cliff-jumping wording, preserves itinerary, and uses ve
   assert.equal(gok.itinerary.length, 3);
   assert.doesNotMatch(JSON.stringify(gok), /cliff jump/i);
   assert.match(gok.highlights.join(' '), /coastal safety/i);
-  assert.equal(GOKARNA_NY27_CAMPAIGN.contactPhone, '9902704361');
-  assert.equal(GOKARNA_NY27_CAMPAIGN.contactTel, 'tel:+919902704361');
+  assert.equal(GOKARNA_NY27_CAMPAIGN.contactPhone, '9187876375');
+  assert.equal(GOKARNA_NY27_CAMPAIGN.contactTel, 'tel:+919187876375');
 });
 
 test('5. LinkedIn URL normalized to clean public company URL across socialLinks, complianceConfig, and index.html', async () => {

@@ -371,8 +371,9 @@ export const GOKARNA_NY27_CAMPAIGN = {
   savingsInr: 1501,
   couponCode: 'ATNEWYEAR2027',
   departureReference: '30 December night from Bangalore',
-  contactPhone: '9902704361',
-  contactTel: 'tel:+919902704361',
+  endsAt: '2026-12-30T23:59:59+05:30',
+  contactPhone: '9187876375',
+  contactTel: 'tel:+919187876375',
   image: '/images/campaigns/gokarna-new-year-2027.webp',
   imageFallback: '/images/campaigns/gokarna-new-year-2027.jpg',
   bookingConditions: [
@@ -383,6 +384,19 @@ export const GOKARNA_NY27_CAMPAIGN = {
   cancellationSummary:
     'Rescheduling and refund eligibility follow Anthariksha Trekkers’ published Cancellation & Refund Policy for seasonal batches.'
 };
+
+/**
+ * Pure IST expiry check for the Gokarna Beachside New Year 2027 campaign.
+ * Uses server `ends_at` when provided by the live campaign feed; falls back to
+ * the confirmed 30 Dec 2026 23:59:59 IST departure cutoff so expired offers and
+ * booking CTAs never stay live on 31 Dec / 1 Jan if the feed is unavailable.
+ */
+export function isGokarnaNy27Expired(nowMs = Date.now(), serverEndsAt = null) {
+  const cutoffIso = serverEndsAt || GOKARNA_NY27_CAMPAIGN.endsAt;
+  const cutoffMs = Date.parse(cutoffIso);
+  if (!Number.isFinite(cutoffMs)) return false;
+  return Number(nowMs) > cutoffMs;
+}
 
 /**
  * Authoritative fallback config for New Year 2027 Twin Peak Options (Kudremukh & Kyatanamakki).

@@ -75,7 +75,7 @@ async function resolveMailTransport({ adminClient, deps, validateTrustedSmtpConf
   const brand = {
     brandName: bizRow?.sender_name || smtpRow?.sender_name || 'Anthariksha Trekkers',
     websiteUrl: bizRow?.website_url || 'https://antharikshatrekkers.com',
-    supportPhone: bizRow?.support_phone || '+91 99027 04361',
+    supportPhone: bizRow?.support_phone || '+91 91878 76375',
     supportEmail: bizRow?.support_email || senderRow?.reply_to_email || smtpRow?.sender_email || ''
   };
   const smtpSecret = deps.getEnv('SMTP_SECRET') || '';
@@ -398,7 +398,7 @@ export async function handleCustomerBookingAction({
         customer_email: actorEmail,
         account_email: actorEmail,
         website_url: 'https://antharikshatrekkers.com',
-        support_phone: '+91 99027 04361'
+        support_phone: '+91 91878 76375'
       }
     });
 
@@ -458,7 +458,7 @@ export async function handleCustomerBookingAction({
       departure_date: String(enquiry.departure_date || ''),
       traveller_count: String(enquiry.traveller_count || 1),
       website_url: 'https://antharikshatrekkers.com',
-      support_phone: '+91 99027 04361'
+      support_phone: '+91 91878 76375'
     };
 
     const customerRes = await dispatchRecordedEmail({
@@ -526,7 +526,7 @@ export async function handleCustomerBookingAction({
         booking_code: bk?.booking_code || String(canc.booking_id).slice(0, 8).toUpperCase(),
         trek_name: bk?.trek_name || '',
         customer_name: bk?.full_name || 'Traveller',
-        support_phone: '+91 99027 04361'
+        support_phone: '+91 91878 76375'
       }
     });
     return json(res, res.ok ? 200 : res.status || 500);
@@ -652,7 +652,7 @@ export async function handleAdminBookingAction({
         refund_status: String(refundRow?.refund_status || '').replace(/_/g, ' ').toUpperCase(),
         refund_amount: authoritativeRefundPaise != null ? formatPaiseText(Number(authoritativeRefundPaise), currency) : '',
         refund_reference: String(refundRow?.refund_reference || ''),
-        support_phone: '+91 99027 04361'
+        support_phone: '+91 91878 76375'
       }
     });
 

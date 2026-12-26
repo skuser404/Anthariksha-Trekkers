@@ -267,7 +267,7 @@ function ReviewCard({ r, cardIndex, clone = false, onOpenPhoto }) {
 }
 
 export default function Testimonials() {
-  const { approvedReviews, hasLiveReviews, ready } = useCms();
+  const { approvedReviews, hasLiveReviews, ready, reviewsError, reloadReviews } = useCms();
   const { experiences } = useCatalog();
   const prefersReduced = useReducedMotion();
   const [activeTab, setActiveTab] = useState('All Reviews');
@@ -515,6 +515,15 @@ export default function Testimonials() {
       {!ready ? (
         <div className="max-w-[1400px] mx-auto px-6 lg:px-10 text-sm text-muted" role="status">
           Loading reviews…
+        </div>
+      ) : reviewsError && !hasLiveReviews ? (
+        <div className="max-w-[1400px] mx-auto px-6 lg:px-10">
+          <div role="alert" className="rounded-3xl border border-error/30 bg-error-50 p-6 sm:p-8 flex flex-wrap items-center justify-between gap-4 text-sm text-charcoal">
+            <span>Could not load verified reviews right now ({reviewsError}).</span>
+            <button type="button" onClick={() => reloadReviews?.()} className="btn btn-secondary btn-sm">
+              Retry
+            </button>
+          </div>
         </div>
       ) : !hasLiveReviews ? (
         <div className="max-w-[1400px] mx-auto px-6 lg:px-10">

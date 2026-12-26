@@ -117,7 +117,7 @@ await test('External Payment, WhatsApp API & Google Sheets connectors remain exp
 
   assert.equal(CANCELLATION_POLICY.approved, false);
 
-  const waUrl = buildWhatsAppEnquiryUrl('+91 99027 04361', {
+  const waUrl = buildWhatsAppEnquiryUrl('+91 91878 76375', {
     enquiryRef: 'AT-ENQ-202605-ABCD',
     customerName: 'Kavya Nair',
     trekName: 'Netravati Peak',
@@ -125,7 +125,7 @@ await test('External Payment, WhatsApp API & Google Sheets connectors remain exp
     travellerCount: 3,
     contactPhone: '9880011223',
   });
-  assert.ok(waUrl.startsWith('https://wa.me/919902704361?text='));
+  assert.ok(waUrl.startsWith('https://wa.me/919187876375?text='));
   assert.ok(decodeURIComponent(waUrl).includes('AT-ENQ-202605-ABCD'));
   assert.ok(decodeURIComponent(waUrl).includes('Netravati Peak'));
 });

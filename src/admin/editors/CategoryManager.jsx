@@ -75,8 +75,8 @@ export default function CategoryManager() {
               <TextInput value={draft.label} onChange={(v) => setDraft({ ...draft, label: v })} placeholder="Bike Trips" />
             </div>
             <div>
-              <div className="text-[10px] uppercase tracking-widest text-cream/50 mb-1.5">Emoji</div>
-              <TextInput value={draft.emoji} onChange={(v) => setDraft({ ...draft, emoji: v })} placeholder="🏍" />
+              <div className="text-[10px] uppercase tracking-widest text-cream/50 mb-1.5">Icon / Short Tag</div>
+              <TextInput value={draft.emoji} onChange={(v) => setDraft({ ...draft, emoji: v })} placeholder="Optional" />
             </div>
             <div>
               <div className="text-[10px] uppercase tracking-widest text-cream/50 mb-1.5">Order</div>

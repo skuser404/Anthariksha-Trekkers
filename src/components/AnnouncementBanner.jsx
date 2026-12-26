@@ -20,6 +20,8 @@ import {
   DEFAULT_ITINERARY_ADVISORY,
   HOMEPAGE_POPUP_ACTIVE_EVENT,
   ITINERARY_STATUS_META,
+  PROMO_MODAL_SHOWN_SESSION_KEY,
+  PROMO_MODAL_VISIBILITY_EVENT,
   RIGHT_ALERT_HIDDEN_PREFIXES,
   isAnnouncementLive,
   isChristmasAnnouncementRecord,
@@ -152,15 +154,23 @@ export default function AnnouncementBanner() {
 
   const popup = popupReady ? (dbPopup || christmasPopup || null) : null;
 
-  // Inform CampaignPopup whenever a homepage announcement popup is active so two modals never collide.
+  // Inform CampaignPopup and CookieConsent whenever a homepage announcement popup is active so overlays never stack.
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    window.__anthHomepagePopupActive = Boolean(popup);
+    const active = Boolean(popup);
+    window.__anthHomepagePopupActive = active;
+    if (active && popup?.id) {
+      try { window.sessionStorage.setItem(PROMO_MODAL_SHOWN_SESSION_KEY, `ann:${popup.id}`); } catch { /* ignore */ }
+    }
     try {
-      window.dispatchEvent(new CustomEvent(HOMEPAGE_POPUP_ACTIVE_EVENT, { detail: { active: Boolean(popup) } }));
+      window.dispatchEvent(new CustomEvent(HOMEPAGE_POPUP_ACTIVE_EVENT, { detail: { active } }));
+      window.dispatchEvent(new CustomEvent(PROMO_MODAL_VISIBILITY_EVENT, { detail: { open: active, source: 'announcement' } }));
     } catch { /* ignore */ }
     return () => {
       window.__anthHomepagePopupActive = false;
+      try {
+        window.dispatchEvent(new CustomEvent(PROMO_MODAL_VISIBILITY_EVENT, { detail: { open: false, source: 'announcement' } }));
+      } catch { /* ignore */ }
     };
   }, [popup]);
 
@@ -282,16 +292,21 @@ function Banner({ ann, onDismiss, refObj, reduced }) {
       className={`fixed top-0 inset-x-0 z-[55] ${style.bg} ${style.text}`}
       role="status"
     >
-      <div className="max-w-[1400px] mx-auto px-4 lg:px-10 py-2.5 flex items-center gap-3 text-sm">
+      <div className="max-w-[1400px] mx-auto px-4 lg:px-10 py-2 sm:py-2.5 flex items-center gap-2.5 sm:gap-3 text-[13px] sm:text-sm">
         <Icon size={15} className="flex-shrink-0" aria-hidden />
-        <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="font-medium">{ann.title}</span>
-          {ann.body && <span className="opacity-85 text-[13px]">{ann.body}</span>}
+        <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+          <span className="font-semibold">{ann.title}</span>
+          {(ann.shortMessage || ann.body) && (
+            <span className="opacity-85 text-[12px] sm:text-[13px] line-clamp-1 sm:line-clamp-none">
+              <span className="sm:hidden">{ann.shortMessage || ann.body}</span>
+              <span className="hidden sm:inline">{ann.body}</span>
+            </span>
+          )}
           {ann.link_url && isSafeAnnouncementUrl(ann.link_url) && (
             <a
               href={String(ann.link_url).trim()}
               rel={/^https:\/\//i.test(String(ann.link_url).trim()) ? 'noopener noreferrer' : undefined}
-              className="font-medium underline underline-offset-4 hover:opacity-80 transition-opacity"
+              className="font-semibold underline underline-offset-4 hover:opacity-80 transition-opacity whitespace-nowrap"
             >
               {ann.link_label || 'Learn more'} →
             </a>

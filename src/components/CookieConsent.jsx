@@ -14,10 +14,12 @@ import {
   COOKIE_CATEGORIES,
   useCookieConsent
 } from '../lib/consent.js';
+import { PROMO_MODAL_VISIBILITY_EVENT } from '../lib/announcements.js';
 
 export default function CookieConsent() {
   const { consent, decided, acceptAll, rejectOptional, saveCustom } = useCookieConsent();
   const [showPrefs, setShowPrefs] = useState(false);
+  const [promoModalOpen, setPromoModalOpen] = useState(() => (typeof window !== 'undefined' ? Boolean(window.__anthHomepagePopupActive) : false));
   const [draft, setDraft] = useState({
     functional: Boolean(consent?.functional),
     analytics: Boolean(consent?.analytics),
@@ -34,8 +36,13 @@ export default function CookieConsent() {
 
   useEffect(() => {
     const onOpen = () => setShowPrefs(true);
+    const onPromoToggle = (e) => setPromoModalOpen(Boolean(e?.detail?.open));
     window.addEventListener('anth:open-cookie-settings', onOpen);
-    return () => window.removeEventListener('anth:open-cookie-settings', onOpen);
+    window.addEventListener(PROMO_MODAL_VISIBILITY_EVENT, onPromoToggle);
+    return () => {
+      window.removeEventListener('anth:open-cookie-settings', onOpen);
+      window.removeEventListener(PROMO_MODAL_VISIBILITY_EVENT, onPromoToggle);
+    };
   }, []);
 
   function onSavePrefs(e) {
@@ -47,7 +54,7 @@ export default function CookieConsent() {
   return (
     <>
       <AnimatePresence>
-        {!decided && !showPrefs && (
+        {!decided && !showPrefs && !promoModalOpen && (
           <motion.aside
             role="region"
             aria-label="Cookie preferences notice"

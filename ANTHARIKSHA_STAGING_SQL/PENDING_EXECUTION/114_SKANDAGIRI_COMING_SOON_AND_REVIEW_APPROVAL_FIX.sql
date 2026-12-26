@@ -268,7 +268,8 @@ update public.treks
 set availability_status = 'coming_soon',
     is_open = false,
     bookable = false
-where id in ('skandagiri', 'skandagiri-trek-bangalore');
+where id in ('skandagiri', 'skandagiri-trek-bangalore')
+   or slug in ('skandagiri', 'skandagiri-trek-bangalore');
 
 do $$
 begin
@@ -308,7 +309,9 @@ begin
   select availability_status, is_open, bookable
     into v_status, v_open, v_bookable
   from public.treks
-  where id = new.trek_id;
+  where id = new.trek_id or slug = new.trek_id
+  order by (id = new.trek_id) desc
+  limit 1;
 
   if not found then
     return new;
